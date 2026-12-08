@@ -264,6 +264,7 @@ export function resetTrialCountersForTests(): void {
   memorySessionTrials.clear();
   trialStorePromise = null;
   trialChains.clear();
+  limitsOpenLogged = false;
 }
 
 type DeviceTrialResult = { count: number; storeMode: 'blobs' | 'memory' };
@@ -363,12 +364,26 @@ export function withTrialHeaders<T extends AiJsonResponse>(response: T, gate: Ai
  *   관찰 로그 한 줄(endpoint, store, remaining, 기기 해시 앞 8자)을 남긴다.
  * - 한도를 넘으면 429 응답을 돌려준다(맛보기 소진이면 머리글 포함).
  */
+let limitsOpenLogged = false;
+
+/** 정확히 '1'일 때만 켜지는 임시 해제 스위치. 그 외 값은 모두 꺼짐이다. */
+export function limitsOpen(): boolean {
+  return process.env.GC_LIMITS_OPEN === '1';
+}
+
 export async function enforceAiUsageGate(
   event: any,
   rule: RateLimitRule,
   endpoint: string,
   now: () => number = Date.now,
 ): Promise<AiUsageGate> {
+  if (limitsOpen()) {
+    if (!limitsOpenLogged) {
+      limitsOpenLogged = true;
+      console.info('limits_open');
+    }
+    return { blocked: null, headers: {}, trial: null };
+  }
   const getHeader = (name: string) => event?.headers?.[name];
   const hasUserKey = typeof getHeader(USER_KEY_HEADER) === 'string'
     && getHeader(USER_KEY_HEADER).trim() !== '';
