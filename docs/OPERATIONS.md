@@ -79,6 +79,12 @@ Padiem Chat/Claw의 공용 계정·connector 구현과 Global Classroom 제품 �
 - 새 Global Classroom 전용 공용-token authority를 추가하지 않습니다.
 - Production cutover는 별도 이슈와 E2E 증거를 요구합니다.
 
+## 사용 한도 임시 해제 스위치
+
+서버 환경변수 `GC_LIMITS_OPEN`이 정확히 `1`일 때만 서버 사용 한도를 건너뜁니다(버스트·분당 한도와 공용 체험 기기·세션 누적). 값이 없거나 다른 값이면 지금 동작이 그대로 유지됩니다. 스위치가 켜진 인스턴스에서는 `limits_open` 로그가 처음 한 번만 남습니다. 입력 크기 한도와 허용 모델 목록은 입력 검사이므로 스위치와 무관합니다. 파일 전사(`/api/transcribe-file`)의 플랫폼 선언 한도는 서버 코드 밖에서 걸리므로 이 스위치로 풀리지 않습니다.
+
+끄는 법: 환경변수를 지우고 다시 배포합니다.
+
 ## Git / PR 운영
 
 제품 변경은 기본적으로:
