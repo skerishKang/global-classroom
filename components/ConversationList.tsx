@@ -44,6 +44,9 @@ interface ConversationListProps {
     answerAutoExpand?: boolean;
     /** Shared with the settings toggle: one stored value, always in sync (#128). */
     onAnswerAutoExpandChange?: (value: boolean) => void;
+    /** Interview focus mode (#130): hides the auto-expand bar, grows the list. */
+    focusMode?: boolean;
+    onToggleFocusMode?: () => void;
 }
 
 const ConversationList: React.FC<ConversationListProps> = ({
@@ -82,6 +85,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
     autoScrollEnabled = false,
     answerAutoExpand = false,
     onAnswerAutoExpandChange,
+    focusMode = false,
+    onToggleFocusMode,
 }) => {
     const [interviewDraft, setInterviewDraft] = useState('');
     const [expandedAnswerIds, setExpandedAnswerIds] = useState<Set<string>>(() => new Set());
@@ -177,7 +182,9 @@ const ConversationList: React.FC<ConversationListProps> = ({
         return () => window.cancelAnimationFrame(frame);
         // Expanded/collapsed answer height changes (#126) must keep a
         // following pane pinned to the bottom, and never move a paused one.
-    }, [history, currentTurnText, currentTurnTranslation, historyRef, followEnabled, pausedHistoryEnd, olderRowCount, expandedAnswerIds, collapsedAnswerIds, answerAutoExpand]);
+        // focusMode (#130) changes pane height only: a following pane re-pins
+        // to the bottom, a paused pane keeps its reading position.
+    }, [history, currentTurnText, currentTurnTranslation, historyRef, followEnabled, pausedHistoryEnd, olderRowCount, expandedAnswerIds, collapsedAnswerIds, answerAutoExpand, focusMode]);
 
     // Toggling the general-mode master switch back on resumes following at
     // the latest content (#126). Interview mode has no master switch.
@@ -227,7 +234,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
             {/* Answer auto-expand switch (#128): same stored value as the
                 settings toggle, placed above the list so it is always visible
                 (including on narrow mobile widths). */}
-            {interviewMode && onAnswerAutoExpandChange && (
+            {interviewMode && !focusMode && onAnswerAutoExpandChange && (
                 <div className="relative z-20 flex items-center justify-between gap-3 border-b border-indigo-100 bg-indigo-50/80 px-4 py-2">
                     <span className="min-w-0 truncate text-xs font-bold text-indigo-900">
                         {t.answerAutoExpand || '추천 답변 자동 펼침'}
@@ -951,6 +958,38 @@ const ConversationList: React.FC<ConversationListProps> = ({
                     {pendingNewRows > 0
                         ? (uiLangCode === 'ko' ? `새 내용 ${pendingNewRows}개 · 최신으로` : `${pendingNewRows} new · Latest`)
                         : (uiLangCode === 'ko' ? '최신으로' : 'Latest')}
+                </button>
+            )}
+
+            {/* Focus-mode toggle (#130): floating at the conversation's
+                bottom-left corner, always visible and tappable in both states.
+                Bottom-left (above the composer) stays clear of the per-row
+                actions in the top-right and of the Latest button. */}
+            {interviewMode && onToggleFocusMode && (
+                <button
+                    type="button"
+                    data-testid="interview-focus-toggle"
+                    aria-pressed={focusMode}
+                    aria-label={focusMode
+                        ? (uiLangCode === 'ko' ? '집중 모드 끄기' : 'Exit focus mode')
+                        : (uiLangCode === 'ko' ? '집중 모드 켜기' : 'Enter focus mode')}
+                    title={focusMode
+                        ? (uiLangCode === 'ko' ? '집중 모드 끄기' : 'Exit focus mode')
+                        : (uiLangCode === 'ko' ? '집중 모드 켜기' : 'Enter focus mode')}
+                    onClick={onToggleFocusMode}
+                    className={`absolute bottom-48 left-3 z-50 flex min-h-10 min-w-10 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition active:scale-95 ${focusMode
+                        ? 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700'
+                        : 'border-indigo-200 bg-white/95 text-indigo-700 hover:bg-indigo-50'}`}
+                >
+                    {focusMode ? (
+                        <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 3v5a2 2 0 0 1-2 2H1M16 3v5a2 2 0 0 0 2 2h5M8 21v-5a2 2 0 0 1-2-2H1M16 21v-5a2 2 0 0 0 2-2h5" />
+                        </svg>
+                    ) : (
+                        <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 3h6v6M9 3H3v6M15 21h6v-6M9 21H3v-6" />
+                        </svg>
+                    )}
                 </button>
             )}
 

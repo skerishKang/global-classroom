@@ -78,6 +78,28 @@ describe('#126 scroll-follow pause/resume decision', () => {
     expect(result.following).toBe(true);
   });
 
+  test('content-shrink clamp at the bottom is not a user scroll-up (#130)', () => {
+    // Pinned at bottom (147 = 867-720), content shrinks 8px, browser clamps
+    // scrollTop to the new maximum (139 = 859-720): following must survive.
+    const result = nextFollowState({
+      following: true,
+      lastScrollTop: 147,
+      metrics: metrics(139, 859, 720),
+    });
+    expect(result.movedUp).toBe(false);
+    expect(result.following).toBe(true);
+  });
+
+  test('genuine scroll-up away from the bottom still pauses', () => {
+    const result = nextFollowState({
+      following: true,
+      lastScrollTop: 147,
+      metrics: metrics(47, 867, 720),
+    });
+    expect(result.movedUp).toBe(true);
+    expect(result.following).toBe(false);
+  });
+
   test('moving down far from the bottom stays paused', () => {
     const result = nextFollowState({ following: false, lastScrollTop: 100, metrics: metrics(300) });
     expect(result.movedDown).toBe(true);
