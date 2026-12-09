@@ -28,14 +28,14 @@ describe('#126 scroll-follow pause/resume decision', () => {
   });
 
   test('scrolling up pauses following immediately', () => {
-    const result = nextFollowState({ following: true, lastScrollTop: 900, metrics: metrics(700) });
+    const result = nextFollowState({ following: true, lastMetrics: metrics(900), metrics: metrics(700) });
     expect(result.movedUp).toBe(true);
     expect(result.following).toBe(false);
     expect(result.lastScrollTop).toBe(700);
   });
 
   test('sub-pixel jitter does not pause following', () => {
-    const result = nextFollowState({ following: true, lastScrollTop: 900, metrics: metrics(899) });
+    const result = nextFollowState({ following: true, lastMetrics: metrics(900), metrics: metrics(899) });
     expect(result.movedUp).toBe(false);
     expect(result.following).toBe(true);
   });
@@ -44,7 +44,7 @@ describe('#126 scroll-follow pause/resume decision', () => {
     // distance exactly 64 while moving down -> resume
     const atBoundary = nextFollowState({
       following: false,
-      lastScrollTop: 800,
+      lastMetrics: metrics(800),
       metrics: metrics(936, 1400, 400),
     });
     expect(atBoundary.movedDown).toBe(true);
@@ -53,7 +53,7 @@ describe('#126 scroll-follow pause/resume decision', () => {
     // distance 65 while moving down -> stay paused
     const outside = nextFollowState({
       following: false,
-      lastScrollTop: 800,
+      lastMetrics: metrics(800),
       metrics: metrics(935, 1400, 400),
     });
     expect(outside.following).toBe(false);
@@ -62,7 +62,7 @@ describe('#126 scroll-follow pause/resume decision', () => {
   test('resume requires downward movement when paused', () => {
     const result = nextFollowState({
       following: false,
-      lastScrollTop: 936,
+      lastMetrics: metrics(936, 1400, 400),
       metrics: metrics(936, 1400, 400),
     });
     expect(result.movedDown).toBe(false);
@@ -72,7 +72,7 @@ describe('#126 scroll-follow pause/resume decision', () => {
   test('following stays on near the bottom without movement', () => {
     const result = nextFollowState({
       following: true,
-      lastScrollTop: 936,
+      lastMetrics: metrics(936, 1400, 400),
       metrics: metrics(936, 1400, 400),
     });
     expect(result.following).toBe(true);
@@ -83,17 +83,41 @@ describe('#126 scroll-follow pause/resume decision', () => {
     // scrollTop to the new maximum (139 = 859-720): following must survive.
     const result = nextFollowState({
       following: true,
-      lastScrollTop: 147,
+      lastMetrics: metrics(147, 867, 720),
       metrics: metrics(139, 859, 720),
     });
     expect(result.movedUp).toBe(false);
     expect(result.following).toBe(true);
   });
 
+  test('shrink-clamp then regrow between events is not a user scroll-up (#133)', () => {
+    // Pinned at bottom (424 = 1144-720). Content shrinks (browser clamps
+    // scrollTop to 139) and regrows to 1152 before the event is read, so at
+    // read time it looks like a 285px scroll-up with distance 293. The
+    // previous event was pinned and the height changed: layout, not intent.
+    const result = nextFollowState({
+      following: true,
+      lastMetrics: metrics(424, 1144, 720),
+      metrics: metrics(139, 1152, 720),
+    });
+    expect(result.movedUp).toBe(false);
+    expect(result.following).toBe(true);
+  });
+
+  test('touch scroll-up from the bottom with stable content still pauses (#133)', () => {
+    const result = nextFollowState({
+      following: true,
+      lastMetrics: metrics(424, 1144, 720),
+      metrics: metrics(300, 1144, 720),
+    });
+    expect(result.movedUp).toBe(true);
+    expect(result.following).toBe(false);
+  });
+
   test('genuine scroll-up away from the bottom still pauses', () => {
     const result = nextFollowState({
       following: true,
-      lastScrollTop: 147,
+      lastMetrics: metrics(147, 867, 720),
       metrics: metrics(47, 867, 720),
     });
     expect(result.movedUp).toBe(true);
@@ -101,7 +125,7 @@ describe('#126 scroll-follow pause/resume decision', () => {
   });
 
   test('moving down far from the bottom stays paused', () => {
-    const result = nextFollowState({ following: false, lastScrollTop: 100, metrics: metrics(300) });
+    const result = nextFollowState({ following: false, lastMetrics: metrics(100), metrics: metrics(300) });
     expect(result.movedDown).toBe(true);
     expect(result.following).toBe(false);
   });

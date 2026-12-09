@@ -42,17 +42,28 @@ export interface FollowStateResult {
  */
 export function nextFollowState(args: {
     following: boolean;
-    lastScrollTop: number;
+    lastMetrics: ScrollMetrics;
     metrics: ScrollMetrics;
 }): FollowStateResult {
-    const { following, lastScrollTop, metrics } = args;
+    const { following, lastMetrics, metrics } = args;
+    const lastScrollTop = lastMetrics.scrollTop;
     const maxScrollTop = Math.max(0, metrics.scrollHeight - metrics.clientHeight);
     // A scrollTop decrease that lands exactly on the (new) maximum is the
     // browser clamping after content shrank while pinned to the bottom —
     // not a user scroll-up. Genuine wheel/touch pauses land below the max
     // (and the wheel handler pauses immediately regardless).
-    const movedUp = metrics.scrollTop < lastScrollTop - SCROLL_DIRECTION_EPSILON_PX
+    const rawMovedUp = metrics.scrollTop < lastScrollTop - SCROLL_DIRECTION_EPSILON_PX
         && metrics.scrollTop < maxScrollTop - SCROLL_DIRECTION_EPSILON_PX;
+    // #133: shrink-clamp followed by content regrowth between two events is
+    // indistinguishable from a scroll-up at read time. If the previous event
+    // was pinned at the bottom and the content height changed since, the
+    // decrease came from layout, not the user. A genuine touch scroll-up
+    // with stable content still pauses here; one racing a content change
+    // pauses on the next stable event (wheel intent already paused instantly
+    // in the wheel handler).
+    const wasPinnedAtBottom = distanceFromBottom(lastMetrics) <= SCROLL_DIRECTION_EPSILON_PX;
+    const heightChanged = metrics.scrollHeight !== lastMetrics.scrollHeight;
+    const movedUp = rawMovedUp && !(wasPinnedAtBottom && heightChanged);
     const movedDown = metrics.scrollTop > lastScrollTop + SCROLL_DIRECTION_EPSILON_PX;
 
     let nextFollowing = following;
@@ -89,6 +100,7 @@ export function useScrollFollow({ containerRef, enabled, onFollowChange }: UseSc
     const [isFollowingLatest, setIsFollowingLatest] = useState(true);
     const followingRef = useRef(true);
     const lastScrollTopRef = useRef(0);
+    const lastMetricsRef = useRef<ScrollMetrics>({ scrollTop: 0, scrollHeight: 0, clientHeight: 0 });
     const enabledRef = useRef(enabled);
     enabledRef.current = enabled;
     const onFollowChangeRef = useRef(onFollowChange);
@@ -116,15 +128,17 @@ export function useScrollFollow({ containerRef, enabled, onFollowChange }: UseSc
         const container = containerRef.current;
         if (!container) return;
 
+        const metrics: ScrollMetrics = {
+            scrollTop: container.scrollTop,
+            scrollHeight: container.scrollHeight,
+            clientHeight: container.clientHeight,
+        };
         const result = nextFollowState({
             following: followingRef.current,
-            lastScrollTop: lastScrollTopRef.current,
-            metrics: {
-                scrollTop: container.scrollTop,
-                scrollHeight: container.scrollHeight,
-                clientHeight: container.clientHeight,
-            },
+            lastMetrics: lastMetricsRef.current,
+            metrics,
         });
+        lastMetricsRef.current = metrics;
         lastScrollTopRef.current = result.lastScrollTop;
         if (result.following !== followingRef.current) {
             setFollowing(result.following);
@@ -139,6 +153,11 @@ export function useScrollFollow({ containerRef, enabled, onFollowChange }: UseSc
         // compete with an immediate wheel reversal.
         container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
         lastScrollTopRef.current = container.scrollTop;
+        lastMetricsRef.current = {
+            scrollTop: container.scrollTop,
+            scrollHeight: container.scrollHeight,
+            clientHeight: container.clientHeight,
+        };
     }, [containerRef, setFollowing]);
 
     return {
