@@ -18,6 +18,8 @@ interface SettingsModalProps {
     onInterviewTargetsChange?: (targets: string[]) => void;
     interviewPairRulesText?: string;
     onInterviewPairRulesChange?: (value: string) => void;
+    answerAutoExpand?: boolean;
+    onAnswerAutoExpandChange?: (value: boolean) => void;
 }
 
 const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -33,6 +35,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     onInterviewTargetsChange,
     interviewPairRulesText = '',
     onInterviewPairRulesChange,
+    answerAutoExpand = false,
+    onAnswerAutoExpandChange,
 }) => {
     if (!isOpen) return null;
 
@@ -146,6 +150,28 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             />
                             <p className="text-[10px] text-gray-400 leading-relaxed">
                                 한 줄에 하나씩 “원문언어 → 번역언어”로 입력하면 해당 언어쌍의 번역 대상을 고정합니다. 비워 두면 선택한 번역 언어에서 원문 언어를 자동으로 제외합니다.
+                            </p>
+                        </div>
+                    )}
+
+                    {interviewMode && onAnswerAutoExpandChange && (
+                        <div className="space-y-2">
+                            <div className="text-sm font-bold text-gray-800">{t.answerAutoExpand || '추천 답변 자동 펼침'}</div>
+                            <button
+                                type="button"
+                                data-testid="answer-autoexpand-toggle"
+                                aria-pressed={answerAutoExpand}
+                                onClick={() => onAnswerAutoExpandChange(!answerAutoExpand)}
+                                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border transition-all active:scale-[0.98] shadow-sm ${answerAutoExpand
+                                    ? 'bg-indigo-600 border-indigo-700 text-white shadow-indigo-100'
+                                    : 'bg-white border-gray-200 text-gray-500 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600'
+                                    }`}
+                            >
+                                <span className="text-sm font-bold">{t.answerAutoExpand || '추천 답변 자동 펼침'}</span>
+                                <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${answerAutoExpand ? 'bg-white/20' : 'bg-gray-100 text-gray-400'}`}>{answerAutoExpand ? 'ON' : 'OFF'}</span>
+                            </button>
+                            <p className="text-[10px] text-gray-400 leading-relaxed">
+                                {t.answerAutoExpandHint || '켜면 추천 답변이 준비되는 대로 펼쳐서 표시합니다. 줄마다 접기/펼치기는 그대로 가능합니다.'}
                             </p>
                         </div>
                     )}

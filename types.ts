@@ -157,6 +157,8 @@ export interface TranslationMap {
   noAudioToExport: string;
   downloadCombinedAudio: string;
   autoScroll: string;
+  answerAutoExpand: string;
+  answerAutoExpandHint: string;
   guideTitle: string;
   guideMic: string;
   guideDrive: string;
