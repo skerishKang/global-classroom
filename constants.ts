@@ -42,7 +42,7 @@ export const GOOGLE_USER_STORAGE_KEY = 'google_user';
 export const ACCESS_TOKEN_STORAGE_KEY = 'google_access_token';
 export const SETTINGS_KEY = 'global_class_settings';
 export const UI_LANG_KEY = 'global_class_ui_lang';
-export const ADMIN_EMAIL = 'limonelist@gmail.com';
+export const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
 export const HISTORY_RENDER_STEP = 50;
 
 export const VOICE_OPTIONS: VoiceOption[] = [
