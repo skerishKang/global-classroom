@@ -3,6 +3,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { logOut } from './utils/firebase';
 import { clearSessions } from './utils/localStorage';
 import { loadSettings, persistSettings } from './utils/settingsStorage';
+import { loadAnswerAutoExpand, saveAnswerAutoExpand } from './utils/answerAutoExpand';
 import { getCachedAudioBase64, setCachedAudioBase64, clearCachedAudio } from './utils/idbAudioCache';
 import {
   backupToDrive,
@@ -119,7 +120,10 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
       : (SUPPORTED_LANGUAGES.find(l => l.code === 'vi') || SUPPORTED_LANGUAGES[1])
   ));
   const [isAutoPlay, setIsAutoPlay] = useState(false);
-  const [isScrollLocked, setIsScrollLocked] = useState(true);
+  // #126: general-mode auto-scroll follow defaults ON (isScrollLocked=false).
+  // The bottom button remains the explicit master switch: locked = never
+  // follow; unlocked + user scrolls up = temporarily paused.
+  const [isScrollLocked, setIsScrollLocked] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState<VoiceOption>(VOICE_OPTIONS[0]);
 
   // --- UI Display State ---
@@ -248,6 +252,13 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
       // localStorage may be unavailable in privacy modes.
     }
   }, [interviewPairRulesText]);
+
+  // --- Suggested-answer auto-expand (#126): persisted locally, default off ---
+  const [answerAutoExpand, setAnswerAutoExpand] = useState<boolean>(() => loadAnswerAutoExpand());
+  const handleAnswerAutoExpandChange = useCallback((value: boolean) => {
+    setAnswerAutoExpand(value);
+    saveAnswerAutoExpand(value);
+  }, []);
 
   // --- Interview language policy: one selected target set, source excluded ---
   const interviewTargets = useMemo<string[]>(() => normalizeInterviewTargets(
@@ -1120,15 +1131,11 @@ setHistory((prev) => [...prev, newItem]);
     setHistoryRenderLimit(200);
   }, [currentSessionId, setHistoryRenderLimit]);
 
-  useEffect(() => {
-    const hasConversationContent = history.length > 0 || !!currentTurnText || !!interviewLivePreview;
-    // #72: Interview mode keeps the user's viewport stable. New transcript,
-    // translation and answer work may continue in the background, but only an
-    // explicit "Latest" action may move the Interview scroll position.
-    if (!interviewMode && !isScrollLocked && hasConversationContent && historyRef.current) {
-      historyRef.current.scrollTop = historyRef.current.scrollHeight;
-    }
-  }, [history, currentTurnText, interviewLivePreview, isScrollLocked, interviewMode]);
+  // #126: scroll-follow for BOTH modes lives in ConversationList via
+  // useScrollFollow (pause on scroll-up, resume within 64px of the bottom,
+  // "Latest" button). General mode's master switch is `!isScrollLocked`
+  // (default on); interview mode always follows. The previous unconditional
+  // jump-to-bottom effect is removed because it fought the reading position.
 
   useLayoutEffect(() => {
     if (!pendingHistoryExpandRef.current || !historyRef.current) return;
@@ -1236,6 +1243,8 @@ setHistory((prev) => [...prev, newItem]);
         onRetranslate={interviewMode ? handleInterviewRetranslate : undefined}
         onSubmitText={interviewMode ? handleInterviewTextSubmit : undefined}
         onSelectTranslationTarget={interviewMode ? handleInterviewSelectTarget : undefined}
+        autoScrollEnabled={!isScrollLocked}
+        answerAutoExpand={answerAutoExpand}
       />
 
       <BottomControls
@@ -1355,6 +1364,8 @@ setHistory((prev) => [...prev, newItem]);
         onInterviewTargetsChange={handleInterviewTargetsChange}
         interviewPairRulesText={interviewPairRulesText}
         onInterviewPairRulesChange={setInterviewPairRulesText}
+        answerAutoExpand={answerAutoExpand}
+        onAnswerAutoExpandChange={handleAnswerAutoExpandChange}
       />
 
       <ClassroomModal

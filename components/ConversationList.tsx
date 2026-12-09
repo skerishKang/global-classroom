@@ -3,6 +3,7 @@ import Visualizer from './Visualizer';
 import { MicIcon, CopyIcon } from './Icons';
 import { ConversationItem, TranslationMap, ConnectionStatus } from '../types';
 import { isAnswerTranslationFresh } from '../utils/interviewAnswer';
+import { useScrollFollow } from '../hooks/useScrollFollow';
 
 interface ConversationListProps {
     analyser: any;
@@ -37,6 +38,10 @@ interface ConversationListProps {
     onRetranslate?: (item: ConversationItem) => void;
     onSubmitText?: (text: string) => void;
     onSelectTranslationTarget?: (itemId: string, target: string) => void;
+    /** General-mode master auto-scroll switch (#126). Ignored in interview mode. */
+    autoScrollEnabled?: boolean;
+    /** Expand suggested answers as soon as they are ready (#126). Default false. */
+    answerAutoExpand?: boolean;
 }
 
 const ConversationList: React.FC<ConversationListProps> = ({
@@ -72,14 +77,15 @@ const ConversationList: React.FC<ConversationListProps> = ({
     onRetranslate,
     onSubmitText,
     onSelectTranslationTarget,
+    autoScrollEnabled = false,
+    answerAutoExpand = false,
 }) => {
     const [interviewDraft, setInterviewDraft] = useState('');
     const [expandedAnswerIds, setExpandedAnswerIds] = useState<Set<string>>(() => new Set());
+    // Manual collapses made while auto-expand is on (#126).
+    const [collapsedAnswerIds, setCollapsedAnswerIds] = useState<Set<string>>(() => new Set());
     const [pendingNewRows, setPendingNewRows] = useState(0);
-    const [isFollowingLatest, setIsFollowingLatest] = useState(true);
     const previousHistoryLengthRef = useRef(history.length);
-    const followingLatestRef = useRef(true);
-    const lastScrollTopRef = useRef(0);
     // Keep the React tree bounded during long interviews. All rows stay in
     // history/storage; this only limits the DOM rendered in Interview mode.
     const INTERVIEW_PAGE_SIZE = 60;
@@ -92,20 +98,35 @@ const ConversationList: React.FC<ConversationListProps> = ({
     const visibleStart = interviewMode ? Math.max(0, visibleEnd - INTERVIEW_PAGE_SIZE - olderRowCount) : 0;
     const visibleHistory = interviewMode ? history.slice(visibleStart, visibleEnd) : history;
 
-    const setFollowingLatest = (value: boolean) => {
-        if (followingLatestRef.current === value) return;
-        followingLatestRef.current = value;
-        setIsFollowingLatest(value);
-        if (interviewMode) {
-            if (value) {
+    // Scroll-follow shared by both modes (#126): general mode reuses the
+    // interview pause-on-scroll-up / resume-near-bottom behaviour instead of
+    // copying it. The master switch only applies outside interview mode.
+    const followEnabled = interviewMode || autoScrollEnabled;
+    const {
+        isFollowingLatest,
+        followingRef: followingLatestRef,
+        lastScrollTopRef,
+        setFollowing: setFollowingLatest,
+        handleWheel: handleHistoryWheel,
+        handleScroll: handleHistoryScroll,
+        scrollToLatest,
+    } = useScrollFollow({
+        containerRef: historyRef,
+        enabled: followEnabled,
+        onFollowChange: (following) => {
+            if (following) {
+                setPendingNewRows(0);
+            }
+            if (!interviewMode) return;
+            if (following) {
                 setPausedHistoryEnd(null);
                 setOlderRowCount(0);
             } else if (history.length > INTERVIEW_PAGE_SIZE) {
                 // New finals remain saved but do not displace rows being read.
                 setPausedHistoryEnd(history.length);
             }
-        }
-    };
+        },
+    });
 
     const showEarlierRows = () => {
         const container = historyRef.current;
@@ -129,17 +150,17 @@ const ConversationList: React.FC<ConversationListProps> = ({
     useEffect(() => {
         const previousLength = previousHistoryLengthRef.current;
         previousHistoryLengthRef.current = history.length;
-        if (!interviewMode || history.length <= previousLength) return;
+        if (history.length <= previousLength) return;
 
         const addedRows = history.length - previousLength;
         if (!followingLatestRef.current) {
             setPendingNewRows((count) => count + addedRows);
         }
-    }, [history.length, interviewMode]);
+    }, [history.length]);
 
     useEffect(() => {
         const hasConversationContent = history.length > 0 || Boolean(currentTurnText) || Boolean(currentTurnTranslation);
-        if (!interviewMode || !followingLatestRef.current || !hasConversationContent) return;
+        if (!followEnabled || !followingLatestRef.current || !hasConversationContent) return;
         const frame = window.requestAnimationFrame(() => {
             // A wheel/touch user action can pause following AFTER the frame
             // was scheduled but BEFORE it runs. Never steal that scroll back.
@@ -151,50 +172,32 @@ const ConversationList: React.FC<ConversationListProps> = ({
             setPendingNewRows(0);
         });
         return () => window.cancelAnimationFrame(frame);
-    }, [history, currentTurnText, currentTurnTranslation, historyRef, interviewMode, pausedHistoryEnd, olderRowCount]);
+        // Expanded/collapsed answer height changes (#126) must keep a
+        // following pane pinned to the bottom, and never move a paused one.
+    }, [history, currentTurnText, currentTurnTranslation, historyRef, followEnabled, pausedHistoryEnd, olderRowCount, expandedAnswerIds, collapsedAnswerIds, answerAutoExpand]);
 
-    const handleHistoryWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-        const container = historyRef.current;
-        // Pause immediately on upward wheel intent, even when native scroll
-        // events arrive later or a "Latest" smooth-scroll is still in flight.
-        if (interviewMode && event.deltaY < 0 && container &&
-            container.scrollHeight > container.clientHeight + 4) {
-            setFollowingLatest(false);
-        }
-    };
-
-    const handleHistoryScroll = () => {
-        const container = historyRef.current;
-        if (!container || !interviewMode) return;
-
-        const currentTop = container.scrollTop;
-        const distanceFromBottom = container.scrollHeight - currentTop - container.clientHeight;
-        const movedUp = currentTop < lastScrollTopRef.current - 2;
-        const movedDown = currentTop > lastScrollTopRef.current + 2;
-        lastScrollTopRef.current = currentTop;
-
-        if (movedUp) {
-            setFollowingLatest(false);
-            return;
-        }
-
-        if (distanceFromBottom <= 64 && (followingLatestRef.current || movedDown)) {
-            setFollowingLatest(true);
-            setPendingNewRows(0);
-        }
-    };
-
-    const scrollToLatest = () => {
-        const container = historyRef.current;
-        if (!container) return;
+    // Toggling the general-mode master switch back on resumes following at
+    // the latest content (#126). Interview mode has no master switch.
+    const previousFollowEnabledRef = useRef(followEnabled);
+    useEffect(() => {
+        const wasEnabled = previousFollowEnabledRef.current;
+        previousFollowEnabledRef.current = followEnabled;
+        if (!followEnabled || wasEnabled || interviewMode) return;
         setFollowingLatest(true);
-        setPendingNewRows(0);
-        // Do not keep a smooth-scrolling animation alive: an immediate wheel
-        // reversal should never compete with it.
-        container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
-    };
+    }, [followEnabled, interviewMode, setFollowingLatest]);
 
     const toggleAnswerRow = (itemId: string) => {
+        // With auto-expand on, rows start expanded and the toggle records a
+        // manual collapse instead (#126); per-row toggling works either way.
+        if (answerAutoExpand) {
+            setCollapsedAnswerIds((current) => {
+                const next = new Set(current);
+                if (next.has(itemId)) next.delete(itemId);
+                else next.add(itemId);
+                return next;
+            });
+            return;
+        }
         setExpandedAnswerIds((current) => {
             const next = new Set(current);
             if (next.has(itemId)) next.delete(itemId);
@@ -222,11 +225,11 @@ const ConversationList: React.FC<ConversationListProps> = ({
             <div
                 ref={historyRef}
                 onScroll={handleHistoryScroll}
-                onWheelCapture={handleHistoryWheel}
+                onWheelCapture={(event) => handleHistoryWheel(event.deltaY)}
                 data-testid="conversation-scroll"
-                data-following-latest={interviewMode ? String(isFollowingLatest) : undefined}
-                style={interviewMode ? { overflowAnchor: 'none', scrollBehavior: 'auto' } : undefined}
-                className={`flex-1 overflow-y-auto p-4 pb-40 md:pb-24 z-10 relative ${interviewMode ? '' : 'scroll-smooth'}`}
+                data-following-latest={String(isFollowingLatest)}
+                style={{ overflowAnchor: 'none', scrollBehavior: 'auto' }}
+                className="flex-1 overflow-y-auto p-4 pb-40 md:pb-24 z-10 relative"
             >
                 {history.length === 0 && !currentTurnText && !currentTurnTranslation && (
                     <div className="h-full flex flex-col items-center justify-start text-gray-400 text-center px-4 opacity-70 overflow-y-auto py-0">
@@ -406,7 +409,9 @@ const ConversationList: React.FC<ConversationListProps> = ({
                             const hasAnswerAssist = item.answerStatus === 'loading'
                                 || item.answerStatus === 'ready'
                                 || item.answerStatus === 'error';
-                            const answerExpanded = expandedAnswerIds.has(item.id);
+                            const answerExpanded = answerAutoExpand
+                                ? !collapsedAnswerIds.has(item.id)
+                                : expandedAnswerIds.has(item.id);
                             const showAnswerRow = answerExpanded && hasAnswerAssist;
                             const answerToggleLabel = item.answerStatus === 'loading'
                                 ? (uiLangCode === 'ko' ? '답변 준비 중…' : 'Preparing answer…')
@@ -907,6 +912,20 @@ const ConversationList: React.FC<ConversationListProps> = ({
                     {uiLangCode === 'ko'
                         ? `새 내용 ${pendingNewRows}개 · 최신으로`
                         : `${pendingNewRows} new · Latest`}
+                </button>
+            )}
+
+            {!interviewMode && followEnabled && !isFollowingLatest && (
+                <button
+                    type="button"
+                    data-testid="scroll-latest-button"
+                    onClick={scrollToLatest}
+                    className="absolute bottom-52 right-4 z-50 inline-flex min-h-10 items-center gap-2 rounded-full border border-indigo-200 bg-white/95 px-4 py-2 text-xs font-black text-indigo-700 shadow-lg backdrop-blur-md transition hover:bg-indigo-50 active:scale-95"
+                >
+                    <span aria-hidden="true">↓</span>
+                    {pendingNewRows > 0
+                        ? (uiLangCode === 'ko' ? `새 내용 ${pendingNewRows}개 · 최신으로` : `${pendingNewRows} new · Latest`)
+                        : (uiLangCode === 'ko' ? '최신으로' : 'Latest')}
                 </button>
             )}
 
