@@ -45,7 +45,7 @@ export function useAuth(enabled: boolean = true) {
     const isGuestSigningInRef = useRef(false);
 
     const userEmail = typeof (user as any)?.email === 'string' ? String((user as any).email) : '';
-    const isAdmin = userEmail.toLowerCase() === ADMIN_EMAIL;
+    const isAdmin = ADMIN_EMAIL !== '' && userEmail.toLowerCase() === ADMIN_EMAIL;
 
     // 1. Initialize GIS Client
     useEffect(() => {

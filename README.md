@@ -4,6 +4,8 @@
 
 # Global Classroom
 
+> **상태: 개발 중(WIP).** 실시간 음성 인식·번역과 AI 인터뷰 통역은 동작합니다. 로그인은 PADIEM 공용 인증으로 전환하는 중이고, 방 공유(라이브 채팅·손들기)는 재작업 예정입니다. 운영 사이트의 로그인은 개편이 끝날 때까지 불안정할 수 있습니다.
+
 실시간 음성 인식·번역, AI 인터뷰 통역, 그리고 Google Workspace(Drive/Docs/Classroom) 연동을 결합한 **AI 기반 다국어 커뮤니케이션 앱**입니다. 기존 Global Classroom 화면과 별도로 앱을 하나 더 만드는 방식이 아니라, 같은 UI 안에서 Classroom과 Interview 동작을 전환합니다.
 
 교사/학생/강연자/통역 상황에서
@@ -18,15 +20,13 @@
 
 ## 링크
 
-- Production: https://7-global-classroom.netlify.app
+- Production: https://7-global-classroom.netlify.app (로그인 개편 중 — 화면은 아래 스크린샷 참고)
 - AI Interview Interpreter: https://7-global-classroom.netlify.app/?mode=interview
 
-## 운영 권한
+## 프로젝트 운영
 
-- 제품 코드·UI/UX·Interview runtime·제품 이슈의 canonical source는 이 저장소입니다.
-- Global Classroom 관련 이슈는 이 저장소의 GitHub Issues에서 관리합니다.
-- `skerishKang/ai-revenue-lab`에는 Padiem 공용 플랫폼 연계 이슈만 cross-reference하며 제품 이슈를 중복 생성하지 않습니다.
-- 현재 source migration 및 BI 번호 확정은 하지 않습니다.
+- 제품 코드, UI/UX, Interview 기능, 제품 이슈는 이 저장소에서 관리합니다.
+- 이슈는 이 저장소의 GitHub Issues를 사용합니다.
 - 자세한 운영 규칙: [docs/OPERATIONS.md](docs/OPERATIONS.md)
 
 ## 스크린샷
@@ -304,7 +304,7 @@ sequenceDiagram
 - Google OAuth(GIS)
 - Google Drive/Docs/Classroom API
 
-현재 Firebase 회원가입/로그인은 그대로 유지합니다. Padiem 공용 계정/SSO 연계는 [Issue #20](https://github.com/skerishKang/global-classroom/issues/20)에 **미래/보류**된 사항이며, 이메일 일치만으로 기존 계정을 자동 병합하지 않습니다.
+기존 Firebase 로그인은 사용하던 프로젝트가 더 이상 접근되지 않아 정상 동작하지 않습니다. 로그인은 PADIEM 공용 인증으로 전환하는 중이며, 이메일 일치만으로 기존 계정을 자동 병합하지 않습니다.
 
 ## 설정(프로필 메뉴)
 
@@ -367,6 +367,7 @@ npm run build
 
 - `VITE_GOOGLE_CLIENT_ID`
 - `VITE_SENTRY_DSN` (선택)
+- `VITE_ADMIN_EMAIL` (선택) — 관리자 화면을 열 계정의 이메일. 설정하지 않으면 관리자 기능은 꺼집니다.
 
 ### Netlify(서버 함수)
 
