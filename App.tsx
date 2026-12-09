@@ -124,6 +124,8 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   // The bottom button remains the explicit master switch: locked = never
   // follow; unlocked + user scrolls up = temporarily paused.
   const [isScrollLocked, setIsScrollLocked] = useState(false);
+  // #130: interview focus mode (UI-hide only, never persisted; starts off).
+  const [isFocusMode, setIsFocusMode] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState<VoiceOption>(VOICE_OPTIONS[0]);
 
   // --- UI Display State ---
@@ -541,6 +543,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     setLangOutput(interviewEnglish);
     setIsOutputOnly(false);
     setIsScrollLocked(false);
+    setIsFocusMode(false);
     setCurrentTurnText('');
     setInterviewLivePreview('');
     interviewLivePreviewRef.current = '';
@@ -553,6 +556,18 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     setInterviewLiveError('');
     setInterviewLiveWarning('');
   }, [interviewMode, interviewAuto, interviewEnglish]);
+
+  // #130: desktop Esc exits focus mode (never while a modal owns Esc first).
+  useEffect(() => {
+    if (!interviewMode || !isFocusMode) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (isSettingsModalOpen || isHistoryModalOpen || isSummaryModalOpen || isLiveModalOpen || isCameraOpen) return;
+      setIsFocusMode(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [interviewMode, isFocusMode, isSettingsModalOpen, isHistoryModalOpen, isSummaryModalOpen, isLiveModalOpen, isCameraOpen]);
 
   const onInterviewUtteranceStart = useCallback((utteranceId: string) => {
     interviewUtteranceIdRef.current = utteranceId;
@@ -1145,8 +1160,14 @@ setHistory((prev) => [...prev, newItem]);
     historyRef.current.scrollTop = prevScrollTop + delta;
   }, [historyRenderLimit]);
 
+  // #130: focus mode hides header/service tabs/tools + language card by
+  // unmounting them (UI-hide only; no Fullscreen API). Conversation list,
+  // bottom controls, and the interview composer stay mounted.
+  const interviewChromeHidden = interviewMode && isFocusMode;
+
   return (
     <div className="flex flex-col h-screen h-[100dvh] bg-slate-50 font-sans text-gray-900 overflow-hidden">
+      {!interviewChromeHidden && (
       <AppHeader
         user={user}
         accessToken={accessToken}
@@ -1180,6 +1201,7 @@ setHistory((prev) => [...prev, newItem]);
         }}
         t={t}
       />
+      )}
 
       <ExportMenu
         isOpen={isExportMenuOpen}
@@ -1196,6 +1218,7 @@ setHistory((prev) => [...prev, newItem]);
         t={t}
       />
 
+      {!interviewChromeHidden && (
       <LanguageSelector
         langInput={langInput}
         setLangInput={setLangInput}
@@ -1208,6 +1231,7 @@ setHistory((prev) => [...prev, newItem]);
         interviewMode={interviewMode}
         interviewTargetBadge={formatTargetBadge(interviewTargets)}
       />
+      )}
 
       <ConversationList
         key={`list_${currentSessionId}`}
@@ -1246,6 +1270,8 @@ setHistory((prev) => [...prev, newItem]);
         autoScrollEnabled={!isScrollLocked}
         answerAutoExpand={answerAutoExpand}
         onAnswerAutoExpandChange={handleAnswerAutoExpandChange}
+        focusMode={interviewMode && isFocusMode}
+        onToggleFocusMode={() => setIsFocusMode((prev) => !prev)}
       />
 
       <BottomControls

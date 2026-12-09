@@ -46,7 +46,13 @@ export function nextFollowState(args: {
     metrics: ScrollMetrics;
 }): FollowStateResult {
     const { following, lastScrollTop, metrics } = args;
-    const movedUp = metrics.scrollTop < lastScrollTop - SCROLL_DIRECTION_EPSILON_PX;
+    const maxScrollTop = Math.max(0, metrics.scrollHeight - metrics.clientHeight);
+    // A scrollTop decrease that lands exactly on the (new) maximum is the
+    // browser clamping after content shrank while pinned to the bottom —
+    // not a user scroll-up. Genuine wheel/touch pauses land below the max
+    // (and the wheel handler pauses immediately regardless).
+    const movedUp = metrics.scrollTop < lastScrollTop - SCROLL_DIRECTION_EPSILON_PX
+        && metrics.scrollTop < maxScrollTop - SCROLL_DIRECTION_EPSILON_PX;
     const movedDown = metrics.scrollTop > lastScrollTop + SCROLL_DIRECTION_EPSILON_PX;
 
     let nextFollowing = following;
