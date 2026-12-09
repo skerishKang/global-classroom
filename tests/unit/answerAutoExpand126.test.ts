@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   ANSWER_AUTOEXPAND_STORAGE_KEY,
@@ -76,5 +79,29 @@ describe('#126 answer auto-expand preference', () => {
   test('no localStorage at all (node) loads the default without throwing', () => {
     expect(loadAnswerAutoExpand()).toBe(false);
     expect(() => saveAnswerAutoExpand(true)).not.toThrow();
+  });
+});
+
+describe('#128 inline conversation switch wiring', () => {
+  const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  const readSource = (relativePath: string): string =>
+    readFileSync(path.join(ROOT, relativePath), 'utf8');
+
+  test('conversation list renders the inline switch wired to the shared handler', () => {
+    const listSource = readSource('components/ConversationList.tsx');
+    expect(listSource).toContain('answer-autoexpand-inline-toggle');
+    expect(listSource).toContain('onAnswerAutoExpandChange');
+    expect(listSource).toContain('aria-pressed={answerAutoExpand}');
+  });
+
+  test('both switches share one App state/handler and therefore one stored value', () => {
+    const appSource = readSource('App.tsx');
+    // One state + one save handler feeding both surfaces (#128).
+    expect(appSource).toMatch(/const \[answerAutoExpand, setAnswerAutoExpand\] = useState<boolean>\(\(\) => loadAnswerAutoExpand\(\)\)/);
+    expect(appSource).toContain('onAnswerAutoExpandChange={handleAnswerAutoExpandChange}');
+    expect(appSource.match(/onAnswerAutoExpandChange=\{handleAnswerAutoExpandChange\}/g)).toHaveLength(2);
+    expect(appSource).toContain('saveAnswerAutoExpand(value)');
+    // The settings toggle remains in place (#128 keeps it).
+    expect(readSource('components/SettingsModal.tsx')).toContain('answer-autoexpand-toggle');
   });
 });

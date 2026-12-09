@@ -1245,6 +1245,7 @@ setHistory((prev) => [...prev, newItem]);
         onSelectTranslationTarget={interviewMode ? handleInterviewSelectTarget : undefined}
         autoScrollEnabled={!isScrollLocked}
         answerAutoExpand={answerAutoExpand}
+        onAnswerAutoExpandChange={handleAnswerAutoExpandChange}
       />
 
       <BottomControls
