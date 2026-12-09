@@ -42,6 +42,8 @@ interface ConversationListProps {
     autoScrollEnabled?: boolean;
     /** Expand suggested answers as soon as they are ready (#126). Default false. */
     answerAutoExpand?: boolean;
+    /** Shared with the settings toggle: one stored value, always in sync (#128). */
+    onAnswerAutoExpandChange?: (value: boolean) => void;
 }
 
 const ConversationList: React.FC<ConversationListProps> = ({
@@ -79,6 +81,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
     onSelectTranslationTarget,
     autoScrollEnabled = false,
     answerAutoExpand = false,
+    onAnswerAutoExpandChange,
 }) => {
     const [interviewDraft, setInterviewDraft] = useState('');
     const [expandedAnswerIds, setExpandedAnswerIds] = useState<Set<string>>(() => new Set());
@@ -218,6 +221,28 @@ const ConversationList: React.FC<ConversationListProps> = ({
             {analyser && isMicOn && (
                 <div className="absolute top-0 left-0 right-0 h-32 opacity-30 pointer-events-none z-0">
                     <Visualizer analyser={analyser} isActive={isMicOn} color="#6366f1" />
+                </div>
+            )}
+
+            {/* Answer auto-expand switch (#128): same stored value as the
+                settings toggle, placed above the list so it is always visible
+                (including on narrow mobile widths). */}
+            {interviewMode && onAnswerAutoExpandChange && (
+                <div className="relative z-20 flex items-center justify-between gap-3 border-b border-indigo-100 bg-indigo-50/80 px-4 py-2">
+                    <span className="min-w-0 truncate text-xs font-bold text-indigo-900">
+                        {t.answerAutoExpand || '추천 답변 자동 펼침'}
+                    </span>
+                    <button
+                        type="button"
+                        data-testid="answer-autoexpand-inline-toggle"
+                        aria-pressed={answerAutoExpand}
+                        onClick={() => onAnswerAutoExpandChange(!answerAutoExpand)}
+                        className={`inline-flex min-h-10 min-w-16 shrink-0 items-center justify-center rounded-full border px-3 py-1.5 text-xs font-black shadow-sm transition-all active:scale-95 ${answerAutoExpand
+                            ? 'border-indigo-600 bg-indigo-600 text-white'
+                            : 'border-indigo-200 bg-white text-indigo-700'}`}
+                    >
+                        {answerAutoExpand ? 'ON' : 'OFF'}
+                    </button>
                 </div>
             )}
 

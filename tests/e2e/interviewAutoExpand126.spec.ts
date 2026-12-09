@@ -88,6 +88,70 @@ test('auto-expand expands loading and ready answers, per-row collapse still work
     .toContainText('I would answer clearly', { timeout: 12000 });
 });
 
+test('inline conversation switch expands/collapses existing answers, respects manual collapse, persists, and syncs with settings (#128)', async ({ page }) => {
+  await seedMocks(page, null);
+  await page.goto('/?mode=interview', { waitUntil: 'domcontentloaded' });
+  const input = page.getByRole('textbox', { name: '인터뷰 텍스트 입력' });
+  const send = async (value: string) => {
+    await input.fill(value);
+    await input.press('Enter');
+  };
+  const inlineToggle = page.getByTestId('answer-autoexpand-inline-toggle');
+  const rows = page.getByTestId('interview-row');
+
+  // The switch lives in the conversation itself, visible before any answer.
+  await expect(inlineToggle).toBeVisible();
+  await expect(inlineToggle).toHaveAttribute('aria-pressed', 'false');
+
+  await send('What is your greatest strength?');
+  await send('How do you handle pressure at work?');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).getByTestId('answer-row-toggle')).toContainText('답변 보기', { timeout: 12000 });
+  await expect(rows.nth(1).getByTestId('answer-row-toggle')).toContainText('답변 보기');
+  await expect(page.getByTestId('suggested-answer')).toHaveCount(0);
+
+  // Turning the inline switch on expands answers already on screen at once.
+  await inlineToggle.click();
+  await expect(inlineToggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows.nth(0).getByTestId('suggested-answer-text')).toContainText('I would answer clearly');
+  await expect(rows.nth(1).getByTestId('suggested-answer-text')).toContainText('I would answer clearly');
+
+  // A manual per-row collapse is respected from then on.
+  await rows.nth(0).getByTestId('answer-row-toggle').click();
+  await expect(rows.nth(0).getByTestId('suggested-answer')).toHaveCount(0);
+  await expect(rows.nth(1).getByTestId('suggested-answer')).toBeVisible();
+
+  // Turning it off collapses back; the manual collapse of row 1 stays.
+  await inlineToggle.click();
+  await expect(inlineToggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('suggested-answer')).toHaveCount(0);
+
+  // On again: row 2 re-expands, row 1 remains manually collapsed.
+  await inlineToggle.click();
+  await expect(rows.nth(1).getByTestId('suggested-answer-text')).toContainText('I would answer clearly');
+  await expect(rows.nth(0).getByTestId('suggested-answer')).toHaveCount(0);
+
+  // The representative's ON choice survives reload and applies to new answers.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('global-classroom-answer-autoexpand-v1')))
+    .toBe('true');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('textbox', { name: '인터뷰 텍스트 입력' })).toBeVisible();
+  await expect(inlineToggle).toHaveAttribute('aria-pressed', 'true');
+  await send('Why should we hire you for this role?');
+  await expect(rows.last().getByTestId('suggested-answer-text')).toContainText('I would answer clearly', { timeout: 12000 });
+
+  // The settings toggle and the inline switch always agree (one stored value).
+  await page.getByRole('button', { name: '인터뷰 설정' }).click();
+  const settingsToggle = page.getByTestId('answer-autoexpand-toggle');
+  await expect(settingsToggle).toHaveAttribute('aria-pressed', 'true');
+  await settingsToggle.click();
+  await expect(settingsToggle).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('div.fixed.inset-0').getByRole('button').first().click();
+  await expect(inlineToggle).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('global-classroom-answer-autoexpand-v1')))
+    .toBe('false');
+});
+
 test('settings toggle persists across reload (#126)', async ({ page }) => {
   await seedMocks(page, null);
   await page.goto('/?mode=interview', { waitUntil: 'domcontentloaded' });
