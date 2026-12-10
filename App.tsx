@@ -151,6 +151,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     emailAuthError,
     setEmailAuthError,
     isEmailAuthBusy,
+    authNoticeCode,
     handleEmailLogin,
     handleEmailSignUp,
     handleLoginSelection,
@@ -1344,6 +1345,7 @@ setHistory((prev) => [...prev, newItem]);
         onClose={() => setIsLoginModalOpen(false)}
         t={t}
         handleLoginSelection={handleLoginSelection}
+        authNoticeCode={authNoticeCode}
         emailAuthEmail={emailAuthEmail}
         setEmailAuthEmail={setEmailAuthEmail}
         emailAuthPassword={emailAuthPassword}
