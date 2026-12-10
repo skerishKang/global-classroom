@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuthHandler } from '../../netlify/functions/auth.mts';
 import { b64url, fromB64url, parseCookies, safeEqual, seal, subjectRef, unseal } from '../../netlify/functions/_authSession';
-import { CALLBACK_URIS, PADIEM_ISSUER, extractProfile, pkceChallenge, validNext } from '../../netlify/functions/_padiemAuth';
+import { CALLBACK_URIS, PADIEM_ISSUER, extractProfile, isAdminSub, parseAdminSubs, pkceChallenge, validNext } from '../../netlify/functions/_padiemAuth';
 
 const PROD = 'https://7-global-classroom.netlify.app';
 const PREVIEW = 'https://auth-preview--7-global-classroom.netlify.app';
@@ -579,6 +579,87 @@ describe('secrets never leave the server', () => {
     for (const call of world.tokenCalls) expect(haystack).not.toContain(call.client_assertion);
     // logs carry short error codes only
     expect(warn.mock.calls.every((call) => call.length === 3 && typeof call[2] === 'string' && /^[a-z_]+$/.test(call[2]))).toBe(true);
+  });
+});
+
+describe('administrators (decided on the server only)', () => {
+  const me = async (world: any, jar: Jar) => (await get(world, `${PROD}/auth/me`, jar) as Response).json();
+
+  it('is administrator only when the canonical subject is listed in GC_ADMIN_SUBS', async () => {
+    const world = await makeWorld();
+    const { jar } = await signedIn(world);
+    expect((await me(world, jar)).isAdmin).toBe(false); // list not set: nobody is an administrator
+    world.env.GC_ADMIN_SUBS = 'sub_someoneelse';
+    expect((await me(world, jar)).isAdmin).toBe(false);
+    world.env.GC_ADMIN_SUBS = `sub_someoneelse, ${ACCOUNT}`;
+    expect((await me(world, jar)).isAdmin).toBe(true);
+  });
+
+  it('follows the environment on the very next answer, with no new sign-in', async () => {
+    const world = await makeWorld();
+    const { jar } = await signedIn(world);
+    world.env.GC_ADMIN_SUBS = ACCOUNT;
+    expect((await me(world, jar)).isAdmin).toBe(true);
+    world.env.GC_ADMIN_SUBS = '';
+    expect((await me(world, jar)).isAdmin).toBe(false);
+  });
+
+  it('never stores a role in the cookies', async () => {
+    const world = await makeWorld();
+    world.env.GC_ADMIN_SUBS = ACCOUNT;
+    const { jar } = await signedIn(world);
+    expect((await me(world, jar)).isAdmin).toBe(true);
+    for (const [name, purpose] of [['gc_session', 'gc-session'], ['gc_refresh', 'gc-refresh']] as const) {
+      const payload: any = await unseal(world.sessionKey, purpose, jar[name]);
+      expect(Object.keys(payload).some((key) => /admin|role/i.test(key)), name).toBe(false);
+    }
+  });
+
+  it('is never granted by an email address, even the same one', async () => {
+    const world = await makeWorld();
+    world.env.GC_ADMIN_SUBS = 'tester@example.test, Test User, admin';
+    const { jar } = await signedIn(world); // profile email is tester@example.test
+    expect((await me(world, jar)).isAdmin).toBe(false);
+    // an account with the same email but another subject is not an administrator either
+    const other = await makeWorld();
+    other.account = 'sub_testaccount2';
+    other.env.GC_ADMIN_SUBS = ACCOUNT;
+    const second = await signedIn(other);
+    expect((await me(other, second.jar)).isAdmin).toBe(false);
+  });
+
+  it('cannot be asked for by the browser', async () => {
+    const world = await makeWorld();
+    const { jar } = await signedIn(world);
+    const response: Response = await world.handler(new Request(`${PROD}/auth/me?isAdmin=1&admin=true&role=admin`, {
+      headers: { cookie: header({ ...jar, isAdmin: 'true', admin: '1' }), 'x-admin': '1', 'x-gc-admin': 'true' },
+    }));
+    expect((await response.json()).isAdmin).toBe(false);
+    // and a tampered session cookie yields no session at all
+    const forged: Response = await get(world, `${PROD}/auth/me`, { gc_session: jar.gc_session.slice(0, -2) + 'AA' });
+    expect(forged.status).toBe(401);
+  });
+
+  it('is reported after a refresh as well, from the current environment', async () => {
+    const world = await makeWorld();
+    const first = await signedIn(world);
+    world.now += 901;
+    world.env.GC_ADMIN_SUBS = ACCOUNT;
+    const body = await me(world, { gc_refresh: first.jar.gc_refresh });
+    expect(body.authenticated).toBe(true);
+    expect(body.isAdmin).toBe(true);
+  });
+
+  it('parses the list defensively: only canonical subjects count', () => {
+    expect([...parseAdminSubs('sub_a,sub_b;sub_c\nsub_d  sub_e')].sort()).toEqual(['sub_a', 'sub_b', 'sub_c', 'sub_d', 'sub_e']);
+    expect([...parseAdminSubs('a@b.test, admin, SUB_x, sub_, sub_ok, "sub_quoted", sub_a/b')]).toEqual(['sub_ok']);
+    expect(parseAdminSubs('').size).toBe(0);
+    expect(parseAdminSubs(undefined as any).size).toBe(0);
+    const env = (name: string) => (name === 'GC_ADMIN_SUBS' ? 'sub_ok' : '');
+    expect(isAdminSub(env, 'sub_ok')).toBe(true);
+    expect(isAdminSub(env, 'sub_OK')).toBe(false); // case sensitive
+    expect(isAdminSub(env, 'sub_ok ')).toBe(false);
+    expect(isAdminSub(env, '')).toBe(false);
   });
 });
 

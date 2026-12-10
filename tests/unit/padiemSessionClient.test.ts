@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   currentNext,
   fetchPadiemUser,
+  googleTokenBelongsTo,
   padiemLoginUrl,
   padiemLogout,
   readLoginError,
@@ -14,14 +15,15 @@ import {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (relative: string) => readFileSync(path.resolve(here, '../..', relative), 'utf8');
 
-const signedIn = { authenticated: true, user: { ref: 'abcdef012345', name: 'Kim', picture: 'https://img.example/p.png', email: 'k@example.test', emailVerified: true } };
+const memberFields = { ref: 'abcdef012345', name: 'Kim', picture: 'https://img.example/p.png', email: 'k@example.test', emailVerified: true };
+const signedIn = { authenticated: true, user: memberFields };
 const reply = (status: number, body: unknown) => async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
 
 describe('browser PADIEM session client', () => {
   it('reads the signed-in member from /auth/me with same-origin credentials and no cache', async () => {
     const fetcher = vi.fn(reply(200, signedIn));
     const result = await fetchPadiemUser(fetcher as any);
-    expect(result).toEqual({ status: 'signed-in', user: signedIn.user });
+    expect(result).toEqual({ status: 'signed-in', user: { ...memberFields, isAdmin: false } });
     expect(fetcher).toHaveBeenCalledWith('/auth/me', expect.objectContaining({ credentials: 'same-origin', cache: 'no-store', method: 'GET' }));
   });
 
@@ -87,29 +89,44 @@ describe('browser PADIEM session client', () => {
   });
 
   it('maps to the user shape the app already reads, without an account subject', () => {
-    const user = toAppUser(signedIn.user);
-    expect(user).toEqual({ uid: 'abcdef012345', displayName: 'Kim', email: 'k@example.test', photoURL: 'https://img.example/p.png', isAnonymous: false, providerId: 'padiem' });
+    const user = toAppUser({ ...memberFields, isAdmin: false });
+    expect(user).toEqual({ uid: 'abcdef012345', displayName: 'Kim', email: 'k@example.test', photoURL: 'https://img.example/p.png', isAnonymous: false, providerId: 'padiem', isAdmin: false });
+  });
+
+  it('takes administrator status only from the server answer, and only a literal true', async () => {
+    const asAdmin = async (value: unknown) =>
+      ((await fetchPadiemUser(reply(200, { authenticated: true, user: memberFields, isAdmin: value }) as any)) as any).user.isAdmin;
+    expect(await asAdmin(true)).toBe(true);
+    for (const notTrue of [false, 'true', 1, 'admin', null, undefined, {}]) expect(await asAdmin(notTrue)).toBe(false);
+  });
+
+  it('keeps a Google token only for the member who connected it', () => {
+    expect(googleTokenBelongsTo('abcdef012345', 'abcdef012345')).toBe(true);
+    expect(googleTokenBelongsTo('abcdef012345', 'ffffffffffff')).toBe(false); // the next person on a shared computer
+    expect(googleTokenBelongsTo(null, 'abcdef012345')).toBe(false);          // token without an owner
+    expect(googleTokenBelongsTo('abcdef012345', null)).toBe(false);          // nobody signed in
+    expect(googleTokenBelongsTo(null, null)).toBe(false);
   });
 });
 
 describe('sign-in wiring', () => {
-  it('offers PADIEM sign-in first and starts it through the server route', () => {
+  it('signs in with PADIEM through the server route; Google is offered only to a signed-in member', () => {
     const modal = read('components/LoginModal.tsx');
     expect(modal).toContain("handleLoginSelection('padiem')");
-    expect(modal.indexOf("handleLoginSelection('padiem')")).toBeLessThan(modal.indexOf("handleLoginSelection('google')"));
+    expect(modal).toMatch(/\{user \? \(/); // the Google connector is inside the signed-in branch
+    expect(modal.indexOf("handleLoginSelection('google')")).toBeLessThan(modal.indexOf("handleLoginSelection('padiem')"));
     const hook = read('hooks/useAuth.ts');
     expect(hook).toContain('padiemLoginUrl()');
     expect(hook).toContain('fetchPadiemUser');
+    expect(hook).toMatch(/if \(!user\) return;/); // Google connect without a member does nothing
   });
 
-  it('keeps the PADIEM user when Firebase reports its own state later', () => {
-    expect(read('hooks/useAuth.ts')).toMatch(/prev\?\.providerId === PADIEM_PROVIDER_ID\) return prev/);
-  });
-
-  it('has every sign-in string in every UI language', () => {
+  it('has every sign-in string in every UI language, and no leftover guest strings', () => {
     const source = read('constants.ts');
-    for (const key of ['loginPadiem', 'loginPadiemDesc', 'loginErrorInvalidState', 'loginErrorDenied', 'loginErrorUnavailable']) {
-      expect(source.match(new RegExp(`^    ${key}:`, 'gm'))).toHaveLength(9);
+    for (const key of ['loginPadiem', 'loginPadiemDesc', 'loginErrorInvalidState', 'loginErrorDenied', 'loginErrorUnavailable', 'loginModalTitle', 'loginGoogle', 'loginGoogleDesc']) {
+      expect(source.match(new RegExp(`^    ${key}:`, 'gm')), key).toHaveLength(9);
     }
+    expect(source).not.toMatch(/loginGuest/);
+    expect(read('types.ts')).not.toMatch(/loginGuest/);
   });
 });

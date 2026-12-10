@@ -35,6 +35,7 @@ import {
   exchangeCode,
   exchangeRefresh,
   extractProfile,
+  isAdminSub,
   revokeRefresh,
   startLogin,
   validNext,
@@ -119,6 +120,8 @@ export function createAuthHandler(overrides: Partial<AuthDeps> = {}) {
         email: data.email,
         emailVerified: data.emailVerified,
       },
+      // Decided on the server from GC_ADMIN_SUBS for this very response; the cookie carries no role.
+      isAdmin: isAdminSub(deps.env, data.sub),
     };
   }
 

@@ -79,3 +79,54 @@ test('서버 세션이 있으면 로그인한 회원으로 보이고 로그아�
   await expect.poll(() => calls.logout).toBe(1);
   await expect(header.getByRole('button', { name: /로그인|Login/ })).toBeVisible();
 });
+
+const A = { authenticated: true, user: { ref: 'aaaaaaaaaaaa', name: 'Member A', picture: '', email: 'a@example.test', emailVerified: true }, isAdmin: false };
+
+test('다른 회원이 남긴 Google 토큰은 버리고, Drive 내보내기는 Google 연결을 다시 요구한다', async ({ page }) => {
+  await page.route('**/auth/me', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(A) }));
+  await page.addInitScript(() => {
+    // left behind by member "bbbbbbbbbbbb" on a shared computer
+    sessionStorage.setItem('google_access_token', 'someone-elses-token');
+    sessionStorage.setItem('google_access_token_owner', 'bbbbbbbbbbbb');
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('header').locator('button').filter({ hasText: /^M$/ })).toBeVisible({ timeout: 10000 });
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('google_access_token'))).toBeNull();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('google_access_token_owner'))).toBeNull();
+
+  await page.locator('header').getByRole('button', { name: /내보내기/ }).click();
+  await page.getByRole('button', { name: 'Google Drive 백업', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Google 계정 연결' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /PADIEM으로 로그인/ })).toHaveCount(0); // already signed in: only the connector
+});
+
+test('PADIEM 로그인이 없으면 남아 있던 Google 토큰도 버린다', async ({ page }) => {
+  await page.route('**/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ authenticated: false }) }));
+  await page.addInitScript(() => {
+    sessionStorage.setItem('google_access_token', 'orphan-token');
+    sessionStorage.setItem('google_access_token_owner', 'aaaaaaaaaaaa');
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('header').getByRole('button', { name: /로그인|Login/ })).toBeVisible({ timeout: 10000 });
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('google_access_token'))).toBeNull();
+});
+
+test('로그아웃하면 Google 토큰도 지워진다', async ({ page }) => {
+  await page.route('**/auth/me', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(A) }));
+  await page.route('**/auth/logout', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, revoked: true }) }));
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('seeded')) {
+      sessionStorage.setItem('seeded', '1');
+      sessionStorage.setItem('google_access_token', 'my-token');
+      sessionStorage.setItem('google_access_token_owner', 'aaaaaaaaaaaa');
+    }
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const profile = page.locator('header').locator('button').filter({ hasText: /^M$/ });
+  await expect(profile).toBeVisible({ timeout: 10000 });
+  expect(await page.evaluate(() => sessionStorage.getItem('google_access_token'))).toBe('my-token'); // same member: kept
+  await profile.click();
+  await page.getByRole('button', { name: '로그아웃' }).click();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('google_access_token'))).toBeNull();
+});

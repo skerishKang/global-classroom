@@ -11,6 +11,8 @@ export interface PadiemUser {
   picture: string;
   email: string;
   emailVerified: boolean;
+  /** Decided by the server (GC_ADMIN_SUBS) on every /auth/me. Never computed in the browser. */
+  isAdmin: boolean;
 }
 
 export type LoginErrorCode = 'invalid_state' | 'denied' | 'unavailable';
@@ -44,6 +46,7 @@ function parseUser(body: any): PadiemUser | null {
     picture: typeof user.picture === 'string' && user.picture.startsWith('https://') ? user.picture.slice(0, 300) : '',
     email: text(user.email, 254),
     emailVerified: user.emailVerified === true,
+    isAdmin: body.isAdmin === true,
   };
 }
 
@@ -108,7 +111,17 @@ export function toAppUser(user: PadiemUser) {
     photoURL: user.picture,
     isAnonymous: false,
     providerId: PADIEM_PROVIDER_ID,
+    isAdmin: user.isAdmin,
   };
+}
+
+/**
+ * A Google (Drive/Docs/Classroom) access token is only a connector for the signed-in PADIEM
+ * member who granted it. It is kept for that member's `ref` alone, so it can never be picked up
+ * by whoever signs in next on a shared computer.
+ */
+export function googleTokenBelongsTo(ownerRef: string | null, currentRef: string | null): boolean {
+  return Boolean(currentRef) && ownerRef === currentRef;
 }
 
 export function readLoginError(search: string): LoginErrorCode | '' {

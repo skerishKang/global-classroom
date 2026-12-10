@@ -24,21 +24,27 @@ const chooseExport = async (page: Page, label: string) => {
     await page.getByRole('button', { name: label, exact: true }).click();
 };
 
-/** Seed a Google session so the export path does not fall back to the login modal. */
+/**
+ * Seed a signed-in PADIEM member who has connected Google, so the export path does not
+ * fall back to the login modal. Sign-in is PADIEM (the server's /auth/me, stubbed here);
+ * the Google access token is only a connector and is kept for that member's ref.
+ */
+const E2E_MEMBER_REF = '0123456789ab';
 const signInWithFakeGoogleSession = async (page: Page) => {
-    await page.addInitScript(() => {
-        window.sessionStorage.setItem('google_access_token', 'e2e-fake-access-token');
-        window.sessionStorage.setItem(
-            'google_user',
-            JSON.stringify({
-                uid: 'e2e-user',
-                displayName: 'E2E User',
-                email: 'e2e@example.com',
-                isAnonymous: false,
-                providerId: 'google.com',
+    await page.route('**/auth/me', (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                authenticated: true,
+                user: { ref: E2E_MEMBER_REF, name: 'E2E User', picture: '', email: 'e2e@example.com', emailVerified: true },
+                isAdmin: false,
             }),
-        );
-    });
+        }));
+    await page.addInitScript((ref) => {
+        window.sessionStorage.setItem('google_access_token', 'e2e-fake-access-token');
+        window.sessionStorage.setItem('google_access_token_owner', ref);
+    }, E2E_MEMBER_REF);
 };
 
 const json = (body: unknown, status = 200) => ({
