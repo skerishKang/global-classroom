@@ -153,6 +153,11 @@ export interface TranslationMap {
   loginGoogleDesc: string;
   loginGuest: string;
   loginGuestDesc: string;
+  loginPadiem: string;
+  loginPadiemDesc: string;
+  loginErrorInvalidState: string;
+  loginErrorDenied: string;
+  loginErrorUnavailable: string;
   copySuccess: string;
   noAudioToExport: string;
   downloadCombinedAudio: string;

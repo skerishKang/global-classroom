@@ -150,7 +150,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                             {isProfileMenuOpen && (
                                 <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 overflow-hidden animate-in fade-in zoom-in duration-200 z-[100]">
                                     <div className="px-4 py-3 border-b border-gray-50 mb-1">
-                                        <p className="text-xs font-bold text-gray-900 truncate">{user.displayName || 'Guest'}</p>
+                                        <p className="text-xs font-bold text-gray-900 truncate">{user.displayName || user.email || (user.providerId === 'padiem' ? 'PADIEM' : 'Guest')}</p>
                                         <p className="text-[10px] text-gray-400 truncate mt-0.5">{user.email}</p>
                                     </div>
 

@@ -5,7 +5,8 @@ interface LoginModalProps {
     isOpen: boolean;
     onClose: () => void;
     t: any;
-    handleLoginSelection: (type: 'google' | 'guest') => void;
+    handleLoginSelection: (type: 'padiem' | 'google' | 'guest') => void;
+    authNoticeCode: '' | 'invalid_state' | 'denied' | 'unavailable';
     emailAuthEmail: string;
     setEmailAuthEmail: (v: string) => void;
     emailAuthPassword: string;
@@ -21,6 +22,7 @@ const LoginModal: React.FC<LoginModalProps> = ({
     onClose,
     t,
     handleLoginSelection,
+    authNoticeCode,
     emailAuthEmail,
     setEmailAuthEmail,
     emailAuthPassword,
@@ -45,6 +47,28 @@ const LoginModal: React.FC<LoginModalProps> = ({
                 </div>
 
                 <div className="space-y-3">
+                    {authNoticeCode ? (
+                        <div role="alert" className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">
+                            {authNoticeCode === 'denied'
+                                ? t.loginErrorDenied
+                                : authNoticeCode === 'invalid_state'
+                                    ? t.loginErrorInvalidState
+                                    : t.loginErrorUnavailable}
+                        </div>
+                    ) : null}
+
+                    {/* PADIEM Login Button */}
+                    <button
+                        onClick={() => handleLoginSelection('padiem')}
+                        className="w-full flex items-center p-4 rounded-xl border-2 border-indigo-200 bg-indigo-50 hover:border-indigo-400 hover:bg-indigo-100 transition-all group text-left active:scale-[0.98] hover:shadow-lg"
+                    >
+                        <div className="bg-indigo-600 text-white w-9 h-9 rounded-full mr-4 flex items-center justify-center font-black text-sm shrink-0">P</div>
+                        <div>
+                            <h3 className="font-bold text-indigo-900">{t.loginPadiem}</h3>
+                            <p className="text-xs text-indigo-700 mt-0.5">{t.loginPadiemDesc}</p>
+                        </div>
+                    </button>
+
                     {/* Google Login Button */}
                     <button
                         onClick={() => handleLoginSelection('google')}

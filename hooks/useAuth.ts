@@ -8,6 +8,16 @@ import {
     signUpWithEmailPassword
 } from '../utils/firebase';
 import {
+    PADIEM_PROVIDER_ID,
+    clearLoginErrorFromUrl,
+    fetchPadiemUser,
+    padiemLoginUrl,
+    padiemLogout,
+    readLoginError,
+    toAppUser,
+    type LoginErrorCode
+} from '../utils/padiemSession';
+import {
     GOOGLE_CLIENT_ID,
     GOOGLE_SCOPES,
     GOOGLE_USER_STORAGE_KEY,
@@ -40,6 +50,7 @@ export function useAuth(enabled: boolean = true) {
     const [isAuthReady, setIsAuthReady] = useState(false);
     const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
     const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+    const [authNoticeCode, setAuthNoticeCode] = useState<LoginErrorCode | ''>('');
 
     const tokenClientRef = useRef<any>(null);
     const isGuestSigningInRef = useRef(false);
@@ -99,6 +110,27 @@ export function useAuth(enabled: boolean = true) {
         return () => clearInterval(checkGoogle);
     }, [enabled]);
 
+    // PADIEM sign-in result: the server redirects back with ?login_error=<code> when it failed.
+    useEffect(() => {
+        const code = readLoginError(window.location.search);
+        if (!code) return;
+        setAuthNoticeCode(code);
+        setIsLoginModalOpen(true);
+        clearLoginErrorFromUrl();
+    }, []);
+
+    // PADIEM session: the server owns it (HttpOnly gc_session); we only ask who is signed in.
+    useEffect(() => {
+        if (!enabled) return;
+        let cancelled = false;
+        fetchPadiemUser().then((result) => {
+            if (cancelled || result.status !== 'signed-in') return;
+            setUser(toAppUser(result.user));
+            setIsLoginModalOpen(false);
+        });
+        return () => { cancelled = true; };
+    }, [enabled]);
+
     // 2. Monitor Firebase Auth State
     useEffect(() => {
         if (!enabled) {
@@ -109,6 +141,7 @@ export function useAuth(enabled: boolean = true) {
         const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
             setIsAuthReady(true);
             setUser((prev) => {
+                if (prev?.providerId === PADIEM_PROVIDER_ID) return prev;
                 if (accessToken && prev && !prev.isAnonymous) return prev;
 
                 if (!firebaseUser) {
@@ -177,8 +210,13 @@ export function useAuth(enabled: boolean = true) {
         }
     };
 
-    const handleLoginSelection = async (type: 'google' | 'guest') => {
+    const handleLoginSelection = async (type: 'padiem' | 'google' | 'guest') => {
         setEmailAuthError('');
+        setAuthNoticeCode('');
+        if (type === 'padiem') {
+            window.location.assign(padiemLoginUrl());
+            return;
+        }
         if (type === 'google') {
             if (!tokenClientRef.current) {
                 alert("Google Auth 초기화 중입니다. 잠시 후 쇼하세요.");
@@ -203,6 +241,9 @@ export function useAuth(enabled: boolean = true) {
 
     const handleLogout = async () => {
         setEmailAuthError('');
+        if (user?.providerId === PADIEM_PROVIDER_ID) {
+            await padiemLogout();
+        }
         if (accessToken) {
             if (typeof (window as any).google !== 'undefined' && (window as any).google.accounts?.oauth2) {
                 (window as any).google.accounts.oauth2.revoke(accessToken, () => console.log('Token revoked'));
@@ -232,6 +273,7 @@ export function useAuth(enabled: boolean = true) {
         emailAuthError,
         setEmailAuthError,
         isEmailAuthBusy,
+        authNoticeCode,
         handleEmailLogin,
         handleEmailSignUp,
         handleLoginSelection,

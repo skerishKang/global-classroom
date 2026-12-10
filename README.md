@@ -373,6 +373,11 @@ npm run build
 
 - `GEMINI_API_KEY`
 - `GROQ_API_KEY`
+- PADIEM 로그인(서버 전용, 값은 호스팅 대시보드에만 두고 저장소·로그·화면에 쓰지 않습니다)
+  - `GC_AUTH_CLIENT_PRIVATE_JWK` — `private_key_jwt`(ES256) 서명용 개인 키(JWK, JSON 한 줄)
+  - `GC_AUTH_CLIENT_KID` — 위 키의 `kid`
+  - `GC_AUTH_STATE_KEY` — 로그인 시작 상태 쿠키 봉인용 32바이트 무작위 값(base64url)
+  - `GC_SESSION_KEY` — `gc_session`·`gc_refresh` 쿠키 봉인용 32바이트 무작위 값(base64url). 위 값과 다른 값을 씁니다.
 
 ### 테스트(Playwright)
 
