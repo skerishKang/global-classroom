@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
-import { logOut } from './utils/firebase';
 import { clearSessions } from './utils/localStorage';
 import { loadSettings, persistSettings } from './utils/settingsStorage';
 import { loadAnswerAutoExpand, saveAnswerAutoExpand } from './utils/answerAutoExpand';
@@ -144,16 +142,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     setIsLoginModalOpen,
     isProfileMenuOpen,
     setIsProfileMenuOpen,
-    emailAuthEmail,
-    setEmailAuthEmail,
-    emailAuthPassword,
-    setEmailAuthPassword,
-    emailAuthError,
-    setEmailAuthError,
-    isEmailAuthBusy,
     authNoticeCode,
-    handleEmailLogin,
-    handleEmailSignUp,
     handleLoginSelection,
     handleLogout,
   } = useAuth(!interviewMode);
@@ -1344,16 +1333,9 @@ setHistory((prev) => [...prev, newItem]);
         isOpen={isLoginModalOpen}
         onClose={() => setIsLoginModalOpen(false)}
         t={t}
+        user={user}
         handleLoginSelection={handleLoginSelection}
         authNoticeCode={authNoticeCode}
-        emailAuthEmail={emailAuthEmail}
-        setEmailAuthEmail={setEmailAuthEmail}
-        emailAuthPassword={emailAuthPassword}
-        setEmailAuthPassword={setEmailAuthPassword}
-        emailAuthError={emailAuthError}
-        isEmailAuthBusy={isEmailAuthBusy}
-        handleEmailLogin={handleEmailLogin}
-        handleEmailSignUp={handleEmailSignUp}
       />
 
       <HistoryModal

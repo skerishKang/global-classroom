@@ -151,8 +151,6 @@ export interface TranslationMap {
   loginModalTitle: string;
   loginGoogle: string;
   loginGoogleDesc: string;
-  loginGuest: string;
-  loginGuestDesc: string;
   loginPadiem: string;
   loginPadiemDesc: string;
   loginErrorInvalidState: string;

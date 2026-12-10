@@ -54,24 +54,28 @@ test('새 대화 생성 시 로컬 세션이 증가하고, 대화 기록에서 �
   await expect(page.getByRole('heading', { name: '이전 히스토리' })).toHaveCount(0);
 });
 
-test('게스트 로그인 선택 후 로그인 버튼이 유지되고 모달이 닫힌다', async ({ page }) => {
+test('로그인 창은 PADIEM 로그인만 제공하고 닫으면 로그인 버튼이 유지된다', async ({ page }) => {
+  await page.route('**/auth/me', (route) =>
+    route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ authenticated: false }) }));
   const header = page.locator('header');
-
-  const openLogin = header
-    .getByRole('button', { name: /로그인|Login/ })
-    .or(header.getByRole('button', { name: /Google로 로그인/ }));
+  const openLogin = header.getByRole('button', { name: /로그인|Login/ });
 
   await expect(openLogin.first()).toBeVisible({ timeout: 10000 });
   await openLogin.first().click();
 
-  await expect(page.getByRole('heading', { name: /로그인 방법 선택/ })).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: '로그인' });
+  await expect(dialog.getByRole('heading', { name: '로그인', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /PADIEM으로 로그인/ })).toBeVisible();
+  // No guest, e-mail/password or Google sign-in remains.
+  await expect(dialog.getByRole('button', { name: /게스트로 계속하기/ })).toHaveCount(0);
+  await expect(dialog.getByPlaceholder('이메일')).toHaveCount(0);
+  await expect(dialog.getByPlaceholder('비밀번호')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /Google/ })).toHaveCount(0);
 
-  const guestButton = page.getByRole('button', { name: /게스트로 계속하기/ });
-  await expect(guestButton).toBeVisible();
-  await guestButton.click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-  await expect(page.getByRole('heading', { name: /로그인 방법 선택/ })).toHaveCount(0);
-  await expect(header.getByRole('button', { name: /로그인|Login|Google로 로그인/ })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('dialog', { name: '로그인' })).toHaveCount(0);
+  await expect(header.getByRole('button', { name: /로그인|Login/ })).toBeVisible({ timeout: 10000 });
 });
 
 test('페이지에 Loading... 텍스트가 노출되지 않는다', async ({ page }) => {

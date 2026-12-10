@@ -36,6 +36,8 @@ export const ENV = {
   clientKid: 'GC_AUTH_CLIENT_KID',
   stateKey: 'GC_AUTH_STATE_KEY',
   sessionKey: 'GC_SESSION_KEY',
+  /** Comma / space / newline separated list of canonical subjects (sub_…) that are administrators. */
+  adminSubs: 'GC_ADMIN_SUBS',
 } as const;
 
 /** Where the user may land after sign-in. Exact values only (no open redirect). */
@@ -273,6 +275,23 @@ export function createAccessVerifier(deps: Pick<AuthDeps, 'fetcher' | 'now'>, ca
     }
   };
 }
+
+// ---------------------------------------------------------------------------
+// Administrators (server decision only)
+// ---------------------------------------------------------------------------
+
+const ADMIN_SUB = /^sub_[A-Za-z0-9_-]{1,120}$/;
+
+/**
+ * Parses GC_ADMIN_SUBS. Only canonical subjects count: anything else (an email address, a typo,
+ * a pasted label) is ignored, so a malformed list can only ever grant less, never more.
+ */
+export function parseAdminSubs(raw: string): Set<string> {
+  return new Set(String(raw || '').split(/[\s,;]+/).filter((entry) => ADMIN_SUB.test(entry)));
+}
+
+/** Administrator status is decided here, from the server environment, on every /auth/me. It is never stored in a cookie. */
+export const isAdminSub = (env: EnvReader, sub: string): boolean => ADMIN_SUB.test(sub) && parseAdminSubs(env(ENV.adminSubs)).has(sub);
 
 // ---------------------------------------------------------------------------
 // Profile (display only)

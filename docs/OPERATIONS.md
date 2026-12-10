@@ -52,6 +52,8 @@ OPEN_DEFERRED_ISSUE=#20
 
 Global Classroom은 저장소와 제품 authority를 유지합니다. Padiem 공용 identity/Control Plane/Google connector 연계는 기술적으로 가능한 미래 선택지이지만 **현재 migration 대상이 아닙니다**. 단순한 아키텍처 통일을 위해 작동 중인 Firebase/Google Workspace 경로를 교체하지 않습니다.
 
+> **갱신 — 로그인 전환(대표 지시, PR #137과 후속 PR):** 로그인은 padiem-auth(PADIEM 인증)로 바꿉니다. 이 갱신은 *로그인*에 한해 위 문단과 #20 항목의 "현재 Firebase Auth 유지"보다 우선합니다. Google Workspace(Drive/Docs/Classroom) 연결과 Firestore 라이브 공유는 이 갱신의 대상이 아니며, Google 연결은 로그인과 분리되어 로그인한 회원에게만 붙습니다. 문서 전체의 정합화는 CTO 판단에 맡깁니다.
+
 구체적인 cross-product 로그인, 반복 OAuth, entitlement 또는 유지비 문제가 실제로 발생하면 #20을 fresh-read하고 그 시점의 Padiem 공용 기능을 다시 검증한 뒤 가장 작은 연계 범위를 결정합니다.
 
 다음은 계속 금지합니다.
