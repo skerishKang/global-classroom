@@ -5,6 +5,8 @@ import { DocsIcon, DriveIcon, ClassroomIcon, NotebookLMIcon } from './Icons';
 interface ExportResultSurfaceProps {
     result: ExportResult | null;
     onClose: () => void;
+    /** Opens the Google permission screen again. */
+    onReconnect: () => void;
     langCode: string;
 }
 
@@ -36,7 +38,7 @@ const TARGET_ICON: Record<ExportResult['target'], React.FC> = {
  * It stays above the bottom controls without taking over the page, replacing
  * blocking browser alerts while keeping destination actions explicit.
  */
-const ExportResultSurface: React.FC<ExportResultSurfaceProps> = ({ result, onClose, langCode }) => {
+const ExportResultSurface: React.FC<ExportResultSurfaceProps> = ({ result, onClose, onReconnect, langCode }) => {
     if (!result) return null;
 
     const closeLabel = getExportResultMessages(langCode).close;
@@ -87,6 +89,16 @@ const ExportResultSurface: React.FC<ExportResultSurfaceProps> = ({ result, onClo
                         >
                             {result.action.label}
                         </a>
+                    )}
+                    {result.reconnectLabel && (
+                        <button
+                            type="button"
+                            data-testid="export-result-reconnect"
+                            onClick={onReconnect}
+                            className="mt-3 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white shadow-sm transition-all hover:bg-indigo-700 active:scale-95"
+                        >
+                            {result.reconnectLabel}
+                        </button>
                     )}
                 </div>
             </div>

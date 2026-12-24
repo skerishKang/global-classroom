@@ -1,6 +1,7 @@
 import type { TranslationMap } from '../types';
 import type { DriveBackupResult } from './googleDrive';
 import { buildGoogleDocsDocumentUrl, type DocsExportResult } from './googleDocs';
+import type { GooglePermission } from './googleScopes';
 
 /**
  * Export result surface (#66).
@@ -37,6 +38,8 @@ export interface ExportResult {
     detail?: string;
     /** Present only when a real destination was produced; never auto-opened. */
     action?: ExportResultAction;
+    /** Present when the export was not started because Google permissions are missing. */
+    reconnectLabel?: string;
 }
 
 export type ExportResultMessages = {
@@ -54,6 +57,10 @@ export type ExportResultMessages = {
     localFallbackTitle: string;
     localFallbackSignedOut: string;
     localFallbackFailed: (reason: string) => string;
+    permissionTitle: string;
+    permissionBody: string;
+    permissionMissing: (missing: GooglePermission[]) => string;
+    permissionReconnect: string;
     close: string;
 };
 
@@ -111,6 +118,20 @@ const FAILURE_LABEL_EN: Record<ExportTarget, string> = {
     notebooklm: 'NotebookLM source save failed',
 };
 
+const PERMISSION_LABEL_KO: Record<GooglePermission, string> = {
+    drive: 'Google Drive에 파일 저장',
+    docs: 'Google Docs 문서 만들기',
+    classroomCourses: 'Classroom 수업 목록 보기',
+    classroomCoursework: 'Classroom 과제 올리기',
+};
+
+const PERMISSION_LABEL_EN: Record<GooglePermission, string> = {
+    drive: 'save files to Google Drive',
+    docs: 'create Google Docs documents',
+    classroomCourses: 'see your Classroom classes',
+    classroomCoursework: 'post Classroom assignments',
+};
+
 const KOREAN_MESSAGES: ExportResultMessages = {
     driveSuccessTitle: 'Drive 백업 완료',
     driveSuccessBody: '대화 기록을 Google Drive 폴더에 저장했습니다.',
@@ -126,6 +147,10 @@ const KOREAN_MESSAGES: ExportResultMessages = {
     localFallbackTitle: '텍스트 파일로만 저장됨',
     localFallbackSignedOut: 'Google 로그인 상태가 아니어서 Google Docs에 저장하지 못했습니다. 대신 대화 기록을 텍스트 파일로 다운로드했습니다.',
     localFallbackFailed: (reason) => `Google Docs에 저장하지 못했습니다 (${reason}). 대신 대화 기록을 텍스트 파일로 다운로드했습니다.`,
+    permissionTitle: 'Google 권한이 더 필요합니다',
+    permissionBody: 'Google 권한 화면에서 항목을 모두 체크해 주세요. 다시 연결한 뒤 내보내기를 한 번 더 눌러 주세요.',
+    permissionMissing: (missing) => `빠진 권한: ${missing.map((p) => PERMISSION_LABEL_KO[p]).join(', ')}`,
+    permissionReconnect: '다시 연결',
     close: '닫기',
 };
 
@@ -144,6 +169,10 @@ const ENGLISH_MESSAGES: ExportResultMessages = {
     localFallbackTitle: 'Saved as a text file only',
     localFallbackSignedOut: 'You are not signed in to Google, so nothing was saved to Google Docs. Your conversation was downloaded as a text file instead.',
     localFallbackFailed: (reason) => `Nothing was saved to Google Docs (${reason}). Your conversation was downloaded as a text file instead.`,
+    permissionTitle: 'More Google permissions needed',
+    permissionBody: 'Please tick every item on the Google permission screen. After reconnecting, choose the export again.',
+    permissionMissing: (missing) => `Missing permission: ${missing.map((p) => PERMISSION_LABEL_EN[p]).join(', ')}`,
+    permissionReconnect: 'Reconnect',
     close: 'Close',
 };
 
@@ -189,6 +218,20 @@ export const buildExportFailureResult = (
     tone: 'error',
     title: messages.failureTitle,
     message: messages.failureBody(target, describeExportError(error, messages.failureTitle)),
+});
+
+/** Nothing was exported: the user has to grant the missing permissions first. */
+export const buildMissingPermissionResult = (
+    target: ExportTarget,
+    missing: GooglePermission[],
+    messages: ExportResultMessages = ENGLISH_MESSAGES,
+): ExportResult => ({
+    target,
+    tone: 'error',
+    title: messages.permissionTitle,
+    message: messages.permissionBody,
+    detail: messages.permissionMissing(missing),
+    reconnectLabel: messages.permissionReconnect,
 });
 
 /**

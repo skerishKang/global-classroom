@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
-import { logOut } from './utils/firebase';
 import { clearSessions } from './utils/localStorage';
 import { loadSettings, persistSettings } from './utils/settingsStorage';
 import { loadAnswerAutoExpand, saveAnswerAutoExpand } from './utils/answerAutoExpand';
@@ -144,18 +142,12 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     setIsLoginModalOpen,
     isProfileMenuOpen,
     setIsProfileMenuOpen,
-    emailAuthEmail,
-    setEmailAuthEmail,
-    emailAuthPassword,
-    setEmailAuthPassword,
-    emailAuthError,
-    setEmailAuthError,
-    isEmailAuthBusy,
-    handleEmailLogin,
-    handleEmailSignUp,
-    handleLoginSelection,
+    authNoticeCode,
+    startLogin,
+    requestLogin,
+    connectGoogle,
     handleLogout,
-  } = useAuth(!interviewMode);
+  } = useAuth();
 
   const { toasts, enqueueToast, dismissToast } = useToast();
 
@@ -462,7 +454,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     selectedVoice,
     uiLangCode,
     t,
-    setIsLoginModalOpen,
+    requestLogin,
     settings
   });
 
@@ -1178,7 +1170,7 @@ setHistory((prev) => [...prev, newItem]);
         setIsHistoryModalOpen={setIsHistoryModalOpen}
         setIsSettingsModalOpen={setIsSettingsModalOpen}
         setIsAdminPanelOpen={setIsAdminPanelOpen}
-        setIsLoginModalOpen={setIsLoginModalOpen}
+        requestLogin={requestLogin}
         setIsLiveModalOpen={setIsLiveModalOpen}
         roomStatus={roomStatus}
         selectedVoice={selectedVoice}
@@ -1343,15 +1335,10 @@ setHistory((prev) => [...prev, newItem]);
         isOpen={isLoginModalOpen}
         onClose={() => setIsLoginModalOpen(false)}
         t={t}
-        handleLoginSelection={handleLoginSelection}
-        emailAuthEmail={emailAuthEmail}
-        setEmailAuthEmail={setEmailAuthEmail}
-        emailAuthPassword={emailAuthPassword}
-        setEmailAuthPassword={setEmailAuthPassword}
-        emailAuthError={emailAuthError}
-        isEmailAuthBusy={isEmailAuthBusy}
-        handleEmailLogin={handleEmailLogin}
-        handleEmailSignUp={handleEmailSignUp}
+        user={user}
+        startLogin={startLogin}
+        connectGoogle={connectGoogle}
+        authNoticeCode={authNoticeCode}
       />
 
       <HistoryModal
@@ -1393,6 +1380,7 @@ setHistory((prev) => [...prev, newItem]);
         onInterviewPairRulesChange={setInterviewPairRulesText}
         answerAutoExpand={answerAutoExpand}
         onAnswerAutoExpandChange={handleAnswerAutoExpandChange}
+        accountId={user?.accountId}
       />
 
       <ClassroomModal
@@ -1422,6 +1410,10 @@ setHistory((prev) => [...prev, newItem]);
       <ExportResultSurface
         result={exportResult}
         onClose={() => setExportResult(null)}
+        onReconnect={() => {
+          setExportResult(null);
+          connectGoogle();
+        }}
         langCode={uiLangCode}
       />
 

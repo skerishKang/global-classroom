@@ -1,5 +1,6 @@
 import { ConversationItem } from '../types';
 import { requireGoogleJson, requireGoogleOk } from './googleHttp';
+import { localDateStamp } from './localDate';
 
 const getHeaders = (accessToken: string, contentType: string = 'application/json') => {
     return {
@@ -31,7 +32,7 @@ export type DocsExportResult = {
 
 export const exportToDocs = async (accessToken: string, history: ConversationItem[]): Promise<DocsExportResult> => {
     try {
-        const today = new Date().toISOString().split('T')[0];
+        const today = localDateStamp();
         const title = `Global Classroom Notes - ${today}`;
 
         // Both steps must succeed for the export to be reported as success:
