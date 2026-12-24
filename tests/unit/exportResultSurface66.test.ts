@@ -142,7 +142,7 @@ const renderExport = (accessToken: string | null, langCode = 'ko'): ExportHarnes
         selectedVoice: { name: 'Kore', label: 'Kore', gender: 'Female', style: 'Calm' },
         uiLangCode: langCode,
         t: { exportSuccess: 'Localized done', offlineMode: 'Localized offline download' } as any,
-        setIsLoginModalOpen: () => {},
+        requestLogin: () => {},
         settings: {} as any,
     });
 

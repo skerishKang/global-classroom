@@ -163,6 +163,14 @@ describe('#125 Pages files', () => {
     }
   });
 
+  test('the Pages OAuth client is set by build:pages only, not by the build Netlify runs', () => {
+    const { scripts } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    expect(scripts['build:pages']).toBe('node scripts/build-pages.mjs');
+    expect(readFileSync(path.join(ROOT, 'scripts/build-pages.mjs'), 'utf8')).toMatch(/VITE_GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID/);
+    expect(readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8')).toMatch(/command = "npm run build"/);
+    expect(scripts.build + scripts.postbuild).not.toContain('pages');
+  });
+
   test('cache rules equal netlify.toml', () => {
     const headers = readFileSync(path.join(ROOT, 'deploy/cloudflare-pages/_headers'), 'utf8');
     const toml = readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8');

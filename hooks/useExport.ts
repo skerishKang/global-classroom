@@ -21,12 +21,13 @@ interface UseExportProps {
     selectedVoice: VoiceOption;
     uiLangCode: string;
     t: TranslationMap;
-    setIsLoginModalOpen: (v: boolean) => void;
+    /** Sign in, or connect Google when already signed in. */
+    requestLogin: () => void;
     /** Settings carry the local-only personal key used by the backup TTS path. */
     settings: AppSettings;
 }
 
-export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, setIsLoginModalOpen, settings }: UseExportProps) {
+export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, requestLogin, settings }: UseExportProps) {
     const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
     const [isClassroomModalOpen, setIsClassroomModalOpen] = useState(false);
@@ -57,7 +58,7 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
     const handleExport = async (type: 'drive' | 'docs' | 'classroom' | 'notebooklm') => {
         setIsExportMenuOpen(false);
         if ((type === 'drive' || type === 'classroom' || type === 'notebooklm') && !accessToken) {
-            setIsLoginModalOpen(true);
+            requestLogin();
             return;
         }
 

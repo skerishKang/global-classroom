@@ -17,7 +17,8 @@
 | --- | --- | --- |
 | Pages | `GC_API_ORIGIN` | `https://<GC_API_HOST>` (경로 없이) |
 | Pages | `GC_PROXY_SECRET` | 32자 이상. 서버와 같은 값 |
-| Pages 빌드 | `VITE_GOOGLE_CLIENT_ID`, `VITE_ADMIN_EMAIL`, `VITE_SENTRY_DSN` | 화면 빌드 때 들어간다(지금 배포와 같은 값) |
+| Pages | `GC_AUTH_CLIENT_PRIVATE_JWK`, `GC_AUTH_CLIENT_KID`, `GC_AUTH_STATE_KEY`, `GC_SESSION_KEY`, `GC_ADMIN_SUBS`(선택) | 로그인. 설명은 저장소 README |
+| Pages 빌드 | `VITE_GOOGLE_CLIENT_ID`, `VITE_SENTRY_DSN`(선택) | 화면 빌드 때 들어간다. Google 클라이언트 ID는 공개 값이라 `scripts/build-pages.mjs`에 있다 |
 | 서버 `.env` | `GC_PROXY_SECRET` | Pages와 같은 값 |
 | 서버 `.env` | `GEMINI_API_KEY`, `GROQ_API_KEY` | AI 키 |
 | 서버 `.env` | `GEMINI_API_KEY_ACCOUNT_1`, `GEMINI_API_KEY_ACCOUNT_2` | 선택. 전사 화면의 계정별 키 |

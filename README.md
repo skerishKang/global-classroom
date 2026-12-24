@@ -300,11 +300,12 @@ sequenceDiagram
 
 - Google Gemini Live / Gemini API
 - Groq API (Whisper STT, text translation route)
-- Firebase Authentication / Firestore (현재 계정·프로필 경로)
+- PADIEM 로그인(padiem-auth) — Cloudflare Pages Functions(`functions/auth`)가 로그인·세션을 처리합니다
+- Firebase Firestore (라이브 공유 전용)
 - Google OAuth(GIS)
 - Google Drive/Docs/Classroom API
 
-기존 Firebase 로그인은 사용하던 프로젝트가 더 이상 접근되지 않아 정상 동작하지 않습니다. 로그인은 PADIEM 공용 인증으로 전환하는 중이며, 이메일 일치만으로 기존 계정을 자동 병합하지 않습니다.
+로그인은 PADIEM 인증(padiem-auth) 하나입니다. 계정은 PADIEM이 준 sub로만 식별하며, 이메일 일치만으로 기존 계정을 자동 병합하지 않습니다. 기존 Firebase 로그인(익명·이메일/비밀번호)은 제거되었습니다. Google 계정은 로그인이 아니라 Drive·Docs·Classroom 연결용이며, 로그인한 회원에게만 연결됩니다.
 
 ## 설정(프로필 메뉴)
 
@@ -367,20 +368,29 @@ npm run build
 
 - `VITE_GOOGLE_CLIENT_ID`
 - `VITE_SENTRY_DSN` (선택)
-- `VITE_ADMIN_EMAIL` (선택) — 관리자 화면을 열 계정의 이메일. 설정하지 않으면 관리자 기능은 꺼집니다.
 
 ### Netlify(서버 함수)
 
 - `GEMINI_API_KEY`
 - `GROQ_API_KEY`
 
+### Cloudflare Pages(로그인, 서버 전용)
+
+값은 Pages 프로젝트의 비밀값에만 두고 저장소·로그·화면에 쓰지 않습니다.
+
+- `GC_AUTH_CLIENT_PRIVATE_JWK` — `private_key_jwt`(ES256) 서명용 개인 키(JWK, JSON 한 줄)
+- `GC_AUTH_CLIENT_KID` — 위 키의 `kid`
+- `GC_AUTH_STATE_KEY` — 로그인 시작 상태 쿠키 봉인용 32바이트 무작위 값(base64url)
+- `GC_SESSION_KEY` — `gc_session`·`gc_refresh` 쿠키 봉인용 32바이트 무작위 값(base64url). 위 값과 다른 값을 씁니다.
+- `GC_ADMIN_SUBS` (선택) — 관리자 화면을 열 수 있는 PADIEM sub(`sub_…`) 목록(쉼표·공백·줄바꿈 구분). 서버가 `/auth/me`에서만 판정하며, 비어 있으면 관리자는 없습니다. 이메일은 인정하지 않습니다.
+
+로그인은 PADIEM에 등록된 주소(`functions/_auth/padiem.ts`의 `CALLBACK_URIS`)에서만 동작하고, 다른 주소의 `/auth/login`·`/auth/callback`은 400입니다.
+
 ### 테스트(Playwright)
 
 - `PLAYWRIGHT_BASE_URL` (선택)
   - 미설정 시 기본값: `http://127.0.0.1:5180` (Playwright가 `npm run dev`를 자동 실행)
   - 배포 환경을 대상으로 테스트하려면 예: `PLAYWRIGHT_BASE_URL=https://7-global-classroom.netlify.app`
-- `ADMIN_EMAIL`, `ADMIN_PASSWORD` (선택)
-  - 관리자 E2E 테스트를 실행할 때 필요합니다.
 
 ## 테스트
 
@@ -390,7 +400,7 @@ npm run build
 npx playwright test
 ```
 
-관리자 모드 테스트는 `ADMIN_EMAIL/ADMIN_PASSWORD`가 없으면 자동으로 skip 됩니다.
+로그인·관리자 화면 시험은 `/auth/me` 응답을 가짜로 대체해서 하므로 계정이나 비밀번호가 필요하지 않습니다.
 
 ## 배포(Netlify)
 
@@ -412,7 +422,8 @@ Netlify 환경변수에 아래 값을 설정합니다.
 같은 함수 코드를 Netlify와 별도 API 서버가 함께 씁니다. 운영은 아직 Netlify입니다.
 
 - 화면: `npm run build:pages` → `dist` (Netlify 빌드에는 들어가지 않는 `deploy/cloudflare-pages/`의 헤더·라우팅 파일을 더합니다)
-- `/api/*`: `functions/`의 프록시가 허용된 경로만 API 서버로 넘깁니다.
+- `/api/*`: `functions/`의 프록시가 허용된 경로만 API 서버로 넘깁니다. 로그인 쿠키는 넘기지 않습니다.
+- `/auth/*`: Pages에서 직접 처리합니다. Netlify에는 로그인 경로가 없습니다.
 - API 서버: `npm run build:server` → `dist-server/server.mjs`
 - 환경변수와 설치 방법: `deploy/host-com2/global-classroom-api/README.md`
 
