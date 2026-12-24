@@ -10,6 +10,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-server
+.wrangler/
+.dev.vars*
 *.local
 
 # Keep service credentials and generated Netlify state out of git.

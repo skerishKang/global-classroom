@@ -1,0 +1,15 @@
+[Unit]
+Description=Global Classroom API auto-deploy (approved main commits only)
+Wants=network-online.target
+After=network-online.target global-classroom-api.service
+ConditionPathExists=/usr/local/sbin/global-classroom-api-autodeploy
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/
+Nice=10
+IOSchedulingClass=best-effort
+TimeoutStartSec=900
+ExecStart=/usr/local/sbin/global-classroom-api-autodeploy run
