@@ -449,3 +449,35 @@ describe('useExport surfaces every outcome without alert() (#66)', () => {
         expect(alertSpy).not.toHaveBeenCalled();
     });
 });
+
+describe('exports stop when Google permissions are missing', () => {
+    const grant = (scopes: string) => vi.stubGlobal('sessionStorage', {
+        getItem: (key: string) => (key === 'google_granted_scopes' ? scopes : null),
+    });
+
+    test.each(['drive', 'docs', 'classroom', 'notebooklm'] as const)('%s is not started and offers to reconnect', async (type) => {
+        grant('https://www.googleapis.com/auth/userinfo.email');
+        const h = renderExport('token');
+
+        await h.act(() => h.current.handleExport(type));
+
+        expect(workspace.backupToDrive).not.toHaveBeenCalled();
+        expect(workspace.exportToDocs).not.toHaveBeenCalled();
+        expect(workspace.listCourses).not.toHaveBeenCalled();
+        expect(fileExport.downloadTranscriptLocally).not.toHaveBeenCalled();
+        expect(h.current.isClassroomModalOpen).toBe(false);
+        expect(h.current.isExporting).toBe(false);
+        expect(h.current.exportResult?.target).toBe(type);
+        expect(h.current.exportResult?.reconnectLabel).toBe('다시 연결');
+    });
+
+    test('an export whose own permission was granted still runs', async () => {
+        grant('https://www.googleapis.com/auth/drive.file');
+        workspace.backupToDrive.mockResolvedValue(driveBackupResult());
+        const h = renderExport('token');
+
+        await h.act(() => h.current.handleExport('drive'));
+
+        expect(h.current.exportResult?.tone).toBe('success');
+    });
+});

@@ -1,10 +1,12 @@
 import { ConversationItem } from '../types';
+import { localDateStamp, localTimeStamp } from './localDate';
 
 /**
  * Downloads a text transcript of the conversation locally.
  */
 export const downloadTranscriptLocally = (history: ConversationItem[]) => {
-    const today = new Date().toISOString().split('T')[0];
+    const now = new Date();
+    const today = localDateStamp(now);
     let contentString = `Global Classroom - Translation Notes\nDate: ${today}\n\n`;
 
     history.forEach(item => {
@@ -19,7 +21,7 @@ export const downloadTranscriptLocally = (history: ConversationItem[]) => {
 
     const a = document.createElement('a');
     a.href = url;
-    a.download = `GlobalClassroom_Transcript_${Date.now()}.txt`;
+    a.download = `GlobalClassroom_Transcript_${localTimeStamp(now)}.txt`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -32,8 +34,9 @@ export const downloadTranscriptLocally = (history: ConversationItem[]) => {
  * Downloads a JSON backup of the conversation locally.
  */
 export const downloadBackupLocally = (history: ConversationItem[]) => {
+    const now = new Date();
     const backupData = {
-        date: new Date().toISOString(),
+        date: now.toISOString(),
         app: "Global Classroom",
         history: history.map(({ audioBase64, ...rest }) => rest)
     };
@@ -43,7 +46,7 @@ export const downloadBackupLocally = (history: ConversationItem[]) => {
 
     const a = document.createElement('a');
     a.href = url;
-    a.download = `GlobalClassroom_Backup_${Date.now()}.json`;
+    a.download = `GlobalClassroom_Backup_${localTimeStamp(now)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

@@ -1,4 +1,5 @@
 import { ConversationItem } from '../types';
+import { localDateStamp } from './localDate';
 
 const getHeaders = (accessToken: string, contentType: string = 'application/json') => {
     return {
@@ -17,7 +18,7 @@ export const listCourses = async (accessToken: string) => {
 };
 
 export const createCourseWork = async (accessToken: string, courseId: string, history: ConversationItem[]) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDateStamp();
     let description = "Automatic translation notes from Global Classroom.\n\n";
     history.slice(0, 10).forEach(item => { // Preview only
         description += `${item.original} -> ${item.translated}\n`;

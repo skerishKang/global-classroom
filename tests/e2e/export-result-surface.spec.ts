@@ -251,3 +251,75 @@ test.describe('export result surface (#66)', () => {
         expect(dialogs).toEqual([]);
     });
 });
+
+test.describe('부분 허용한 Google 권한', () => {
+    test('빠진 권한을 알리고, 모두 허용해 다시 연결하면 저장된다', async ({ page }) => {
+        const dialogs = watchDialogs(page);
+        await signInWithFakeGoogleSession(page);
+        const created: string[] = [];
+        await mockDocsExport(page);
+        page.on('request', (request) => {
+            if (request.url().includes('docs.googleapis.com')) created.push(request.url());
+        });
+        await page.route('https://accounts.google.com/**', (route) => route.abort());
+        await page.route('**/oauth2/v3/userinfo', (route) =>
+            route.fulfill(json({ sub: 'e2e-user', name: 'E2E User', email: 'e2e@example.com', picture: '' })));
+        // The connector only starts with a client ID, which the dev server has none of.
+        await page.route('**/constants.ts*', async (route) => {
+            const response = await route.fetch();
+            const body = (await response.text()).replace('import.meta.env.VITE_GOOGLE_CLIENT_ID', '"e2e-client-id"');
+            await route.fulfill({ response, body });
+        });
+        await page.addInitScript(() => {
+            window.sessionStorage.setItem('google_granted_scopes', 'https://www.googleapis.com/auth/drive.file');
+            // Stand-in for Google's token popup: the user ticks everything this time.
+            (window as any).google = {
+                accounts: {
+                    oauth2: {
+                        initTokenClient: (config: any) => {
+                            (window as any).__tokenClientReady = true;
+                            return {
+                                requestAccessToken: () =>
+                                    config.callback({ access_token: 'e2e-fake-access-token-2', scope: config.scope }),
+                            };
+                        },
+                    },
+                },
+            };
+        });
+        await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => (window as any).__tokenClientReady === true);
+
+        await chooseExport(page, 'Google Docs 저장');
+        const surface = page.getByTestId('export-result-surface');
+        await expect(surface).toContainText('Google 권한 화면에서 항목을 모두 체크해 주세요');
+        await expect(page.getByTestId('export-result-detail')).toHaveText('빠진 권한: Google Docs 문서 만들기');
+        expect(created).toEqual([]);
+
+        await page.getByTestId('export-result-reconnect').click();
+        await expect(surface).toHaveCount(0);
+        await expect.poll(() => page.evaluate(() => window.sessionStorage.getItem('google_access_token')))
+            .toBe('e2e-fake-access-token-2');
+
+        await chooseExport(page, 'Google Docs 저장');
+        await expect(surface).toContainText('Google Docs 저장 완료');
+        expect(dialogs).toEqual([]);
+    });
+});
+
+test.describe('저장 이름의 날짜', () => {
+    test.use({ timezoneId: 'Asia/Seoul' });
+
+    test('한국 아침에 저장하면 그날 날짜가 붙는다', async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-12-24T23:34:35.935Z'));
+        await signInWithFakeGoogleSession(page);
+        await mockDocsExport(page);
+        await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+        const createRequest = page.waitForRequest((request) =>
+            request.method() === 'POST' && request.url().endsWith('/v1/documents'));
+        await chooseExport(page, 'Google Docs 저장');
+
+        expect((await createRequest).postDataJSON().title).toBe('Global Classroom Notes - 2026-12-25');
+    });
+});

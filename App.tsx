@@ -1410,6 +1410,10 @@ setHistory((prev) => [...prev, newItem]);
       <ExportResultSurface
         result={exportResult}
         onClose={() => setExportResult(null)}
+        onReconnect={() => {
+          setExportResult(null);
+          connectGoogle();
+        }}
         langCode={uiLangCode}
       />
 

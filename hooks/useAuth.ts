@@ -10,6 +10,7 @@ import {
     toAppUser,
     type LoginErrorCode
 } from '../utils/padiemSession';
+import { rememberGrantedScopes } from '../utils/googleScopes';
 import {
     GOOGLE_CLIENT_ID,
     GOOGLE_SCOPES,
@@ -80,6 +81,7 @@ export function useAuth() {
                             const owner = userRefRef.current;
                             // Without a signed-in member there is nobody to attach the token to.
                             if (!tokenResponse || !tokenResponse.access_token || !owner) return;
+                            rememberGrantedScopes(tokenResponse.scope);
                             setAccessToken(tokenResponse.access_token);
                             try {
                                 sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, tokenResponse.access_token);
