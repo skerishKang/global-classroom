@@ -1,0 +1,40 @@
+import { createServer } from 'node:http';
+import { createApp } from './app';
+import { HOST, readConfig } from './config';
+import { ENDPOINTS } from './handlers';
+import { closeLocalBlobs, localBlobsReady, openLocalBlobs } from './localBlobs';
+
+const mode = process.argv[2];
+
+function main(): void {
+  if (mode === '--preflight') {
+    // Reaching this line proves the bundle loads. No configuration is needed.
+    console.log('GC_API_PREFLIGHT=PASS');
+    return;
+  }
+
+  const config = readConfig(process.env);
+  if (mode === '--check-config' || !config.ok) {
+    console.log(Object.entries(config.checks).map(([name, ok]) => `${name}=${ok ? 1 : 0}`).join(' '));
+    console.log(`GC_API_CONFIG_READY=${config.ok ? 1 : 0}`);
+    process.exitCode = config.ok ? 0 : 1;
+    return;
+  }
+
+  // transcribe.mts reads its key through this platform global.
+  (globalThis as any).Netlify ??= { env: { get: (name: string) => process.env[name] } };
+
+  openLocalBlobs(config.trialDb);
+  const server = createServer(createApp({ secret: config.secret, endpoints: ENDPOINTS, ready: localBlobsReady }));
+  server.requestTimeout = 100_000;
+  server.listen(config.port, HOST, () => console.log(`GC_API=LISTENING host=${HOST} port=${config.port}`));
+
+  const stop = () => {
+    server.close(() => { closeLocalBlobs(); process.exit(0); });
+    server.closeIdleConnections();
+  };
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+}
+
+main();

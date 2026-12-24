@@ -1,0 +1,13 @@
+# cloudflared ingress entry for the Global Classroom API (template).
+#
+# - Add only this hostname entry to the existing tunnel configuration. Do not replace the file.
+# - Stop if the hostname is already in use.
+# - Keep the catch-all entry last.
+# - Validate before reloading: cloudflared tunnel --config <file> ingress validate
+# - Set GC_API_ORIGIN in the Pages project to https://<GC_API_HOST>
+ingress:
+  - hostname: <GC_API_HOST>
+    service: http://127.0.0.1:8796
+    originRequest:
+      connectTimeout: 30s
+  - service: http_status:404

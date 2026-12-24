@@ -1,0 +1,35 @@
+[Unit]
+Description=Global Classroom API server
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/opt/padiem/global-classroom-api/.env
+
+[Service]
+Type=simple
+User=global-classroom-api
+Group=global-classroom-api
+WorkingDirectory=/opt/padiem/global-classroom-api
+EnvironmentFile=/opt/padiem/global-classroom-api/.env
+Environment=NODE_ENV=production
+# The server always listens on 127.0.0.1. 8788-8790 belong to other services on this host.
+Environment=GC_API_PORT=8796
+Environment=GC_TRIAL_DB=/var/lib/global-classroom-api/trial-usage.sqlite
+ExecCondition=/usr/local/bin/node /opt/padiem/global-classroom-api/server.mjs --check-config
+ExecStart=/usr/local/bin/node /opt/padiem/global-classroom-api/server.mjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+StateDirectory=global-classroom-api
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictSUIDSGID=true
+LockPersonality=true
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -407,6 +407,15 @@ Netlify 환경변수에 아래 값을 설정합니다.
 - `VITE_GOOGLE_CLIENT_ID`
 - `VITE_SENTRY_DSN` (선택)
 
+## 배포 준비(Cloudflare Pages + API 서버)
+
+같은 함수 코드를 Netlify와 별도 API 서버가 함께 씁니다. 운영은 아직 Netlify입니다.
+
+- 화면: `npm run build:pages` → `dist` (Netlify 빌드에는 들어가지 않는 `deploy/cloudflare-pages/`의 헤더·라우팅 파일을 더합니다)
+- `/api/*`: `functions/`의 프록시가 허용된 경로만 API 서버로 넘깁니다.
+- API 서버: `npm run build:server` → `dist-server/server.mjs`
+- 환경변수와 설치 방법: `deploy/host-com2/global-classroom-api/README.md`
+
 ## Google OAuth / API 설정
 
 Drive/Docs/Classroom 기능 사용을 위해 Google Cloud Console에서
