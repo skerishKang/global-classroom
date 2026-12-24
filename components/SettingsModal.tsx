@@ -20,7 +20,36 @@ interface SettingsModalProps {
     onInterviewPairRulesChange?: (value: string) => void;
     answerAutoExpand?: boolean;
     onAnswerAutoExpandChange?: (value: boolean) => void;
+    /** The signed-in member's own account number, or '' when signed out. */
+    accountId?: string;
 }
+
+const AccountNumberRow: React.FC<{ accountId: string }> = ({ accountId }) => {
+    const [copied, setCopied] = useState(false);
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(accountId);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+        } catch {
+            /* 복사 권한이 없으면 번호를 직접 선택해 복사할 수 있다. */
+        }
+    };
+    return (
+        <div className="flex items-center gap-3" data-testid="account-number-row">
+            <div className="text-sm font-bold text-gray-800 shrink-0">내 계정 번호</div>
+            <code className="flex-1 min-w-0 truncate select-all text-xs text-gray-600" title={accountId}>{accountId}</code>
+            <button
+                type="button"
+                onClick={copy}
+                aria-label="내 계정 번호 복사"
+                className="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border border-indigo-200 text-indigo-600 hover:bg-indigo-50 active:scale-95 transition"
+            >
+                {copied ? '복사됨' : '복사'}
+            </button>
+        </div>
+    );
+};
 
 const SettingsModal: React.FC<SettingsModalProps> = ({
     isOpen,
@@ -37,6 +66,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     onInterviewPairRulesChange,
     answerAutoExpand = false,
     onAnswerAutoExpandChange,
+    accountId = '',
 }) => {
     if (!isOpen) return null;
 
@@ -83,6 +113,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div className="p-6 space-y-6 overflow-y-auto">
+                    {accountId && <AccountNumberRow accountId={accountId} />}
+
                     {interviewMode && onInterviewGlossaryChange && (
                         <div className="space-y-2">
                             <div className="text-sm font-bold text-gray-800">인터뷰 통역 · 용어집</div>

@@ -151,8 +151,11 @@ export interface TranslationMap {
   loginModalTitle: string;
   loginGoogle: string;
   loginGoogleDesc: string;
-  loginGuest: string;
-  loginGuestDesc: string;
+  loginPadiem: string;
+  loginPadiemDesc: string;
+  loginErrorInvalidState: string;
+  loginErrorDenied: string;
+  loginErrorUnavailable: string;
   copySuccess: string;
   noAudioToExport: string;
   downloadCombinedAudio: string;
