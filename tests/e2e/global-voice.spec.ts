@@ -85,6 +85,12 @@ test.describe('Global Classroom normal-mode voice transcription (#58)', () => {
             },
           });
         },
+        /** The order the provider currently uses: text, then generationComplete alone. */
+        emitGenerationCompleteTurn(text: string, turnCompleteFollows: boolean) {
+          callbacks?.onmessage?.({ serverContent: { inputTranscription: { text } } });
+          callbacks?.onmessage?.({ serverContent: { generationComplete: true } });
+          if (turnCompleteFollows) callbacks?.onmessage?.({ serverContent: { turnComplete: true } });
+        },
         feedAudio() {
           const samples = new Float32Array(1024);
           samples.fill(0.05);
@@ -145,6 +151,22 @@ test.describe('Global Classroom normal-mode voice transcription (#58)', () => {
 
     await expect(page.getByText('안녕하세요', { exact: true })).toHaveCount(1);
     await expect(page.getByText('두 번째입니다', { exact: true })).toHaveCount(1);
+  });
+
+  test('generationComplete alone ends an utterance, and a following turnComplete adds nothing', async ({ page }) => {
+    for (const [text, turnCompleteFollows] of [['첫 번째 문장', false], ['두 번째 문장', true], ['세 번째 문장', false]] as const) {
+      await page.evaluate(() => (window as any).__globalVoiceMock.feedAudio());
+      await page.waitForTimeout(25);
+      await page.evaluate(
+        ([value, follows]) => (window as any).__globalVoiceMock.emitGenerationCompleteTurn(value, follows),
+        [text, turnCompleteFollows] as const,
+      );
+      await expect(page.getByText(`translated:${text}`, { exact: true })).toBeVisible();
+    }
+    for (const text of ['첫 번째 문장', '두 번째 문장', '세 번째 문장']) {
+      await expect(page.getByText(text, { exact: true })).toHaveCount(1);
+    }
+    await expect(page.getByText('복구된 음성', { exact: true })).toHaveCount(0);
   });
 
   test('recovers an empty Live turn through the bounded transcribe fallback', async ({ page }) => {

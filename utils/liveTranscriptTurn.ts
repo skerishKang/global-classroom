@@ -277,6 +277,89 @@ export function createTranscriptTurnBuffer(): TranscriptTurnBuffer {
   };
 }
 
+/** One Live message reduced to the fields that decide a normal-mode turn. */
+export type LiveTurnMessage = {
+  text?: string | null;
+  finished?: boolean;
+  generationComplete?: boolean;
+  turnComplete?: boolean;
+};
+
+export type LiveTurnResult = {
+  /** Merged transcript of the open turn, when this message added text. */
+  transcript: string | null;
+  /** The one final row for this turn. */
+  commit: string | null;
+  /** The turn's buffered audio is no longer needed. */
+  clearAudio: boolean;
+  /** The turn ended without any transcript: recover it from the buffered audio. */
+  recover: boolean;
+};
+
+export type LiveTurnTracker = {
+  receive(message: LiveTurnMessage): LiveTurnResult;
+  reset(): void;
+};
+
+/**
+ * Turn boundary for normal mode. The provider may end an utterance with
+ * `finished`, `turnComplete` or only `generationComplete`, and may send several
+ * of them for the same utterance. Each utterance is committed or recovered once.
+ */
+export function createLiveTurnTracker(): LiveTurnTracker {
+  let pending = '';
+  /** Committed by `finished`; the boundary that follows only clears the turn. */
+  let committed = false;
+  /** Closed by `generationComplete`; a `turnComplete` may still follow for it. */
+  let awaitingTurnComplete = false;
+
+  return {
+    receive({ text, finished, generationComplete, turnComplete }) {
+      const result: LiveTurnResult = { transcript: null, commit: null, clearAudio: false, recover: false };
+
+      if (text) {
+        pending = mergeLiveTranscriptChunk(pending, String(text));
+        result.transcript = pending.trim() || null;
+        if (result.transcript) awaitingTurnComplete = false;
+      }
+
+      if (finished && pending.trim() && !committed) {
+        result.commit = pending.trim();
+        result.clearAudio = true;
+        pending = '';
+        committed = true;
+      }
+
+      if (!generationComplete && !turnComplete) return result;
+
+      if (awaitingTurnComplete && !generationComplete) {
+        // Second boundary of an utterance that is already closed. The audio
+        // buffered since then belongs to the next one, so nothing is cleared.
+        awaitingTurnComplete = false;
+        return result;
+      }
+      awaitingTurnComplete = Boolean(generationComplete && !turnComplete);
+
+      if (committed) {
+        result.clearAudio = true;
+      } else if (pending.trim()) {
+        result.commit = pending.trim();
+        result.clearAudio = true;
+      } else {
+        result.recover = true;
+      }
+      pending = '';
+      committed = false;
+      return result;
+    },
+    reset() {
+      pending = '';
+      committed = false;
+      awaitingTurnComplete = false;
+    },
+  };
+}
+
 /**
  * Groq Whisper fallback chunk boundary (#87).
  *

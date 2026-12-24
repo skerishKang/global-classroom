@@ -6,6 +6,7 @@ import { float32ToInt16, arrayBufferToBase64, base64ToUint8Array, decodeAudioDat
 import {
     LIVE_TRANSCRIBE_MODEL,
     LIVE_VAD_SILENCE_MS,
+    createLiveTurnTracker,
     mergeLiveTranscriptChunk,
     shouldCutGroqChunk,
     startSpeechSilenceProbe,
@@ -80,10 +81,9 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
     const originalAudioChunksRef = useRef<Blob[]>([]);
 
     // Transcription + fallback refs
-    const currentTurnTranscriptRef = useRef<string>('');
+    const [turnTracker] = useState(createLiveTurnTracker);
     const currentTurnPcmChunksRef = useRef<Uint8Array[]>([]);
     const currentTurnPcmBytesRef = useRef(0);
-    const currentTurnCommittedRef = useRef(false);
     const browserRecognitionRef = useRef<any>(null);
     const browserRestartTimerRef = useRef<number | null>(null);
     const fallbackStreamRef = useRef<MediaStream | null>(null);
@@ -127,8 +127,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
         fallbackActiveRef.current = false;
         currentTurnPcmChunksRef.current = [];
         currentTurnPcmBytesRef.current = 0;
-        currentTurnTranscriptRef.current = '';
-        currentTurnCommittedRef.current = false;
+        turnTracker.reset();
 
         const pendingSession = sessionPromiseRef.current;
         sessionPromiseRef.current = null;
@@ -228,11 +227,9 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
         }
     }, [settings.recordOriginalEnabled]);
 
-    const resetTurnBuffers = useCallback(() => {
-        currentTurnTranscriptRef.current = '';
+    const clearTurnAudio = useCallback(() => {
         currentTurnPcmChunksRef.current = [];
         currentTurnPcmBytesRef.current = 0;
-        currentTurnCommittedRef.current = false;
     }, []);
 
     const postGroqTranscribe = useCallback(async (blob: Blob) => {
@@ -458,7 +455,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
             merged.set(chunk, offset);
             offset += chunk.byteLength;
         }
-        resetTurnBuffers();
+        clearTurnAudio();
 
         try {
             const base64 = arrayBufferToBase64(merged.buffer);
@@ -473,7 +470,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
         }
 
         beginFallback('Gemini 전사가 비어 있어 브라우저/Groq STT로 자동 전환합니다.');
-    }, [beginFallback, onTranscriptReceived, postGroqTranscribe, resetTurnBuffers]);
+    }, [beginFallback, onTranscriptReceived, postGroqTranscribe, clearTurnAudio]);
 
     const connectToGemini = useCallback(async (opts?: { isRetry?: boolean }) => {
         let connectId = 0;
@@ -646,41 +643,19 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
                             onTranscriptReceived(String(interim).trim(), false);
                         }
 
-                        if (final?.text) {
-                            currentTurnTranscriptRef.current = mergeLiveTranscriptChunk(
-                                currentTurnTranscriptRef.current,
-                                String(final.text),
-                            );
-                            const transcript = currentTurnTranscriptRef.current.trim();
-                            if (transcript) {
-                                onTranscriptReceived(transcript, false);
-                            }
-                        }
-
-                        if (final?.finished && currentTurnTranscriptRef.current.trim() && !currentTurnCommittedRef.current) {
-                            currentTurnCommittedRef.current = true;
-                            onTranscriptReceived(currentTurnTranscriptRef.current.trim(), true);
-                            currentTurnTranscriptRef.current = '';
-                            currentTurnPcmChunksRef.current = [];
-                            currentTurnPcmBytesRef.current = 0;
-                        }
-
-                        if (content?.turnComplete) {
-                            if (currentTurnCommittedRef.current) {
-                                resetTurnBuffers();
-                                return;
-                            }
-                            if (currentTurnTranscriptRef.current.trim()) {
-                                onTranscriptReceived(currentTurnTranscriptRef.current.trim(), true);
-                                resetTurnBuffers();
-                                return;
-                            }
-
-                            // The dedicated transcriber should emit inputTranscription.
-                            // If it does not, recover the just-finished utterance from
-                            // the bounded PCM buffer instead of silently dropping it.
-                            await recoverTurnWithGroq();
-                        }
+                        const turn = turnTracker.receive({
+                            text: final?.text,
+                            finished: final?.finished,
+                            generationComplete: content?.generationComplete,
+                            turnComplete: content?.turnComplete,
+                        });
+                        if (turn.transcript) onTranscriptReceived(turn.transcript, false);
+                        if (turn.commit) onTranscriptReceived(turn.commit, true);
+                        if (turn.clearAudio) clearTurnAudio();
+                        // The dedicated transcriber should emit inputTranscription.
+                        // If it does not, recover the just-finished utterance from
+                        // the bounded PCM buffer instead of silently dropping it.
+                        if (turn.recover) await recoverTurnWithGroq();
                     },
                     onerror: (err: any) => {
                         console.error('Gemini transcription session error:', err);
@@ -719,7 +694,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
         onTranscriptReceived,
         postApi,
         recoverTurnWithGroq,
-        resetTurnBuffers,
+        clearTurnAudio,
         settings.audioInputMode,
         startOriginalRecording,
         stopSessionForSystemAudioEnded,
