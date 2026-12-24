@@ -7,6 +7,7 @@ import {
     signInWithEmailPassword,
     signUpWithEmailPassword
 } from '../utils/firebase';
+import { rememberGrantedScopes } from '../utils/googleScopes';
 import {
     GOOGLE_CLIENT_ID,
     GOOGLE_SCOPES,
@@ -64,6 +65,7 @@ export function useAuth(enabled: boolean = true) {
                         scope: GOOGLE_SCOPES,
                         callback: async (tokenResponse: any) => {
                             if (tokenResponse && tokenResponse.access_token) {
+                                rememberGrantedScopes(tokenResponse.scope);
                                 setAccessToken(tokenResponse.access_token);
                                 try {
                                     const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {

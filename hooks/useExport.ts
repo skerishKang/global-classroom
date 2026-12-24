@@ -8,8 +8,10 @@ import {
     buildDocsLocalFallbackResult,
     buildDriveExportResult,
     buildExportFailureResult,
+    buildMissingPermissionResult,
     getExportResultMessages,
 } from '../utils/exportResult';
+import { missingPermissions, readGrantedScopes } from '../utils/googleScopes';
 import { AppSettings, ConversationItem, TranslationMap, VoiceOption } from '../types';
 import { MODEL_TTS } from '../constants';
 
@@ -60,6 +62,13 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
         }
 
         const messages = getExportResultMessages(uiLangCode, t);
+
+        // The user may have ticked only some boxes on Google's permission screen.
+        const missing = accessToken ? missingPermissions(type, readGrantedScopes()) : [];
+        if (missing.length > 0) {
+            setExportResult(buildMissingPermissionResult(type, missing, messages));
+            return;
+        }
 
         setIsExporting(true);
         try {

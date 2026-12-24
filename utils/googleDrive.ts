@@ -3,6 +3,7 @@ import { arrayBufferToBase64, base64ToUint8Array, wavArrayBufferToPcmBase64, pcm
 import { getCachedAudioBase64 } from './idbAudioCache';
 import { generateTtsBase64 } from './tts';
 import { requireGoogleJson, requireGoogleOk } from './googleHttp';
+import { localDateStamp, localTimeStamp } from './localDate';
 import { normalizeRestoredConversationItem } from './restoreItem';
 
 export type DriveBackupOptions = {
@@ -332,9 +333,9 @@ export const restoreDriveSession = async (accessToken: string, sessionFolderId: 
 
 export const backupToDrive = async (accessToken: string, history: ConversationItem[], options?: DriveBackupOptions): Promise<DriveBackupResult> => {
     try {
-        const today = new Date().toISOString().split('T')[0];
         const now = new Date();
-        const sessionName = `Session_${now.toISOString().replace(/[:.]/g, '-')}`;
+        const today = localDateStamp(now);
+        const sessionName = `Session_${localTimeStamp(now)}`;
         let rootFolderName = 'Global Classroom';
         if (options?.notebookLMMode) {
             rootFolderName = 'NotebookLM Sources (Global Classroom)';
