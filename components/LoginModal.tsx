@@ -5,9 +5,10 @@ interface LoginModalProps {
     isOpen: boolean;
     onClose: () => void;
     t: any;
-    /** The signed-in PADIEM member, or null. Signed out: sign in. Signed in: connect Google. */
+    /** The signed-in PADIEM member: connect Google. Null: shown only after a failed sign-in. */
     user: { uid: string } | null;
-    handleLoginSelection: (type: 'padiem' | 'google') => void;
+    startLogin: () => void;
+    connectGoogle: () => void;
     authNoticeCode: '' | 'invalid_state' | 'denied' | 'unavailable';
 }
 
@@ -16,10 +17,12 @@ const LoginModal: React.FC<LoginModalProps> = ({
     onClose,
     t,
     user,
-    handleLoginSelection,
+    startLogin,
+    connectGoogle,
     authNoticeCode,
 }) => {
-    if (!isOpen) return null;
+    // Signing in has no window of its own; signed out, only a failure is worth stopping for.
+    if (!isOpen || (!user && !authNoticeCode)) return null;
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
@@ -47,7 +50,7 @@ const LoginModal: React.FC<LoginModalProps> = ({
                     {user ? (
                         /* Signed in: Google is a connector for Drive / Docs / Classroom, not a way to sign in. */
                         <button
-                            onClick={() => handleLoginSelection('google')}
+                            onClick={connectGoogle}
                             className="w-full flex items-center p-4 rounded-xl border border-gray-200 hover:border-blue-300 hover:bg-blue-50 transition-all group text-left relative overflow-hidden active:scale-[0.98] hover:shadow-lg"
                         >
                             <div className="bg-white p-2 rounded-full shadow-sm mr-4 z-10 transition-transform group-hover:scale-110">
@@ -61,14 +64,10 @@ const LoginModal: React.FC<LoginModalProps> = ({
                         </button>
                     ) : (
                         <button
-                            onClick={() => handleLoginSelection('padiem')}
-                            className="w-full flex items-center p-4 rounded-xl border-2 border-indigo-200 bg-indigo-50 hover:border-indigo-400 hover:bg-indigo-100 transition-all group text-left active:scale-[0.98] hover:shadow-lg"
+                            onClick={startLogin}
+                            className="w-full p-4 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 transition-all active:scale-[0.98] hover:shadow-lg"
                         >
-                            <div className="bg-indigo-600 text-white w-9 h-9 rounded-full mr-4 flex items-center justify-center font-black text-sm shrink-0">P</div>
-                            <div>
-                                <h3 className="font-bold text-indigo-900">{t.loginPadiem}</h3>
-                                <p className="text-xs text-indigo-700 mt-0.5">{t.loginPadiemDesc}</p>
-                            </div>
+                            {t.loginRetry}
                         </button>
                     )}
                 </div>

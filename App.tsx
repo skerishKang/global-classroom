@@ -143,7 +143,9 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     isProfileMenuOpen,
     setIsProfileMenuOpen,
     authNoticeCode,
-    handleLoginSelection,
+    startLogin,
+    requestLogin,
+    connectGoogle,
     handleLogout,
   } = useAuth(!interviewMode);
 
@@ -452,7 +454,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     selectedVoice,
     uiLangCode,
     t,
-    setIsLoginModalOpen,
+    requestLogin,
     settings
   });
 
@@ -1168,7 +1170,7 @@ setHistory((prev) => [...prev, newItem]);
         setIsHistoryModalOpen={setIsHistoryModalOpen}
         setIsSettingsModalOpen={setIsSettingsModalOpen}
         setIsAdminPanelOpen={setIsAdminPanelOpen}
-        setIsLoginModalOpen={setIsLoginModalOpen}
+        requestLogin={requestLogin}
         setIsLiveModalOpen={setIsLiveModalOpen}
         roomStatus={roomStatus}
         selectedVoice={selectedVoice}
@@ -1334,7 +1336,8 @@ setHistory((prev) => [...prev, newItem]);
         onClose={() => setIsLoginModalOpen(false)}
         t={t}
         user={user}
-        handleLoginSelection={handleLoginSelection}
+        startLogin={startLogin}
+        connectGoogle={connectGoogle}
         authNoticeCode={authNoticeCode}
       />
 

@@ -128,6 +128,7 @@ export function useAuth(enabled: boolean = true) {
             }
             if (result.status === 'signed-in') {
                 setUser(toAppUser(result.user));
+                setAuthNoticeCode('');
                 setIsLoginModalOpen(false);
             }
             setIsAuthReady(true);
@@ -135,12 +136,20 @@ export function useAuth(enabled: boolean = true) {
         return () => { cancelled = true; };
     }, [enabled]);
 
-    const handleLoginSelection = async (type: 'padiem' | 'google') => {
-        setAuthNoticeCode('');
-        if (type === 'padiem') {
-            window.location.assign(padiemLoginUrl());
-            return;
-        }
+    const startLogin = () => {
+        window.location.assign(padiemLoginUrl());
+    };
+
+    /**
+     * Entry point for the header button and for features that need an account. Signed out goes
+     * straight to PADIEM and back to this screen; signed in only needs the Google connector.
+     */
+    const requestLogin = () => {
+        if (user) setIsLoginModalOpen(true);
+        else startLogin();
+    };
+
+    const connectGoogle = () => {
         if (!user) return; // Google connects to a signed-in member only
         if (!tokenClientRef.current) {
             alert("Google Auth 초기화 중입니다. 잠시 후 쇼하세요.");
@@ -171,10 +180,12 @@ export function useAuth(enabled: boolean = true) {
         isAuthReady,
         isLoginModalOpen,
         setIsLoginModalOpen,
+        startLogin,
+        requestLogin,
+        connectGoogle,
         isProfileMenuOpen,
         setIsProfileMenuOpen,
         authNoticeCode,
-        handleLoginSelection,
         handleLogout
     };
 }

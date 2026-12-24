@@ -15,7 +15,7 @@ interface AppHeaderProps {
     setIsHistoryModalOpen: (v: boolean) => void;
     setIsSettingsModalOpen: (v: boolean) => void;
     setIsAdminPanelOpen: (v: boolean) => void;
-    setIsLoginModalOpen: (v: boolean) => void;
+    requestLogin: () => void;
     selectedVoice: VoiceOption;
     setSelectedVoice: (v: VoiceOption) => void;
     isOutputOnly: boolean;
@@ -45,7 +45,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     setIsHistoryModalOpen,
     setIsSettingsModalOpen,
     setIsAdminPanelOpen,
-    setIsLoginModalOpen,
+    requestLogin,
     selectedVoice,
     setSelectedVoice,
     isOutputOnly,
@@ -227,7 +227,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         </div>
                     ) : (
                         <button
-                            onClick={() => setIsLoginModalOpen(true)}
+                            onClick={requestLogin}
                             className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-800 border border-indigo-700 rounded-full shadow-lg hover:shadow-indigo-200 hover:scale-105 hover:-translate-y-0.5 transition-all active:scale-90 text-xs font-black text-white whitespace-nowrap uppercase tracking-wider cursor-pointer"
                             title="로그인 또는 회원가입"
                         >

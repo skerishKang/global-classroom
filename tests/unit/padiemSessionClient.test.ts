@@ -119,9 +119,9 @@ describe('browser PADIEM session client', () => {
 describe('sign-in wiring', () => {
   it('signs in with PADIEM through the server route; Google is offered only to a signed-in member', () => {
     const modal = read('components/LoginModal.tsx');
-    expect(modal).toContain("handleLoginSelection('padiem')");
     expect(modal).toMatch(/\{user \? \(/); // the Google connector is inside the signed-in branch
-    expect(modal.indexOf("handleLoginSelection('google')")).toBeLessThan(modal.indexOf("handleLoginSelection('padiem')"));
+    expect(modal.indexOf('onClick={connectGoogle}')).toBeLessThan(modal.indexOf('onClick={startLogin}'));
+    expect(modal).toContain('if (!isOpen || (!user && !authNoticeCode)) return null;'); // no chooser window
     const hook = read('hooks/useAuth.ts');
     expect(hook).toContain('padiemLoginUrl()');
     expect(hook).toContain('fetchPadiemUser');
@@ -130,7 +130,7 @@ describe('sign-in wiring', () => {
 
   it('has every sign-in string in every UI language, and no leftover guest strings', () => {
     const source = read('constants.ts');
-    for (const key of ['loginPadiem', 'loginPadiemDesc', 'loginErrorInvalidState', 'loginErrorDenied', 'loginErrorUnavailable', 'loginModalTitle', 'loginGoogle', 'loginGoogleDesc']) {
+    for (const key of ['loginRetry', 'loginErrorInvalidState', 'loginErrorDenied', 'loginErrorUnavailable', 'loginModalTitle', 'loginGoogle', 'loginGoogleDesc']) {
       expect(source.match(new RegExp(`^    ${key}:`, 'gm')), key).toHaveLength(9);
     }
     expect(source).not.toMatch(/loginGuest/);
