@@ -147,7 +147,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     requestLogin,
     connectGoogle,
     handleLogout,
-  } = useAuth(!interviewMode);
+  } = useAuth();
 
   const { toasts, enqueueToast, dismissToast } = useToast();
 

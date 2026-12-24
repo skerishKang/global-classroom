@@ -40,7 +40,7 @@ const dropGoogleToken = () => {
  * just asks who is signed in. Google is a separate connector (Drive/Docs/Classroom access
  * token) for the signed-in member; it never decides who the member is.
  */
-export function useAuth(enabled: boolean = true) {
+export function useAuth() {
     const [user, setUser] = useState<AppUser | null>(null);
     const [accessToken, setAccessToken] = useState<string | null>(() => readStored(ACCESS_TOKEN_STORAGE_KEY));
     const [isAuthReady, setIsAuthReady] = useState(false);
@@ -64,7 +64,6 @@ export function useAuth(enabled: boolean = true) {
 
     // 1. Initialize GIS Client (Drive/Docs/Classroom connector only)
     useEffect(() => {
-        if (!enabled) return;
         const checkGoogle = setInterval(() => {
             if (typeof (window as any).google !== 'undefined' && (window as any).google.accounts && (window as any).google.accounts.oauth2) {
                 if (!GOOGLE_CLIENT_ID) {
@@ -98,7 +97,7 @@ export function useAuth(enabled: boolean = true) {
         }, 500);
 
         return () => clearInterval(checkGoogle);
-    }, [enabled]);
+    }, []);
 
     // PADIEM sign-in result: the server redirects back with ?login_error=<code> when it failed.
     useEffect(() => {
@@ -111,10 +110,6 @@ export function useAuth(enabled: boolean = true) {
 
     // 2. PADIEM session: ask the server who is signed in.
     useEffect(() => {
-        if (!enabled) {
-            setIsAuthReady(true);
-            return;
-        }
         let cancelled = false;
         fetchPadiemUser().then((result) => {
             if (cancelled) return;
@@ -134,7 +129,7 @@ export function useAuth(enabled: boolean = true) {
             setIsAuthReady(true);
         });
         return () => { cancelled = true; };
-    }, [enabled]);
+    }, []);
 
     const startLogin = () => {
         window.location.assign(padiemLoginUrl());

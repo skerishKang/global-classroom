@@ -154,6 +154,21 @@ test('다른 회원이 남긴 Google 토큰은 버리고, Drive 내보내기는 
   await expect(dialog.getByRole('button', { name: '다시 로그인' })).toHaveCount(0); // already signed in: only the connector
 });
 
+for (const [item, exact] of [['Google Drive 백업', true], ['Classroom 제출', false]] as const) {
+  test(`인터뷰 화면에서도 로그인한 회원의 ${item}은 다시 로그인하지 않고 Google 연결을 연다`, async ({ page }) => {
+    const calls = await stubSession(page, 'in');
+    const session = page.waitForResponse('**/auth/me');
+    await page.goto('/interview', { waitUntil: 'domcontentloaded' });
+    await session;
+    await page.locator('header').getByRole('button', { name: /내보내기/ }).click();
+    await page.getByRole('button', { name: item, exact }).click();
+
+    await expect(page.getByRole('dialog', { name: 'Google 계정 연결' })).toBeVisible();
+    await expect(page).toHaveURL(/\/interview$/);
+    expect(calls.loginStarts).toEqual([]);
+  });
+}
+
 test('PADIEM 로그인이 없으면 남아 있던 Google 토큰도 버린다', async ({ page }) => {
   await page.route('**/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ authenticated: false }) }));
   await page.addInitScript(() => {
