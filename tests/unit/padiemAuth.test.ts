@@ -294,7 +294,12 @@ describe('callback (/auth/callback)', () => {
   it.each([
     ['missing state cookie', (flow: any) => ({ ...flow, jar: {} })],
     ['wrong state value', (flow: any) => ({ ...flow, state: 'x'.repeat(43) })],
-    ['tampered state cookie', (flow: any) => ({ ...flow, jar: { gc_auth_state: flow.jar.gc_auth_state.slice(0, -2) + 'AA' } })],
+    ['tampered state cookie', (flow: any) => {
+      const cookie: string = flow.jar.gc_auth_state;
+      const middle = Math.floor(cookie.length / 2);
+      const replacement = cookie[middle] === 'A' ? 'B' : 'A';
+      return { ...flow, jar: { gc_auth_state: cookie.slice(0, middle) + replacement + cookie.slice(middle + 1) } };
+    }],
   ])('rejects %s without any token exchange', async (_name, mutate) => {
     const world = await makeWorld();
     const flow = mutate(await startFlow(world));

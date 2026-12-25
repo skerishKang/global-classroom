@@ -977,7 +977,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                         ? (uiLangCode === 'ko' ? '집중 모드 끄기' : 'Exit focus mode')
                         : (uiLangCode === 'ko' ? '집중 모드 켜기' : 'Enter focus mode')}
                     onClick={onToggleFocusMode}
-                    className={`absolute bottom-48 left-3 z-50 flex min-h-10 min-w-10 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition active:scale-95 ${focusMode
+                    className={`absolute bottom-52 left-3 z-50 flex min-h-10 min-w-10 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition active:scale-95 ${focusMode
                         ? 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700'
                         : 'border-indigo-200 bg-white/95 text-indigo-700 hover:bg-indigo-50'}`}
                 >

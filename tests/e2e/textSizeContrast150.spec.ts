@@ -342,6 +342,32 @@ function screenConfigs(baseURL: string): Record<string, ScreenConfig> {
   };
 }
 
+async function expectInterviewComposerGap(page: Page, where: string) {
+  const toggle = page.getByTestId('interview-focus-toggle');
+  const composer = page.getByRole('textbox', { name: '인터뷰 텍스트 입력' });
+  const gap = async (label: string) => {
+    await expect(toggle, `${where} ${label}: focus toggle`).toBeVisible();
+    await expect(composer, `${where} ${label}: composer`).toBeVisible();
+    const rects = await page.evaluate(() => {
+      const textarea = document.querySelector('textarea[aria-label="인터뷰 텍스트 입력"]');
+      const box = textarea?.closest('div.rounded-2xl');
+      const button = document.querySelector('[data-testid="interview-focus-toggle"]');
+      if (!box || !button) return null;
+      const b = box.getBoundingClientRect();
+      const t = button.getBoundingClientRect();
+      return { composerTop: b.top, toggleBottom: t.bottom };
+    });
+    expect(rects, `${where} ${label}: composer/toggle rects`).not.toBeNull();
+    expect(rects!.composerTop - rects!.toggleBottom, `${where} ${label}: focus toggle bottom to composer top gap (px)`).toBeGreaterThanOrEqual(8);
+  };
+  await gap('normal');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await gap('focus');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+}
+
 test('every screen keeps readable text at 12px+, 4.5:1 contrast, and no horizontal overflow at 390 and 1024 (#150)', async ({ browser }) => {
   test.setTimeout(240_000);
   const baseURL = PROJECT_BASE_URL;
@@ -370,6 +396,7 @@ test('every screen keeps readable text at 12px+, 4.5:1 contrast, and no horizont
         expect(metrics.contrast, `${where}: text below 4.5:1 contrast`).toEqual([]);
         expect(metrics.docOverflow, `${where}: document horizontal overflow (px)`).toBeLessThanOrEqual(0);
         expect(metrics.offscreen, `${where}: text outside the viewport horizontally`).toEqual([]);
+        if (name === 'interview') await expectInterviewComposerGap(page, where);
       } finally {
         await context.close();
       }
