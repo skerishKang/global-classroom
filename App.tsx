@@ -123,6 +123,9 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   // The bottom button remains the explicit master switch: locked = never
   // follow; unlocked + user scrolls up = temporarily paused.
   const [isScrollLocked, setIsScrollLocked] = useState(false);
+  // #152: whether the visible text-input row is open (BottomControls owns the
+  // persisted state; the app mirrors it only to pad the conversation list).
+  const [isTextInputOpen, setIsTextInputOpen] = useState(false);
   // #130: interview focus mode (UI-hide only, never persisted; starts off).
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState<VoiceOption>(VOICE_OPTIONS[0]);
@@ -1315,6 +1318,9 @@ setHistory((prev) => [...prev, newItem]);
         autoScrollEnabled={!isScrollLocked}
         answerAutoExpand={answerAutoExpand}
         onAnswerAutoExpandChange={handleAnswerAutoExpandChange}
+        // #152 follow-up: the interview screen keeps its own composer and never
+        // carries the classroom text-row padding.
+        extraBottomInset={isTextInputOpen && !interviewMode}
         focusMode={interviewMode && isFocusMode}
         onToggleFocusMode={() => setIsFocusMode((prev) => !prev)}
       />
@@ -1351,6 +1357,7 @@ setHistory((prev) => [...prev, newItem]);
             broadcastMessage(text, langInput.code);
           }
         }}
+        onTextInputOpenChange={setIsTextInputOpen}
       />
 
       <InterviewImageInput

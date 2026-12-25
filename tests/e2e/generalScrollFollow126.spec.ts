@@ -33,14 +33,8 @@ test('general mode follow follows, pauses on wheel-up, resumes, and honours the 
   // Default: following is ON in general mode (previously locked by default).
   await expect(pane).toHaveAttribute('data-following-latest', 'true');
 
-  // Enter text mode via the real long-press gesture on the main button.
-  const mainButton = page.getByTitle(/길게 눌러 키보드 모드/);
-  const mainBox = await mainButton.boundingBox();
-  expect(mainBox).toBeTruthy();
-  await page.mouse.move(mainBox!.x + mainBox!.width / 2, mainBox!.y + mainBox!.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(750);
-  await page.mouse.up();
+  // Open the text row via the visible toggle button (#152; was a long-press).
+  await page.getByTestId('text-input-toggle').click();
   const textInput = page.locator('#translation-input');
   await expect(textInput).toBeVisible();
 

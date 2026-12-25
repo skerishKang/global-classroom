@@ -159,6 +159,11 @@ export interface TranslationMap {
   noAudioToExport: string;
   downloadCombinedAudio: string;
   autoScroll: string;
+  // #152 visible text-input toggle & send button
+  textInputOpen: string;
+  textInputClose: string;
+  sendButton: string;
+  textPlaceholder: string;
   answerAutoExpand: string;
   answerAutoExpandHint: string;
   guideTitle: string;

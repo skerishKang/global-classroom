@@ -128,13 +128,8 @@ async function stubApis(page: Page, onSummarize: SummarizeBehavior) {
 async function enterTextModeAndSend(page: Page, text: string) {
     const input = page.locator('#translation-input');
     if (!(await input.isVisible().catch(() => false))) {
-        const mainButton = page.getByTitle(/길게 눌러 키보드 모드/);
-        const box = await mainButton.boundingBox();
-        expect(box, 'main button visible').toBeTruthy();
-        await page.mouse.move(box!.x + box.width / 2, box!.y + box.height / 2);
-        await page.mouse.down();
-        await page.waitForTimeout(750);
-        await page.mouse.up();
+        // #152: the visible toggle opens the text row (was a long-press gesture).
+        await page.getByTestId('text-input-toggle').click();
     }
     await expect(input).toBeVisible();
     await input.fill(text);

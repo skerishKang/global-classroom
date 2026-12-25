@@ -57,11 +57,8 @@ test('로그인하러 가기 전 대화는 이 브라우저의 기록에 남는�
   await page.route('**/api/detect-language', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'ko' }) }));
   await page.route('**/api/translate', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ translated: 'Kept translation' }) }));
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  const mic = page.getByTitle(/마이크 켜기/).first();
-  await mic.hover();
-  await page.mouse.down();
-  await page.waitForTimeout(900);
-  await page.mouse.up();
+  // #152: open the text row with the visible toggle (was a long-press on the mic).
+  await page.getByTestId('text-input-toggle').click();
   const input = page.locator('#translation-input');
   await input.fill('로그인 전에 쓴 문장');
   await input.press('Enter');
