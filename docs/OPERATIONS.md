@@ -8,7 +8,7 @@
 PRODUCT = Global Classroom / AI Interview Interpreter
 CANONICAL_SOURCE_REPOSITORY = skerishKang/global-classroom
 PRODUCT_ISSUE_TRACKER = skerishKang/global-classroom/issues
-PRODUCTION_HOST = Netlify
+PRODUCTION_HOST = Cloudflare Pages (https://classroom.padiem.net) + API server
 CURRENT_SOURCE_MIGRATION = NO
 CURRENT_BI_NUMBER_ASSIGNMENT = NO
 ```
@@ -102,7 +102,7 @@ fresh main
  -> PR
  -> exact-head review
  -> merge
- -> Netlify exact-commit verification
+ -> Pages exact-commit verification
  -> production smoke
 ```
 
@@ -112,28 +112,44 @@ fresh main
 
 원격 게이트는 `.github/workflows/ci.yml`이 담당합니다(실행 조건·항목·시간·실패 확인 위치는 [`docs/CI.md`](CI.md)). 자동 검사가 실패하면 병합하지 않습니다.
 
-## Production / Netlify
+## Production / Cloudflare Pages
 
-현재 Production은 Git-connected Netlify 배포를 사용합니다.
+화면은 `.github/workflows/deploy-pages.yml`이 배포합니다. `main` push는 운영, `auth-preview` push는 미리보기입니다. 같은 브랜치에 새 push가 오면 진행 중이던 배포는 취소됩니다.
 
 ```text
 main merge
- -> Netlify automatic build/deploy
- -> production deploy commit_ref must equal merged main
+ -> Deploy Pages: lint -> unit tests -> build:pages -> wrangler pages deploy
+ -> production deployment source must equal merged main
  -> production smoke
 ```
 
-수동 deploy는 자동 배포 실패 또는 별도 승인 시에만 사용합니다.
+- 배포 비밀값은 배포 단계에만 전달합니다. pull request에서는 이 워크플로가 실행되지 않습니다.
+- API 서버(`server/`, `netlify/functions/`)는 이 워크플로가 배포하지 않습니다. 병합 SHA를 승인하는 별도 절차를 씁니다: `deploy/host-com2/global-classroom-api/README.md`. 서버와 화면이 함께 바뀌는 변경은 두 배포의 순서를 정하고 병합합니다.
+- 이전 Netlify 주소는 새 주소로 넘기기만 합니다(`netlify.toml`).
+
+### 손으로 배포(비상용)
+
+자동 배포가 실패했거나 별도 승인이 있을 때만 씁니다. 배포할 커밋을 체크아웃한 깨끗한 폴더에서 실행합니다.
+
+```bash
+npx wrangler@4.177.0 whoami      # Pages 프로젝트가 있는 계정인지 확인
+export CLOUDFLARE_ACCOUNT_ID=<ACCOUNT_ID>
+npm ci && npm run lint && npm run test:unit && npm run build:pages
+npx wrangler@4.177.0 pages deploy dist --project-name global-classroom --branch main --commit-hash "$(git rev-parse HEAD)"
+```
+
+### 되돌리기
+
+Cloudflare Pages의 배포 목록에서 이전 운영 배포를 골라 되돌립니다. 이후 `main`에 push하면 다시 최신 코드가 배포되므로, 원인 커밋을 되돌리는 PR도 함께 올립니다.
 
 Production 완료 보고에는 최소한 다음을 확인합니다.
 
 - merged main SHA
-- Netlify deploy state
-- Netlify `commit_ref`
-- production context
+- Deploy Pages 실행 결과
+- Pages 운영 배포 id와 source commit
 - 핵심 UI/API smoke
 
-`READY`만 보고 배포 성공으로 판단하지 않고 exact commit을 확인합니다.
+워크플로 성공 표시만 보고 배포 성공으로 판단하지 않고 exact commit을 확인합니다.
 
 ## Secrets / credentials
 

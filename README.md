@@ -20,8 +20,8 @@
 
 ## 링크
 
-- Production: https://7-global-classroom.netlify.app (로그인 개편 중 — 화면은 아래 스크린샷 참고)
-- AI Interview Interpreter: https://7-global-classroom.netlify.app/?mode=interview
+- Production: https://classroom.padiem.net
+- AI Interview Interpreter: https://classroom.padiem.net/interview
 
 ## 프로젝트 운영
 
@@ -390,7 +390,7 @@ npm run build
 
 - `PLAYWRIGHT_BASE_URL` (선택)
   - 미설정 시 기본값: `http://127.0.0.1:5180` (Playwright가 `npm run dev`를 자동 실행)
-  - 배포 환경을 대상으로 테스트하려면 예: `PLAYWRIGHT_BASE_URL=https://7-global-classroom.netlify.app`
+  - 배포 환경을 대상으로 테스트하려면 예: `PLAYWRIGHT_BASE_URL=https://classroom.padiem.net`
 
 ## 테스트
 
@@ -402,9 +402,9 @@ npx playwright test
 
 로그인·관리자 화면 시험은 `/auth/me` 응답을 가짜로 대체해서 하므로 계정이나 비밀번호가 필요하지 않습니다.
 
-## 배포(Netlify)
+## 이전 주소(Netlify)
 
-Netlify 빌드 설정은 `netlify.toml`을 기준으로 합니다.
+Netlify 주소는 모든 경로를 https://classroom.padiem.net 으로 넘깁니다. Netlify 빌드 설정은 `netlify.toml`을 기준으로 합니다.
 
 - Build command: `npm run build`
 - Publish directory: `dist`
@@ -417,9 +417,17 @@ Netlify 환경변수에 아래 값을 설정합니다.
 - `VITE_GOOGLE_CLIENT_ID`
 - `VITE_SENTRY_DSN` (선택)
 
-## 배포 준비(Cloudflare Pages + API 서버)
+## 배포(Cloudflare Pages + API 서버)
 
-같은 함수 코드를 Netlify와 별도 API 서버가 함께 씁니다. 운영은 아직 Netlify입니다.
+화면은 `.github/workflows/deploy-pages.yml`이 자동으로 배포합니다. 타입 검사·단위 시험·빌드가 모두 통과해야 배포합니다.
+
+| push한 브랜치 | 배포되는 곳 |
+|---|---|
+| `main` | 운영 https://classroom.padiem.net |
+| `auth-preview` | 미리보기 https://auth-preview.global-classroom-8ff.pages.dev |
+
+저장소 비밀값 `CLOUDFLARE_API_TOKEN`(Pages 편집 권한만)과 `CLOUDFLARE_ACCOUNT_ID`가 필요합니다. API 서버는 이 자동 배포에 들어 있지 않고 따로 배포합니다.
+손으로 배포하는 방법(비상용)과 되돌리기는 `docs/OPERATIONS.md`에 있습니다.
 
 - 화면: `npm run build:pages` → `dist` (Netlify 빌드에는 들어가지 않는 `deploy/cloudflare-pages/`의 헤더·라우팅 파일을 더합니다)
 - `/api/*`: `functions/`의 프록시가 허용된 경로만 API 서버로 넘깁니다. 로그인 쿠키는 넘기지 않습니다.
