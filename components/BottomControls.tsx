@@ -99,7 +99,8 @@ const BottomControls: React.FC<BottomControlsProps> = ({
     const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key !== 'Enter') return;
         // Enter that confirms a Korean/Japanese/Chinese composition must not send.
-        if (e.nativeEvent.isComposing) return;
+        // Safari reports the composition-ending Enter with isComposing=false and keyCode 229.
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
         submitText();
     };
 
@@ -122,70 +123,75 @@ const BottomControls: React.FC<BottomControlsProps> = ({
                 Tab focus and is not announced (#152). Typed text lives in state,
                 so closing and reopening keeps it. */}
             {!interviewMode && isTextInputOpen && (
-                <div className="bg-white/95 backdrop-blur-xl border-t border-gray-200 px-4 py-3 shadow-lg">
-                    <div className="flex items-center gap-2 max-w-2xl mx-auto">
-                        <input
-                            id="translation-input"
-                            name="translationInput"
-                            ref={inputRef}
-                            type="text"
-                            value={inputText}
-                            onChange={(e) => setInputText(e.target.value)}
-                            onKeyDown={handleInputKeyDown}
-                            placeholder={t.textPlaceholder}
-                            aria-label={t.textPlaceholder}
-                            className="flex-1 min-w-0 bg-gray-100 border border-gray-200 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                        />
-                        <button
-                            type="button"
-                            onClick={submitText}
-                            disabled={!inputText.trim()}
-                            aria-label={t.sendButton}
-                            title={t.sendButton}
-                            className="h-11 w-11 shrink-0 flex items-center justify-center bg-indigo-600 text-white rounded-full disabled:bg-gray-300 disabled:cursor-not-allowed hover:bg-indigo-700 transition-colors active:scale-95"
-                        >
-                            <SendIcon />
-                        </button>
+                <div className="bg-white/95 backdrop-blur-xl border-t border-gray-200 shadow-lg pb-8">
+                    {/* pb-8 keeps the row 8px+ clear of the raised mic and paints the
+                        band behind the mic white so conversation text never shows through. */}
+                    <div className="px-4 py-3">
+                        <div className="flex items-center gap-2 max-w-2xl mx-auto">
+                            <input
+                                id="translation-input"
+                                name="translationInput"
+                                ref={inputRef}
+                                type="text"
+                                value={inputText}
+                                onChange={(e) => setInputText(e.target.value)}
+                                onKeyDown={handleInputKeyDown}
+                                placeholder={t.textPlaceholder}
+                                aria-label={t.textPlaceholder}
+                                className="flex-1 min-w-0 bg-gray-100 border border-gray-200 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                            />
+                            <button
+                                type="button"
+                                onClick={submitText}
+                                disabled={!inputText.trim()}
+                                aria-label={t.sendButton}
+                                title={t.sendButton}
+                                className="h-11 w-11 shrink-0 flex items-center justify-center bg-indigo-600 text-white rounded-full disabled:bg-gray-300 disabled:cursor-not-allowed hover:bg-indigo-700 transition-colors active:scale-95"
+                            >
+                                <SendIcon />
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
 
-            {/* Bottom Control Bar */}
-            <div className="bg-white/80 backdrop-blur-xl border-t border-gray-100 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom,16px)+12px)] flex items-center justify-around shadow-[0_-10px_30px_rgba(0,0,0,0.05)]">
+            {/* Bottom Control Bar — three equal-sided tracks so the mic always sits on
+                the screen centre. */}
+            <div className="bg-white/80 backdrop-blur-xl border-t border-gray-100 px-1 pt-2 pb-[calc(env(safe-area-inset-bottom,16px)+12px)] grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center shadow-[0_-10px_30px_rgba(0,0,0,0.05)]">
                 {/* Left Tabs */}
-                <div className="flex flex-1 justify-around items-center">
+                <div className="flex justify-around items-center gap-x-1 min-w-0">
                     <button
                         onClick={() => setIsAutoPlay(!isAutoPlay)}
                         aria-pressed={isAutoPlay}
-                        className={`flex flex-col items-center gap-1 transition-all active:scale-90 hover:scale-105 w-16 group cursor-pointer hover:text-indigo-600 ${isAutoPlay ? 'text-indigo-600' : 'text-gray-600'
+                        className={`flex flex-col items-center gap-1 transition-all active:scale-90 hover:scale-105 group cursor-pointer hover:text-indigo-600 ${isAutoPlay ? 'text-indigo-600' : 'text-gray-600'
                             }`}
                         title={isAutoPlay ? (uiLangCode === 'ko' ? '자동 읽기 끄기' : 'Turn off auto-play') : (uiLangCode === 'ko' ? '자동 읽기 켜기' : 'Turn on auto-play')}
                     >
                         <div className={`p-2 rounded-xl transition-all group-hover:bg-indigo-50 ${isAutoPlay ? 'bg-indigo-50 shadow-sm' : 'bg-transparent'}`}>
                             <SpeakerIcon />
                         </div>
-                        <span className="text-xs font-bold tracking-tighter text-center leading-tight">{t.autoPlay}</span>
+                        <span className="text-xs font-bold tracking-tighter text-center leading-tight break-keep">{t.autoPlay}</span>
                     </button>
 
                     {!interviewMode && (
                         <button
                             onClick={() => setIsScrollLocked(!isScrollLocked)}
                             aria-pressed={!isScrollLocked}
-                            className={`flex flex-col items-center gap-1 transition-all active:scale-90 hover:scale-105 w-16 group cursor-pointer hover:text-indigo-600 ${!isScrollLocked ? 'text-indigo-600' : 'text-gray-600'
+                            className={`flex flex-col items-center gap-1 transition-all active:scale-90 hover:scale-105 group cursor-pointer hover:text-indigo-600 ${!isScrollLocked ? 'text-indigo-600' : 'text-gray-600'
                                 }`}
                             title={isScrollLocked ? (uiLangCode === 'ko' ? '자동 스크롤 켜기' : 'Enable auto-scroll') : (uiLangCode === 'ko' ? '자동 스크롤 끄기' : 'Disable auto-scroll')}
                         >
                             <div className={`p-2 rounded-xl transition-all group-hover:bg-indigo-50 ${!isScrollLocked ? 'bg-indigo-50 shadow-sm' : 'bg-transparent'}`}>
                                 <ScrollFollowIcon />
                             </div>
-                            <span className="text-xs font-bold tracking-tighter text-center leading-tight">{t.autoScroll || '자동스크롤'}</span>
+                            <span className="text-xs font-bold tracking-tighter text-center leading-tight break-keep">{t.autoScroll || '자동스크롤'}</span>
                         </button>
                     )}
                 </div>
 
                 {/* Central Main Button — mic toggle only (#152). Long-press, the
                     flip animation and the green keyboard state are gone. */}
-                <div className="relative -mt-10 px-4 flex flex-col items-center shrink-0">
+                <div className="relative -mt-10 flex flex-col items-center">
                     <button
                         onClick={toggleMic}
                         className={`flex items-center justify-center shadow-2xl border-[6px] border-white transition-all transform hover:scale-110 active:scale-90 cursor-pointer w-18 h-18 md:w-20 md:h-20 ${status === ConnectionStatus.CONNECTED
@@ -196,22 +202,24 @@ const BottomControls: React.FC<BottomControlsProps> = ({
                             }`}
                         disabled={isMicDisabled}
                         title={isMicDisabled
-                            ? (uiLangCode === 'ko' ? '발언권이 제한되었습니다.' : 'The floor is limited.')
+                            ? '발언권이 제한되었습니다.'
                             : (status === ConnectionStatus.CONNECTED
                                 ? (uiLangCode === 'ko' ? '마이크 끄기' : 'Turn off mic')
                                 : (uiLangCode === 'ko' ? '마이크 켜기' : 'Turn on mic'))}
                     >
-                        {status === ConnectionStatus.CONNECTING ? (
-                            <div className="w-8 h-8 border-3 border-white/30 border-t-white rounded-full animate-spin"></div>
-                        ) : isMicDisabled ? (
-                            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 002-2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                            </svg>
-                        ) : status === ConnectionStatus.CONNECTED ? (
-                            <MicOffIcon />
-                        ) : (
-                            <MicIcon />
-                        )}
+                        <div className="scale-125">
+                            {status === ConnectionStatus.CONNECTING ? (
+                                <div className="w-8 h-8 border-3 border-white/30 border-t-white rounded-full animate-spin"></div>
+                            ) : isMicDisabled ? (
+                                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                </svg>
+                            ) : status === ConnectionStatus.CONNECTED ? (
+                                <MicOffIcon />
+                            ) : (
+                                <MicIcon />
+                            )}
+                        </div>
                         {/* Hand Raise Status Badge for Mic */}
                         {!isHost && micRestricted && handRaiseStatus === 'approved' && (
                             <div className="absolute -top-1 -right-1 bg-emerald-500 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs shadow-lg border-2 border-white animate-bounce">
@@ -228,13 +236,13 @@ const BottomControls: React.FC<BottomControlsProps> = ({
                             onClick={toggleTextInput}
                             aria-expanded={isTextInputOpen}
                             aria-controls="translation-input"
-                            className={`mt-3 flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-[36px] px-4 rounded-full text-xs font-bold transition-colors cursor-pointer ${isTextInputOpen
+                            className={`mt-3 flex items-center justify-center gap-1 min-h-[44px] md:min-h-[36px] px-0.5 md:px-2 max-w-[80px] md:max-w-none rounded-full text-xs font-bold transition-colors cursor-pointer ${isTextInputOpen
                                 ? 'bg-indigo-600 text-white shadow-sm'
                                 : 'bg-white text-gray-700 border border-gray-200 shadow-sm hover:text-indigo-600'
                                 }`}
                         >
                             <SmallKeyboardIcon />
-                            <span className="text-center leading-tight whitespace-nowrap">
+                            <span className="text-center leading-tight break-keep">
                                 {isTextInputOpen ? t.textInputClose : t.textInputOpen}
                             </span>
                         </button>
@@ -242,27 +250,27 @@ const BottomControls: React.FC<BottomControlsProps> = ({
                 </div>
 
                 {/* Right Tabs */}
-                <div className="flex flex-1 justify-around items-center">
+                <div className="flex justify-around items-center gap-x-1 min-w-0">
                     <button
                         onClick={playAll}
-                        className="flex flex-col items-center gap-1 text-gray-600 transition-all active:scale-90 hover:scale-105 w-14 hover:text-indigo-600 group cursor-pointer"
+                        className="flex flex-col items-center gap-1 text-gray-600 transition-all active:scale-90 hover:scale-105 hover:text-indigo-600 group cursor-pointer"
                         title={uiLangCode === 'ko' ? '전체 음성 재생' : 'Play all history'}
                     >
                         <div className="p-2 rounded-xl group-hover:bg-indigo-50 transition-all">
                             <PlayAllIcon />
                         </div>
-                        <span className="text-xs font-bold tracking-tighter text-center leading-tight">{t.playAll}</span>
+                        <span className="text-xs font-bold tracking-tighter text-center leading-tight break-keep">{t.playAll}</span>
                     </button>
 
                     <button
                         onClick={() => interviewMode ? onOpenInterviewImage?.() : setIsCameraOpen(true)}
-                        className="flex flex-col items-center gap-1 text-gray-600 transition-all active:scale-90 hover:scale-105 w-14 hover:text-emerald-600 group cursor-pointer"
+                        className="flex flex-col items-center gap-1 text-gray-600 transition-all active:scale-90 hover:scale-105 hover:text-emerald-600 group cursor-pointer"
                         title={interviewMode ? (uiLangCode === 'ko' ? '이미지에서 질문 읽기' : 'Read interview image') : (uiLangCode === 'ko' ? '칠판/노트 촬영 및 번역' : 'Capture & Translate notes')}
                     >
                         <div className="p-2 rounded-xl group-hover:bg-emerald-50 transition-all">
                             <CameraIcon />
                         </div>
-                        <span className="text-xs font-bold tracking-tighter text-center leading-tight">
+                        <span className="text-xs font-bold tracking-tighter text-center leading-tight break-keep">
                             {interviewMode ? (uiLangCode === 'ko' ? '이미지' : 'Image') : (uiLangCode === 'jp' ? '撮影' : t.visionButton)}
                         </span>
                     </button>

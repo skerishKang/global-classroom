@@ -94,6 +94,137 @@ const toggle = (page: Page) => page.getByTestId('text-input-toggle');
 const input = (page: Page) => page.locator('#translation-input');
 const micButton = (page: Page) => page.getByTitle(/^(마이크 켜기|마이크 끄기)$/);
 
+type GeoBox = { x: number; y: number; r: number; b: number; w: number; h: number };
+type GeoItem = { name: string; box: GeoBox };
+type MenuGeo = {
+    vw: number;
+    mic: GeoBox;
+    micCenterDiff: number;
+    buttons: GeoItem[];
+    spans: (GeoItem & { fontSize: number; broken: string[] })[];
+    overlaps: string[];
+    micGap: { input: number | null; send: number | null };
+    seam: string;
+    seamAlpha: number;
+};
+
+// #152 follow-up: measure the real rendered boxes (getBoundingClientRect), not scrollWidth.
+async function menuGeometry(page: Page): Promise<MenuGeo> {
+    return page.evaluate(() => {
+        const r2 = (n: number) => Math.round(n * 100) / 100;
+        const boxOf = (el: Element): GeoBox => {
+            const b = el.getBoundingClientRect();
+            return { x: r2(b.left), y: r2(b.top), r: r2(b.right), b: r2(b.bottom), w: r2(b.width), h: r2(b.height) };
+        };
+        const vw = window.innerWidth;
+        const fixed = document.querySelector('div.fixed.bottom-0') as HTMLElement;
+        const bar = fixed.lastElementChild as HTMLElement;
+        const toggleEl = bar.querySelector('[data-testid="text-input-toggle"]') as HTMLElement | null;
+        const micEl = (toggleEl?.parentElement?.querySelector('button') || null) as HTMLElement | null;
+        if (!micEl) throw new Error('mic button not found');
+        const buttons = Array.from(bar.querySelectorAll('button'));
+        const spans = Array.from(bar.querySelectorAll('span'));
+
+        // A word part (split on spaces; a hyphen is a legal break point) that shows up
+        // on more than one line was broken in the middle of a word.
+        const brokenOf = (span: Element): string[] => {
+            const out: string[] = [];
+            const node = Array.from(span.childNodes).find((n) => n.nodeType === 3) || null;
+            const text = span.textContent || '';
+            if (!node) return out;
+            let cursor = 0;
+            for (const word of text.split(/\s+/).filter(Boolean)) {
+                const start = text.indexOf(word, cursor);
+                cursor = start + word.length;
+                let p = start;
+                for (const part of word.split(/(?<=-)/)) {
+                    const range = document.createRange();
+                    range.setStart(node, p);
+                    range.setEnd(node, p + part.length);
+                    const tops = new Set(Array.from(range.getClientRects()).filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+                    if (tops.size > 1) out.push(part);
+                    p += part.length;
+                }
+            }
+            return out;
+        };
+
+        const items: { name: string; el: Element; box: GeoBox }[] = [
+            ...buttons.map((b) => ({ name: `button:${(b.getAttribute('title') || b.textContent || '').trim()}`, el: b, box: boxOf(b) })),
+            ...spans.map((s) => ({ name: `label:${(s.textContent || '').trim()}`, el: s, box: boxOf(s) })),
+        ];
+        const overlaps: string[] = [];
+        for (let i = 0; i < items.length; i += 1) {
+            for (let j = i + 1; j < items.length; j += 1) {
+                const a = items[i];
+                const b = items[j];
+                // a label lives inside its own button; that is not a neighbour overlap.
+                if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+                if (a.box.x < b.box.r - 0.01 && b.box.x < a.box.r - 0.01 && a.box.y < b.box.b - 0.01 && b.box.y < a.box.b - 0.01) {
+                    overlaps.push(`${a.name} x ${b.name}`);
+                }
+            }
+        }
+
+        const mic = boxOf(micEl);
+        const inputEl = document.querySelector('#translation-input');
+        const sendEl = inputEl ? inputEl.parentElement!.querySelector('button') : null;
+        const micGap = {
+            input: inputEl ? r2(mic.y - boxOf(inputEl).b) : null,
+            send: sendEl ? r2(mic.y - boxOf(sendEl).b) : null,
+        };
+        let seam = 'none';
+        let seamAlpha = 0;
+        if (inputEl) {
+            const rowBottom = Math.max(boxOf(inputEl).b, sendEl ? boxOf(sendEl).b : 0);
+            const midY = Math.round((rowBottom + bar.getBoundingClientRect().top) / 2);
+            const hit = document.elementFromPoint(8, midY);
+            seam = hit ? (hit.closest('div.fixed.bottom-0') ? 'fixed' : (hit.getAttribute('data-testid') || hit.tagName)) : 'none';
+            if (hit) {
+                // Chromium may serialise the colour as rgb(), rgba() or oklab(); read the alpha only.
+                const bg = getComputedStyle(hit).backgroundColor || '';
+                if (!bg || bg === 'transparent') seamAlpha = 0;
+                else {
+                    const slash = /\/\s*([\d.]+%?)\s*\)/.exec(bg);
+                    const rgba = /rgba?\(([^)]+)\)/.exec(bg);
+                    if (slash) seamAlpha = slash[1].endsWith('%') ? parseFloat(slash[1]) / 100 : Number(slash[1]);
+                    else if (rgba) {
+                        const parts = rgba[1].split(/[,\s/]+/).filter(Boolean);
+                        seamAlpha = parts.length >= 4 ? (parts[3].endsWith('%') ? parseFloat(parts[3]) / 100 : Number(parts[3])) : 1;
+                    } else seamAlpha = 1;
+                }
+            }
+        }
+
+        return {
+            vw,
+            mic,
+            micCenterDiff: r2(mic.x + mic.w / 2 - vw / 2),
+            buttons: items.filter((i) => i.name.startsWith('button:')).map((i) => ({ name: i.name, box: i.box })),
+            spans: spans.map((s) => ({
+                name: `label:${(s.textContent || '').trim()}`,
+                box: boxOf(s),
+                fontSize: parseFloat(getComputedStyle(s).fontSize),
+                broken: brokenOf(s),
+            })),
+            overlaps,
+            micGap,
+            seam,
+            seamAlpha,
+        };
+    });
+}
+
+const NINE_LANGS = ['ko', 'en', 'ja', 'zh', 'vi', 'es', 'fr', 'de', 'ru'];
+
+function outsideViewport(geo: MenuGeo, width: number): string[] {
+    const out: string[] = [];
+    for (const item of [...geo.buttons, ...geo.spans]) {
+        if (item.box.x < -0.01 || item.box.r > width + 0.01) out.push(`${item.name} [${item.box.x} .. ${item.box.r}]`);
+    }
+    return out;
+}
+
 test('글자 입력 단추로 열고 닫고, 다시 열면 쓰던 글이 남는다', async ({ page }) => {
     await seedAndRoute(page);
     const button = toggle(page);
@@ -213,6 +344,16 @@ test('한글·일본어·중국어 조합 중 Enter는 보내지 않고, 보내�
     await expect(page.getByText('번역: 날씨')).toHaveCount(0);
     await expect(field).toHaveValue('날씨');
 
+    // Safari-style: the Enter that ends a composition reports isComposing=false and keyCode 229.
+    await field.evaluate((el) => {
+        const ev = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'keyCode', { get: () => 229 });
+        Object.defineProperty(ev, 'which', { get: () => 229 });
+        el.dispatchEvent(ev);
+    });
+    await expect(page.getByText('번역: 날씨')).toHaveCount(0);
+    await expect(field).toHaveValue('날씨');
+
     // A real Enter sends exactly once.
     await field.press('Enter');
     await expect(page.getByText('번역: 날씨')).toBeVisible();
@@ -227,6 +368,75 @@ test('인터뷰 화면에는 글자 입력 단추와 길게 누르기 안내가 
     // The interview screen keeps its own always-visible input.
     await expect(page.locator('textarea').first()).toBeVisible({ timeout: 10000 });
 });
+
+test('통역에서 입력칸을 열어 둔 채 인터뷰로 가도 아래 여백이 처음 온 사람과 같다', async ({ browser }) => {
+    const openedCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const opened = await openedCtx.newPage();
+    await seedAndRoute(opened);
+    await toggle(opened).click();
+    await expect(opened.evaluate((key) => localStorage.getItem(key), INPUT_OPEN_KEY)).resolves.toBe('open');
+    await opened.goto(BASE_URL + '/?mode=interview', { waitUntil: 'domcontentloaded' });
+    const scrollA = opened.locator('[data-testid="conversation-scroll"]');
+    await scrollA.waitFor({ state: 'visible', timeout: 10000 });
+    await opened.waitForTimeout(400);
+    const padAfterOpen = await scrollA.evaluate((el) => getComputedStyle(el).paddingBottom);
+
+    const freshCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const fresh = await freshCtx.newPage();
+    await seedAndRoute(fresh, { path: '/?mode=interview' });
+    const scrollB = fresh.locator('[data-testid="conversation-scroll"]');
+    await scrollB.waitFor({ state: 'visible', timeout: 10000 });
+    await fresh.waitForTimeout(400);
+    const padFresh = await scrollB.evaluate((el) => getComputedStyle(el).paddingBottom);
+
+    expect(padAfterOpen, `interview padding after open=${padAfterOpen}, first visit=${padFresh}`).toBe(padFresh);
+    await openedCtx.close();
+    await freshCtx.close();
+});
+
+for (const width of [390, 1024]) {
+    test(`폭 ${width}: 입력칸·보내기 단추가 마이크와 8px 이상 떨어지고 틈이 비치지 않는다`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+        await seedAndRoute(page);
+        await toggle(page).click();
+        await expect(input(page)).toBeVisible();
+        await page.waitForTimeout(150);
+        const geo = await menuGeometry(page);
+        expect(geo.micGap.input, `input bottom to mic top at ${width}: ${geo.micGap.input}px`).toBeGreaterThanOrEqual(8);
+        expect(geo.micGap.send, `send bottom to mic top at ${width}: ${geo.micGap.send}px`).toBeGreaterThanOrEqual(8);
+        // The band between the row and the bar is painted by the footer (conversation text does not show through).
+        expect(geo.seam, `element seen in the seam at ${width}`).toBe('fixed');
+        expect(geo.seamAlpha, `seam background opacity at ${width}`).toBeGreaterThanOrEqual(0.9);
+    });
+}
+
+for (const lang of NINE_LANGS) {
+    test(`폭 390·360 ${lang}: 메뉴 단추·글자가 화면 안에 있고 겹치지 않으며 글자가 낱말 가운데서 끊기지 않는다`, async ({ browser }) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        const page = await context.newPage();
+        await seedAndRoute(page, { lang });
+        for (const width of [390, 360]) {
+            await page.setViewportSize({ width, height: 844 });
+            await page.waitForTimeout(120);
+            for (const state of ['closed', 'open']) {
+                const isOpen = (await toggle(page).getAttribute('aria-expanded')) === 'true';
+                if ((state === 'open') !== isOpen) await toggle(page).click();
+                await page.waitForTimeout(160);
+                const geo = await menuGeometry(page);
+                const where = `${lang} ${width} ${state}`;
+                expect(Math.abs(geo.micCenterDiff), `${where} mic centre offset: ${geo.micCenterDiff}px`).toBeLessThanOrEqual(4);
+                const out = outsideViewport(geo, width);
+                expect(out, `${where} outside viewport: ${out.join('; ')}`).toEqual([]);
+                expect(geo.overlaps, `${where} overlaps: ${geo.overlaps.join('; ')}`).toEqual([]);
+                const small = geo.spans.filter((s) => s.fontSize < 12).map((s) => `${s.name}:${s.fontSize}px`);
+                expect(small, `${where} text under 12px: ${small.join(', ')}`).toEqual([]);
+                const broken = geo.spans.flatMap((s) => s.broken);
+                expect(broken, `${where} mid-word breaks: ${broken.join(', ')}`).toEqual([]);
+            }
+        }
+        await context.close();
+    });
+}
 
 for (const vp of [{ width: 390, height: 844, min: 44 }, { width: 1024, height: 768, min: 36 }]) {
     test(`폭 ${vp.width}에서 단추 크기· 간격· 넘침· 카드 가림이 없다`, async ({ page }) => {
@@ -272,25 +482,27 @@ test('폭 390 베트남어·독일어에서 단추 글자가 넘거나 끊기지
         const closedBox = await button.boundingBox();
         expect(closedBox!.x).toBeGreaterThanOrEqual(0);
         expect(closedBox!.x + closedBox!.width).toBeLessThanOrEqual(391);
+        const closedGeo = await menuGeometry(fresh);
+        expect(outsideViewport(closedGeo, 390), `${lang} closed outside: ${outsideViewport(closedGeo, 390).join('; ')}`).toEqual([]);
+        expect(closedGeo.overlaps, `${lang} closed overlaps: ${closedGeo.overlaps.join('; ')}`).toEqual([]);
+        expect(Math.abs(closedGeo.micCenterDiff), `${lang} closed mic centre offset ${closedGeo.micCenterDiff}px`).toBeLessThanOrEqual(4);
+
         await button.click();
         await expect(button).toBeVisible();
+        await fresh.waitForTimeout(150);
         const openBox = await button.boundingBox();
         expect(openBox!.x).toBeGreaterThanOrEqual(0);
         expect(openBox!.x + openBox!.width).toBeLessThanOrEqual(391);
-        // No vertical clipping of the label, and side labels wrap instead of clipping.
+        // No vertical clipping of the label, and measured boxes stay inside the screen and never touch a neighbour.
         const clipped = await button.evaluate((el) => {
             const span = el.querySelector('span');
             return span ? span.scrollHeight > span.clientHeight + 1 : false;
         });
         expect(clipped).toBe(false);
-        const sideOverflow = await fresh.evaluate(() => {
-            const bad: string[] = [];
-            document.querySelectorAll('div.fixed span').forEach((el) => {
-                if (el.scrollWidth > el.clientWidth + 1) bad.push(el.textContent || '');
-            });
-            return bad;
-        });
-        expect(sideOverflow).toEqual([]);
+        const openGeo = await menuGeometry(fresh);
+        expect(outsideViewport(openGeo, 390), `${lang} open outside: ${outsideViewport(openGeo, 390).join('; ')}`).toEqual([]);
+        expect(openGeo.overlaps, `${lang} open overlaps: ${openGeo.overlaps.join('; ')}`).toEqual([]);
+        expect(Math.abs(openGeo.micCenterDiff), `${lang} open mic centre offset ${openGeo.micCenterDiff}px`).toBeLessThanOrEqual(4);
         await context.close();
     }
 });

@@ -287,7 +287,7 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     downloadCombinedAudio: "音声を一括ダウンロード",
     autoScroll: "自動スクロール",
     textInputOpen: "文字入力",
-    textInputClose: "入力を閉じる",
+    textInputClose: "閉じる",
     sendButton: "送信",
     textPlaceholder: "翻訳するテキストを入力...",
     answerAutoExpand: "おすすめ回答を自動展開",

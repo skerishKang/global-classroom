@@ -1318,7 +1318,9 @@ setHistory((prev) => [...prev, newItem]);
         autoScrollEnabled={!isScrollLocked}
         answerAutoExpand={answerAutoExpand}
         onAnswerAutoExpandChange={handleAnswerAutoExpandChange}
-        extraBottomInset={isTextInputOpen}
+        // #152 follow-up: the interview screen keeps its own composer and never
+        // carries the classroom text-row padding.
+        extraBottomInset={isTextInputOpen && !interviewMode}
         focusMode={interviewMode && isFocusMode}
         onToggleFocusMode={() => setIsFocusMode((prev) => !prev)}
       />

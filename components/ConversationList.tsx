@@ -264,7 +264,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                 data-testid="conversation-scroll"
                 data-following-latest={String(isFollowingLatest)}
                 style={{ overflowAnchor: 'none', scrollBehavior: 'auto' }}
-                className={`flex-1 overflow-y-auto p-4 ${extraBottomInset ? 'pb-[19rem] md:pb-52' : 'pb-40 md:pb-24'} z-10 relative`}
+                className={`flex-1 overflow-y-auto p-4 ${extraBottomInset ? 'pb-[14.5rem]' : 'pb-40 md:pb-24'} z-10 relative`}
             >
                 {history.length === 0 && !currentTurnText && !currentTurnTranslation && (
                     <div className="h-full flex flex-col items-center justify-start text-gray-600 text-center px-4 overflow-y-auto py-0">
