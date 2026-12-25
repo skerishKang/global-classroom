@@ -8,12 +8,12 @@
 PRODUCT = Global Classroom / AI Interview Interpreter
 CANONICAL_SOURCE_REPOSITORY = skerishKang/global-classroom
 PRODUCT_ISSUE_TRACKER = skerishKang/global-classroom/issues
-PRODUCTION_HOST = Netlify
+PRODUCTION_HOST = Cloudflare Pages (https://classroom.padiem.net) + API server
 CURRENT_SOURCE_MIGRATION = NO
 CURRENT_BI_NUMBER_ASSIGNMENT = NO
 ```
 
-Global Classroom의 코드, UI/UX, Interview runtime, Netlify Functions, 제품별 테스트와 제품별 운영 이슈는 이 저장소가 권한을 가집니다.
+Global Classroom의 코드, UI/UX, Interview runtime, 서버 함수(`netlify/functions/`), 제품별 테스트와 제품별 운영 이슈는 이 저장소가 권한을 가집니다.
 
 `skerishKang/ai-revenue-lab`에는 Global Classroom 제품 이슈를 중복 생성하지 않습니다. Padiem 공용 플랫폼과 연결되는 작업은 해당 중앙 이슈를 cross-reference할 수 있지만, Global Classroom 제품 구현 이슈의 원본은 이 저장소에 둡니다.
 
@@ -102,7 +102,7 @@ fresh main
  -> PR
  -> exact-head review
  -> merge
- -> Netlify exact-commit verification
+ -> Pages exact-commit verification
  -> production smoke
 ```
 
@@ -112,28 +112,48 @@ fresh main
 
 원격 게이트는 `.github/workflows/ci.yml`이 담당합니다(실행 조건·항목·시간·실패 확인 위치는 [`docs/CI.md`](CI.md)). 자동 검사가 실패하면 병합하지 않습니다.
 
-## Production / Netlify
+## Production / Cloudflare Pages
 
-현재 Production은 Git-connected Netlify 배포를 사용합니다.
+화면은 배포용 PC에 로그인된 Wrangler로 올립니다. 저장소에는 배포 토큰이나 배포 워크플로가 없고, 병합만으로는 배포되지 않습니다. 옛 Netlify 주소는 새 주소로 넘기는 규칙만 남아 있습니다.
 
 ```text
-main merge
- -> Netlify automatic build/deploy
- -> production deploy commit_ref must equal merged main
- -> production smoke
+PR 병합
+ -> (API 서버가 바뀌었으면) 병합 커밋 승인 -> API 서버 설치 확인
+ -> node scripts/deploy-pages.mjs --commit <병합 SHA> --target main
+ -> 확인
 ```
 
-수동 deploy는 자동 배포 실패 또는 별도 승인 시에만 사용합니다.
+### 배포 스크립트
+
+```bash
+node scripts/deploy-pages.mjs --commit <SHA> --target main                # 운영
+node scripts/deploy-pages.mjs --commit <SHA> --target auth-preview        # 미리보기
+node scripts/deploy-pages.mjs --commit <SHA> --target main --after-com2   # API 서버 설치를 확인한 뒤
+```
+
+처음 한 번, Pages 프로젝트가 있는 계정의 ID를 저장소 밖에 둡니다: 환경변수 `GC_PAGES_ACCOUNT_ID` 또는 파일 `~/.global-classroom/pages-account-id`.
+
+임시 폴더에 커밋을 새로 받아 빌드하고, 올린 뒤 각 주소에서 새 판인지와 `/auth/me`(401 JSON), 없는 `/api` 경로(404 JSON)를 확인합니다. 끝나면 새 배포 id와 이전 배포 id를 출력합니다.
+
+다음 경우에는 배포하지 않고 멈춥니다.
+
+- 커밋이 `origin/main`에 없음. 미리보기도 `main`의 커밋만 올리며 `auth-preview` 브랜치는 쓰지 않습니다.
+- 작업 폴더에 커밋하지 않은 변경이 있음
+- Wrangler 계정이 Pages 프로젝트의 계정이 아님
+- 지금 운영에 배포된 커밋과 비교해 API 서버 빌드에 들어가는 파일이나 패키지가 바뀌었는데 `--after-com2`가 없음. API 서버를 먼저 설치합니다(`deploy/host-com2/global-classroom-api/README.md`).
+
+### 되돌리기
+
+Cloudflare Pages의 배포 목록에서 이전 배포 id로 되돌리거나, 이전 커밋을 스크립트로 다시 올립니다. 원인 커밋을 되돌리는 PR도 함께 올립니다.
 
 Production 완료 보고에는 최소한 다음을 확인합니다.
 
 - merged main SHA
-- Netlify deploy state
-- Netlify `commit_ref`
-- production context
+- 스크립트의 주소별 확인 결과
+- Pages 운영 배포 id와 source commit
 - 핵심 UI/API smoke
 
-`READY`만 보고 배포 성공으로 판단하지 않고 exact commit을 확인합니다.
+업로드 성공만 보고 배포 성공으로 판단하지 않고 exact commit을 확인합니다.
 
 ## Secrets / credentials
 
@@ -159,7 +179,7 @@ Global Classroom이 거의 완성 단계이므로 지금 `ai-revenue-lab/apps/**
 - canonical source revision
 - Git history preservation
 - CI/build path
-- Netlify source cutover
+- Pages·API 서버 배포 전환
 - auth/connector boundary
 - old repository role
 - rollback
