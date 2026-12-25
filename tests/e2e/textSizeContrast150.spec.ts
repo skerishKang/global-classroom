@@ -70,13 +70,8 @@ async function waitReady(page: Page, signedIn: boolean) {
 }
 
 async function enterTextMode(page: Page) {
-  const mainButton = page.getByTitle(/길게 눌러 키보드 모드/);
-  const box = await mainButton.boundingBox();
-  if (!box) throw new Error('main button not found');
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(750);
-  await page.mouse.up();
+  // #152: the visible toggle opens the text row (was a long-press gesture).
+  await page.getByTestId('text-input-toggle').click();
   const input = page.locator('#translation-input');
   await input.waitFor({ state: 'visible', timeout: 5000 });
   return input;
