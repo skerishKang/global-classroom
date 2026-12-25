@@ -41,7 +41,8 @@ import SettingsModal from './components/SettingsModal';
 import ClassroomModal from './components/ClassroomModal';
 import ExportResultSurface from './components/ExportResultSurface';
 import VisionNotificationModal from './components/VisionNotificationModal';
-import SummaryModal from './components/SummaryModal';
+import SummaryModal, { type SummaryModalStatus } from './components/SummaryModal';
+import { parseSummaryApiError, summaryConversationKey } from './utils/summaryFormat';
 import { useSessionMetadata } from './hooks/useSessionMetadata';
 import AppHeader from './components/AppHeader';
 import TranscribePage from './components/TranscribePage';
@@ -493,8 +494,24 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   const [isNotificationMenuOpen, setIsNotificationMenuOpen] = useState(false);
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
   const [isLiveModalOpen, setIsLiveModalOpen] = useState(false);
-  const [isSummarizing, setIsSummarizing] = useState(false);
-  const [summaryText, setSummaryText] = useState('');
+  // #151: the summary is cached in memory only, keyed by conversation content,
+  // session identity and UI language. In-flight requests are reused when the
+  // modal is reopened, and late answers for an old key are never displayed.
+  const [summaryView, setSummaryView] = useState<{
+    key: string;
+    status: SummaryModalStatus;
+    text: string;
+    errorMessage: string;
+  } | null>(null);
+  const summaryCacheRef = useRef<{ key: string; text: string } | null>(null);
+  const summaryInFlightRef = useRef<{ key: string; seq: number } | null>(null);
+  const summarySeqRef = useRef(0);
+  const summaryKey = useMemo(
+    () => summaryConversationKey(currentSessionId, uiLangCode, history),
+    [currentSessionId, uiLangCode, history],
+  );
+  const summaryKeyRef = useRef(summaryKey);
+  summaryKeyRef.current = summaryKey;
 
   const [currentTurnText, setCurrentTurnText] = useState('');
   const [interviewLivePreview, setInterviewLivePreview] = useState('');
@@ -1054,27 +1071,74 @@ setHistory((prev) => [...prev, newItem]);
     }
   }, [history, handleNewConversation, interviewMode, uiLangCode, enqueueToast]);
 
-  const handleSummarize = async () => {
+  const startSummaryRequest = (key: string, force = false) => {
+    if (!force) {
+      const cached = summaryCacheRef.current;
+      if (cached && cached.key === key) {
+        setSummaryView({ key, status: 'success', text: cached.text, errorMessage: '' });
+        return;
+      }
+      const inFlight = summaryInFlightRef.current;
+      if (inFlight && inFlight.key === key) {
+        setSummaryView((prev) => (prev && prev.key === key && prev.status === 'loading'
+          ? prev
+          : { key, status: 'loading', text: '', errorMessage: '' }));
+        return;
+      }
+    }
+
+    const seq = summarySeqRef.current + 1;
+    summarySeqRef.current = seq;
+    summaryInFlightRef.current = { key, seq };
+    const historyText = history.map(h => `${h.original}\n${h.translated}`).join('\n\n');
+    const lang = uiLangCode;
+    setSummaryView({ key, status: 'loading', text: '', errorMessage: '' });
+
+    void (async () => {
+      try {
+        const data = await postApi<{ summary: string }>('summarize', { history: historyText, lang });
+        const text = typeof data?.summary === 'string' ? data.summary.trim() : '';
+        if (!text) throw new Error('empty summary');
+        if (summarySeqRef.current !== seq) return;
+        summaryCacheRef.current = { key, text };
+        if (summaryKeyRef.current === key) {
+          setSummaryView({ key, status: 'success', text, errorMessage: '' });
+        }
+      } catch (e) {
+        if (summarySeqRef.current !== seq) return;
+        const failure = parseSummaryApiError(e);
+        if (summaryKeyRef.current === key) {
+          setSummaryView({
+            key,
+            status: 'error',
+            text: '',
+            errorMessage: failure.status === 429 ? failure.serverMessage : '',
+          });
+        }
+      } finally {
+        if (summaryInFlightRef.current?.seq === seq) summaryInFlightRef.current = null;
+      }
+    })();
+  };
+
+  const handleSummarize = () => {
     if (history.length < 2) {
       alert("대화 내용이 너무 적어 요약할 수 없습니다.");
       return;
     }
     setIsSummaryModalOpen(true);
-    setIsSummarizing(true);
-    try {
-      const historyText = history.map(h => `${h.original}\n${h.translated}`).join('\n\n');
-      const data = await postApi<{ summary: string }>('summarize', {
-        history: historyText,
-        lang: uiLangCode
-      });
-      setSummaryText(data.summary);
-    } catch (e) {
-      console.error(e);
-      setSummaryText("요약에 실패했습니다. 잠시 후 다시 시도해 주세요.");
-    } finally {
-      setIsSummarizing(false);
-    }
+    startSummaryRequest(summaryKey);
   };
+
+  const handleRegenerateSummary = () => {
+    startSummaryRequest(summaryKey, true);
+  };
+
+  useEffect(() => {
+    if (!isSummaryModalOpen) return;
+    startSummaryRequest(summaryKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSummaryModalOpen, summaryKey]);
 
   const handleOpenSettingsAction = () => {
     setIsProfileMenuOpen(false);
@@ -1326,9 +1390,13 @@ setHistory((prev) => [...prev, newItem]);
       <SummaryModal
         isOpen={isSummaryModalOpen}
         onClose={() => setIsSummaryModalOpen(false)}
-        summaryText={summaryText}
-        isSummarizing={isSummarizing}
+        status={summaryView && summaryView.key === summaryKey ? summaryView.status : 'loading'}
+        summaryText={summaryView && summaryView.key === summaryKey && summaryView.status === 'success' ? summaryView.text : ''}
+        errorMessage={summaryView && summaryView.key === summaryKey ? summaryView.errorMessage : ''}
+        onRetry={handleRegenerateSummary}
+        onRegenerate={handleRegenerateSummary}
         t={t}
+        enqueueToast={enqueueToast}
       />
 
       <LoginModal

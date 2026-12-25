@@ -170,6 +170,22 @@ export interface TranslationMap {
   shortcutSpace: string;
   mobileTipTitle: string;
   mobileTipDesc: string;
+  // Summary modal (#151)
+  summaryTitle: string;
+  summarySubtitle: string;
+  summaryLoading: string;
+  summaryWaitHint: string;
+  summaryInsufficient: string;
+  summaryFailed: string;
+  summaryRetry: string;
+  summaryRegenerate: string;
+  summaryCopy: string;
+  summaryCopied: string;
+  summaryCopyFailed: string;
+  summarySave: string;
+  summarySaved: string;
+  summarySaveFailed: string;
+  summaryClose: string;
 }
 
 export type VisionNotificationStatus = 'capturing' | 'analyzing' | 'translating' | 'done' | 'error';

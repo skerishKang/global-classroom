@@ -13,6 +13,54 @@ import { AI_RATE_LIMITS, enforceAiUsageGate, withTrialHeaders } from './_rateLim
 // History summaries use the owner's chosen Gemma order (#76).
 const SUMMARY_MODELS = ['gemma-4-31b-it', 'gemma-4-26b-a4b-it', 'gemini-2.5-flash-lite'];
 
+// #151: every UI language (SUPPORTED_LANGUAGES minus auto) gets a fixed
+// language name and localized section headings. `lang` from the client is only
+// ever looked up here, never interpolated into the prompt; unknown values fall
+// back to English.
+export const SUMMARY_LANGUAGES: Record<string, { name: string; summary: string; topics: string }> = {
+    ko: { name: 'Korean', summary: '요약', topics: '핵심 주제' },
+    en: { name: 'English', summary: 'Summary', topics: 'Key Topics' },
+    ja: { name: 'Japanese', summary: '要約', topics: '主なトピック' },
+    zh: { name: 'Chinese', summary: '摘要', topics: '关键主题' },
+    vi: { name: 'Vietnamese', summary: 'Tóm tắt', topics: 'Chủ đề chính' },
+    es: { name: 'Spanish', summary: 'Resumen', topics: 'Temas clave' },
+    fr: { name: 'French', summary: 'Résumé', topics: 'Points clés' },
+    de: { name: 'German', summary: 'Zusammenfassung', topics: 'Hauptthemen' },
+    ru: { name: 'Russian', summary: 'Резюме', topics: 'Ключевые темы' },
+    th: { name: 'Thai', summary: 'สรุป', topics: 'หัวข้อสำคัญ' },
+    id: { name: 'Indonesian', summary: 'Ringkasan', topics: 'Topik Utama' },
+    ar: { name: 'Arabic', summary: 'ملخص', topics: 'المواضيع الرئيسية' },
+    hi: { name: 'Hindi', summary: 'सारांश', topics: 'मुख्य विषय' },
+    tl: { name: 'Tagalog', summary: 'Buod', topics: 'Mga Pangunahing Paksa' },
+    mn: { name: 'Mongolian', summary: 'Хураангуй', topics: 'Гол сэдвүүд' },
+    uz: { name: 'Uzbek', summary: 'Xulosa', topics: 'Asosiy mavzular' },
+};
+
+export function resolveSummaryLanguage(lang: unknown) {
+    if (typeof lang === 'string' && Object.prototype.hasOwnProperty.call(SUMMARY_LANGUAGES, lang)) {
+        return SUMMARY_LANGUAGES[lang];
+    }
+    return SUMMARY_LANGUAGES.en;
+}
+
+export function buildSummaryPrompt(historyText: string, lang: unknown): string {
+    const language = resolveSummaryLanguage(lang);
+    return `
+      Please analyze and summarize the following conversation.
+      Write the entire answer in ${language.name}, and write both section headings exactly as shown below.
+      
+      Format your response exactly as follows:
+      ## 📝 ${language.summary}
+      (3 bullet points summarizing the main content)
+      
+      ## 💡 ${language.topics}
+      (List of important terms or topics mentioned)
+      
+      Conversation:
+      ${historyText}
+    `;
+}
+
 export const handler = async (event: any) => {
     if (event.httpMethod !== 'POST') {
         return errorResponse(405, '허용되지 않은 메서드입니다.');
@@ -43,20 +91,7 @@ export const handler = async (event: any) => {
     const oversize = enforceTextLimit(historyText, MAX_SUMMARY_TEXT_CHARS, 'history');
     if (oversize) return oversize;
 
-    const prompt = `
-      Please analyze and summarize the following conversation.
-      Provide the result in the language: ${lang === 'ko' ? 'Korean' : 'English'}.
-      
-      Format your response exactly as follows:
-      ## 📝 Summary
-      (3 bullet points summarizing the main content)
-      
-      ## 💡 Key Topics
-      (List of important terms or topics mentioned)
-      
-      Conversation:
-      ${historyText}
-    `;
+    const prompt = buildSummaryPrompt(historyText, lang);
 
     let lastDetail = '';
 
