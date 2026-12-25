@@ -17,6 +17,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Global Class" />
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64" />
   <link rel="apple-touch-icon" href="/logo192.png" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -39,7 +40,11 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(err => console.log('SW registration failed:', err));
+        // A dropped request for sw.js fails the registration, so try once more before giving up.
+        const register = () => navigator.serviceWorker.register('/sw.js');
+        register()
+          .catch(() => new Promise(resolve => setTimeout(resolve, 3000)).then(register))
+          .catch(err => console.log('SW registration failed:', err));
       });
     }
   </script>

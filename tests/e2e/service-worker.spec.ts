@@ -40,7 +40,18 @@ test.describe('application Service Worker isolation', () => {
     });
 
     expect(cacheState.controlled).toBe(true);
-    expect(cacheState.cacheNames).toContain('global-classroom-v5');
+    expect(cacheState.cacheNames).toContain('global-classroom-v6');
     expect(cacheState.cachedUrls.some((url) => new URL(url).pathname.startsWith('/api/'))).toBe(false);
+  });
+
+  test('a dropped sw.js request is retried', async ({ page, context }) => {
+    let requests = 0;
+    await context.route('**/sw.js', (route) => {
+      requests += 1;
+      return requests === 1 ? route.abort() : route.continue();
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    expect(requests).toBeGreaterThan(1);
   });
 });

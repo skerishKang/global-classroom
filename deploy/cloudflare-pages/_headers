@@ -1,5 +1,9 @@
-# Same cache rules as netlify.toml.
+# Cache rules are the same as in netlify.toml.
+# Microphone, camera and screen sharing are used by this app only; the rest is unused.
 /*
+  X-Frame-Options: DENY
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: microphone=(self), camera=(self), display-capture=(self), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=()
   Cache-Control: no-store, max-age=0, must-revalidate
 
 /assets/*

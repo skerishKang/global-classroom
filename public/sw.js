@@ -1,6 +1,6 @@
 importScripts('./swCachePolicy.js');
 
-const CACHE_NAME = 'global-classroom-v5'; // #31: 정책 위반 응답이 섞인 v4 캐시 무효화
+const CACHE_NAME = 'global-classroom-v6'; // 아이콘 교체: 캐시 우선으로 남은 v5의 옛 아이콘 무효화
 const ASSETS = ['/', '/manifest.json']; // HTML은 네트워크 우선으로 처리
 
 // 정적 자산 사전 캐싱
