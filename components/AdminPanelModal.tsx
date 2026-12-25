@@ -233,7 +233,7 @@ export default function AdminPanelModal({
                 Classroom 수업
               </button>
               {!accessToken && (
-                <div className="text-xs text-gray-400 self-center">Google 로그인이 필요합니다.</div>
+                <div className="text-xs text-gray-600 self-center">Google 로그인이 필요합니다.</div>
               )}
             </div>
           </div>

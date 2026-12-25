@@ -125,7 +125,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 placeholder={"파디엠 = Padiem\n컨트롤 플레인 = Control Plane"}
                                 className="w-full resize-y rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm leading-relaxed outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
                             />
-                            <p className="text-[10px] text-gray-400 leading-relaxed">
+                            <p className="text-xs text-gray-600 leading-relaxed">
                                 한 줄에 하나씩 “원문 = 원하는 번역”으로 입력합니다. 텍스트 번역/다시 번역에 적용되고, 다음 Live 전사 세션의 맞춤 어휘에도 반영됩니다.
                             </p>
                         </div>
@@ -164,7 +164,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     );
                                 })}
                             </div>
-                            <p className="text-[10px] text-gray-400 leading-relaxed">
+                            <p className="text-xs text-gray-600 leading-relaxed">
                                 입력 언어는 자동 감지되고, 감지된 언어는 번역 대상에서 자동으로 제외됩니다. 양방향 통역을 위해 최소 2개 언어를 유지하며 기본값은 한국어 + English입니다.
                             </p>
                         </div>
@@ -180,7 +180,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 placeholder={"KO -> EN\nVI -> KO"}
                                 className="w-full resize-y rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm leading-relaxed outline-none transition-all focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
                             />
-                            <p className="text-[10px] text-gray-400 leading-relaxed">
+                            <p className="text-xs text-gray-600 leading-relaxed">
                                 한 줄에 하나씩 “원문언어 → 번역언어”로 입력하면 해당 언어쌍의 번역 대상을 고정합니다. 비워 두면 선택한 번역 언어에서 원문 언어를 자동으로 제외합니다.
                             </p>
                         </div>
@@ -200,9 +200,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     }`}
                             >
                                 <span className="text-sm font-bold">{t.answerAutoExpand || '추천 답변 자동 펼침'}</span>
-                                <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${answerAutoExpand ? 'bg-white/20' : 'bg-gray-100 text-gray-400'}`}>{answerAutoExpand ? 'ON' : 'OFF'}</span>
+                                <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${answerAutoExpand ? 'bg-indigo-800 text-white' : 'bg-gray-100 text-gray-600'}`}>{answerAutoExpand ? 'ON' : 'OFF'}</span>
                             </button>
-                            <p className="text-[10px] text-gray-400 leading-relaxed">
+                            <p className="text-xs text-gray-600 leading-relaxed">
                                 {t.answerAutoExpandHint || '켜면 추천 답변이 준비되는 대로 펼쳐서 표시합니다. 줄마다 접기/펼치기는 그대로 가능합니다.'}
                             </p>
                         </div>
@@ -229,7 +229,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 </option>
                             ))}
                         </select>
-                        <p className="text-[10px] text-gray-400 leading-relaxed">
+                        <p className="text-xs text-gray-600 leading-relaxed">
                             무료 사용량이 많은 모델을 기본값으로 권장합니다. 품질 우선 시 '2.5 Flash'를 선택하세요.
                         </p>
                     </div>
@@ -262,7 +262,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 자동
                             </button>
                         </div>
-                        <p className="text-[10px] text-gray-400 leading-relaxed">
+                        <p className="text-xs text-gray-600 leading-relaxed">
                             수동: 필요할 때만 Google Drive로 백업합니다. 자동: 배포 코드에 있는 백업 로직이 주기적으로 Drive에 저장합니다.
                         </p>
                     </div>
@@ -300,7 +300,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 );
                             })}
                         </div>
-                        <p className="text-[10px] text-gray-400 leading-relaxed">
+                        <p className="text-xs text-gray-600 leading-relaxed">
                             {systemAudioSupported
                                 ? '"이 컴퓨터 소리"를 쓰면 통역 시작 시 공유 창이 열립니다. 창에서 "탭 오디오 공유" 또는 "시스템 오디오 공유"를 켜야 합니다. 면접 모드의 "둘 다"는 발언마다 나/상대 표시가 붙습니다(음량 판정이며 에코가 크면 부정확할 수 있습니다).'
                                 : '이 브라우저는 화면 공유 오디오를 지원하지 않습니다. Chrome이나 Edge에서 사용할 수 있습니다.'}
@@ -320,9 +320,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 }`}
                         >
                             <span className="text-sm font-bold">사용</span>
-                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${settings.audioCacheEnabled ? 'bg-white/20' : 'bg-gray-100 text-gray-400'}`}>{settings.audioCacheEnabled ? 'ON' : 'OFF'}</span>
+                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${settings.audioCacheEnabled ? 'bg-indigo-800 text-white' : 'bg-gray-100 text-gray-600'}`}>{settings.audioCacheEnabled ? 'ON' : 'OFF'}</span>
                         </button>
-                        <p className="text-[10px] text-gray-400 leading-relaxed">
+                        <p className="text-xs text-gray-600 leading-relaxed">
                             음성 캐시를 켜면 생성된 음성/PCM 데이터를 브라우저 IndexedDB에 임시 저장해 재생을 빠르게 합니다. 저장 공간이 늘면 끄고 캐시를 비워주세요.
                         </p>
                     </div>
@@ -336,7 +336,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 </svg>
                                 개인 Gemini API Key
                             </div>
-                            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 font-bold hover:underline">키 발급받기</a>
+                            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer" className="text-xs text-indigo-600 font-bold hover:underline">키 발급받기</a>
                         </div>
                         <div className="space-y-2">
                             <div className="flex gap-2">
@@ -364,7 +364,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     현재 키 추가
                                 </button>
                             </div>
-                            <p className="text-[10px] text-gray-400 leading-relaxed">
+                            <p className="text-xs text-gray-600 leading-relaxed">
                                 준비된 무료 할당량이 소진될 경우, 본인의 API 키를 입력하여 계속 사용할 수 있습니다. 입력된 키는 이 브라우저에 저장됩니다. 기능 사용 시 API 요청 처리를 위해 서버 함수에 전달될 수 있지만, Firestore 사용자 프로필에는 저장되지 않습니다.
                             </p>
                         </div>
@@ -374,7 +374,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             </div>
                             <div className="space-y-2">
                                 {(settings.savedApiKeys || []).length === 0 && (
-                                    <div className="text-xs text-gray-400 border border-dashed border-gray-200 rounded-lg px-3 py-2">
+                                    <div className="text-xs text-gray-600 border border-dashed border-gray-200 rounded-lg px-3 py-2">
                                         추가 버튼을 눌러 슬롯을 만들면 여기에 목록이 표시됩니다.
                                     </div>
                                 )}
@@ -386,7 +386,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                             <div key={`${k}-${idx}`} className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2">
                                                 <div className="flex-1">
                                                     <div className="text-xs font-bold text-gray-700">{label}</div>
-                                                    <div className="text-[11px] text-gray-400">{masked}</div>
+                                                    <div className="text-xs text-gray-600">{masked}</div>
                                                 </div>
                                                 <button
                                                     onClick={() => {
@@ -407,7 +407,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                                             }));
                                                         });
                                                     }}
-                                                    className="px-2 py-1 rounded-lg text-[11px] font-bold border border-red-200 text-red-500 hover:bg-red-50 active:scale-95 transition"
+                                                    className="px-2 py-1 rounded-lg text-xs font-bold border border-red-200 text-red-700 hover:bg-red-50 active:scale-95 transition"
                                                 >
                                                     삭제
                                                 </button>
@@ -428,7 +428,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     </button>
                                 )}
                             </div>
-                            <p className="text-[10px] text-gray-400 leading-relaxed">
+                            <p className="text-xs text-gray-600 leading-relaxed">
                                 키는 로컬에만 저장됩니다. 슬롯에서 “사용”을 누르면 즉시 적용됩니다.
                             </p>
                         </div>
@@ -455,14 +455,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     저장
                                 </button>
                             </div>
-                            <p className="text-[10px] text-gray-400 leading-relaxed">
+                            <p className="text-xs text-gray-600 leading-relaxed">
                                 교사가 반 전체에 배포한 키입니다. 같은 반 학생이 함께 쓰며, 개인 키를 설정하면 개인 키가 우선합니다. 반 키도 이 브라우저에만 저장됩니다.
                             </p>
                         </div>
 
                         {trialInUse && (
                             <div className="pt-2">
-                                <p className="text-[10px] text-gray-500 leading-relaxed">
+                                <p className="text-xs text-gray-600 leading-relaxed">
                                     공용 체험 키 사용 중 — 남은 체험 횟수: <span className="font-bold">{trialLeft}회</span>. 소진되면 개인 키 또는 반 키 등록이 필요합니다.
                                 </p>
                             </div>

@@ -38,7 +38,7 @@ const LoginModal: React.FC<LoginModalProps> = ({
 
                 <div className="space-y-3">
                     {authNoticeCode ? (
-                        <div role="alert" className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">
+                        <div role="alert" className="text-xs text-red-700 bg-red-50 border border-red-100 rounded-xl px-3 py-2">
                             {authNoticeCode === 'denied'
                                 ? t.loginErrorDenied
                                 : authNoticeCode === 'invalid_state'
@@ -74,7 +74,7 @@ const LoginModal: React.FC<LoginModalProps> = ({
 
                 <button
                     onClick={onClose}
-                    className="mt-6 text-sm text-gray-400 hover:text-indigo-600 transition-colors underline font-bold"
+                    className="mt-6 text-sm text-gray-600 hover:text-indigo-600 transition-colors underline font-bold"
                 >
                     Cancel
                 </button>

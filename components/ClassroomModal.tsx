@@ -32,7 +32,7 @@ const ClassroomModal: React.FC<ClassroomModalProps> = ({
                     </h2>
                     <button
                         onClick={onClose}
-                        className="text-gray-400 hover:text-indigo-600 p-1 bg-white rounded-full shadow-sm hover:shadow-md transition-all active:scale-95"
+                        className="text-gray-600 hover:text-indigo-600 p-1 bg-white rounded-full shadow-sm hover:shadow-md transition-all active:scale-95"
                     >
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                     </button>
@@ -41,12 +41,12 @@ const ClassroomModal: React.FC<ClassroomModalProps> = ({
                 {/* Modal Body */}
                 <div className="flex-1 overflow-y-auto p-4">
                     {isLoadingCourses ? (
-                        <div className="flex flex-col items-center justify-center py-10 text-gray-400">
+                        <div className="flex flex-col items-center justify-center py-10 text-gray-600">
                             <div className="w-8 h-8 border-2 border-indigo-200 border-t-indigo-500 rounded-full animate-spin mb-3"></div>
                             <p className="text-sm">{t.fetchingCourses}</p>
                         </div>
                     ) : courses.length === 0 ? (
-                        <div className="text-center py-10 text-gray-400">
+                        <div className="text-center py-10 text-gray-600">
                             <p>{t.noCourses}</p>
                         </div>
                     ) : (

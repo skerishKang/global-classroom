@@ -264,10 +264,10 @@ const ConversationList: React.FC<ConversationListProps> = ({
                 className="flex-1 overflow-y-auto p-4 pb-40 md:pb-24 z-10 relative"
             >
                 {history.length === 0 && !currentTurnText && !currentTurnTranslation && (
-                    <div className="h-full flex flex-col items-center justify-start text-gray-400 text-center px-4 opacity-70 overflow-y-auto py-0">
+                    <div className="h-full flex flex-col items-center justify-start text-gray-600 text-center px-4 overflow-y-auto py-0">
                         {!interviewMode && (
                         <div className="mt-32 mb-3 flex flex-col items-center gap-1.5" title={t.statusStandby}>
-                            <span className="bg-indigo-600 text-white px-4 py-1.5 rounded-full text-[11px] font-black shadow-lg animate-bounce duration-1000">
+                            <span className="bg-indigo-600 text-white px-4 py-1.5 rounded-full text-xs font-black shadow-lg animate-bounce duration-1000">
                                 {interviewMode
                                     ? ((isMicOn || status === ConnectionStatus.CONNECTED)
                                         ? (uiLangCode === 'ko' ? '인터뷰 · 듣는 중' : 'Interview · Listening')
@@ -326,7 +326,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                             {uiLangCode === 'ko' ? '면접자와 지원자의 말을 실시간으로 통역합니다' : 'Live interpretation between interviewer and candidate'}
                                         </p>
                                     </div>
-                                    <div className="w-full max-w-xl text-left space-y-2 text-[12px] text-gray-500 bg-white/90 border border-indigo-100 rounded-2xl p-4 shadow-sm">
+                                    <div className="w-full max-w-xl text-left space-y-2 text-xs text-gray-600 bg-white/90 border border-indigo-100 rounded-2xl p-4 shadow-sm">
                                         <div className="font-bold text-indigo-700 text-sm">
                                             {uiLangCode === 'ko' ? '인터뷰 모드' : 'Interview mode'}
                                         </div>
@@ -340,8 +340,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                 </>
                             ) : (
                                 <>
-                                    <p className="mb-2 whitespace-pre-wrap text-[10px] font-semibold leading-relaxed max-w-[280px] text-gray-400">{t.emptyHint}</p>
-                                    <div className="mt-4 w-full max-w-xl text-left space-y-2 text-[12px] text-gray-500 bg-white/80 border border-gray-200 rounded-2xl p-4 shadow-sm">
+                                    <p className="mb-2 whitespace-pre-wrap text-xs font-semibold leading-relaxed max-w-[280px] text-gray-600">{t.emptyHint}</p>
+                                    <div className="mt-4 w-full max-w-xl text-left space-y-2 text-xs text-gray-600 bg-white/80 border border-gray-200 rounded-2xl p-4 shadow-sm">
                                         <div className="font-bold text-gray-700 text-sm">{t.guideTitle}</div>
                                         <ul className="list-disc list-inside space-y-0.5 mt-1 leading-snug">
                                             <li>{t.guideMic}</li>
@@ -349,14 +349,14 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                             <li>{t.guideVision}</li>
                                             <li>{t.guideAuto}</li>
                                         </ul>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                                             <div className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-2" title={uiLangCode === 'ko' ? '키보드 단축키' : 'Keyboard Shortcuts'}>
                                                 <div className="font-bold text-gray-700">{t.shortcutTitle}</div>
-                                                <div className="mt-1 text-gray-500">{t.shortcutSpace}<br />Enter: {uiLangCode === 'ko' ? '최근 번역 듣기' : 'Play recent'}</div>
+                                                <div className="mt-1 text-gray-600">{t.shortcutSpace}<br />Enter: {uiLangCode === 'ko' ? '최근 번역 듣기' : 'Play recent'}</div>
                                             </div>
                                             <div className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-2" title={uiLangCode === 'ko' ? '모바일 사용 팁' : 'Mobile Usage Tips'}>
                                                 <div className="font-bold text-gray-700">{t.mobileTipTitle}</div>
-                                                <div className="mt-1 text-gray-500">{t.mobileTipDesc}</div>
+                                                <div className="mt-1 text-gray-600">{t.mobileTipDesc}</div>
                                             </div>
                                         </div>
                                     </div>
@@ -364,8 +364,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
                             )
                         ) : (
                             <div className={`${interviewMode ? 'mt-16 md:mt-20' : 'mt-8'} animate-pulse flex flex-col items-center`}>
-                                <p className="text-sm font-bold text-indigo-500">{uiLangCode === 'ko' ? '실시간으로 통역을 준비하고 있습니다.' : 'Ready to translate in real-time.'}</p>
-                                <p className="text-[11px] text-gray-400 mt-2">{uiLangCode === 'ko' ? '지금 바로 말씀해 주세요!' : 'Please start speaking now!'}</p>
+                                <p className="text-sm font-bold text-indigo-600">{uiLangCode === 'ko' ? '실시간으로 통역을 준비하고 있습니다.' : 'Ready to translate in real-time.'}</p>
+                                <p className="text-xs text-gray-600 mt-2">{uiLangCode === 'ko' ? '지금 바로 말씀해 주세요!' : 'Please start speaking now!'}</p>
                             </div>
                         )}
                     </div>
@@ -392,7 +392,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                     </span>
                                 </div>
                                 {status === ConnectionStatus.ERROR && !!errorMessage && (
-                                    <div className="mt-1 text-xs text-red-700/80 break-words">{errorMessage}</div>
+                                    <div className="mt-1 text-xs text-red-700 break-words">{errorMessage}</div>
                                 )}
                             </div>
                             {status === ConnectionStatus.ERROR && (
@@ -457,7 +457,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                         data-testid="transcript-cell"
                                         className="relative min-w-0 rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-sm leading-relaxed text-slate-900 shadow-sm md:text-base"
                                     >
-                                        <div className="mb-2 flex items-center gap-2 text-[10px] font-black uppercase tracking-wide text-slate-500">
+                                        <div className="mb-2 flex items-center gap-2 text-xs font-black uppercase tracking-wide text-slate-600">
                                             <span>
                                                 {item.sourceKind === 'image'
                                                     ? (uiLangCode === 'ko' ? '이미지에서 읽음' : 'From image')
@@ -467,7 +467,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                             {item.speakerHint && (
                                                 <span
                                                     data-testid="speaker-badge"
-                                                    className={`rounded-full px-2 py-0.5 text-[10px] font-black normal-case tracking-normal ${
+                                                    className={`rounded-full px-2 py-0.5 text-xs font-black normal-case tracking-normal ${
                                                         item.speakerHint === 'me'
                                                             ? 'bg-indigo-100 text-indigo-700'
                                                             : 'bg-emerald-100 text-emerald-700'
@@ -515,7 +515,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                         data-testid="question-translation-cell"
                                         className={'relative min-w-0 rounded-xl border p-4 text-sm leading-relaxed text-sky-950 shadow-sm transition-all md:text-base ' + (item.isTranslating ? 'border-sky-100 bg-sky-50/45' : 'border-sky-100 bg-sky-50/75')}
                                     >
-                                        <div className="mb-2 text-[10px] font-black uppercase tracking-wide text-sky-600">
+                                        <div className="mb-2 text-xs font-black uppercase tracking-wide text-sky-700">
                                             {uiLangCode === 'ko' ? '번역' : 'Translation'}
                                             {item.activeTarget ? ' · ' + item.activeTarget : ''}
                                         </div>
@@ -553,8 +553,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                 }}
                                                                 aria-pressed={item.activeTarget === target}
                                                                 title={uiLangCode === 'ko' ? '번역 언어 전환' : 'Switch translation language'}
-                                                                className={'rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wide transition-all ' + (item.activeTarget === target
-                                                                    ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
+                                                                className={'rounded-full border px-2 py-0.5 text-xs font-black uppercase tracking-wide transition-all ' + (item.activeTarget === target
+                                                                    ? 'border-sky-700 bg-sky-700 text-white shadow-sm'
                                                                     : 'border-sky-200 bg-white text-sky-700 hover:bg-sky-50')}
                                                             >
                                                                 {target}
@@ -563,7 +563,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                     </div>
                                                 )}
                                                 {item.translationStale && (
-                                                    <span className="w-fit rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700">
+                                                    <span className="w-fit rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
                                                         {uiLangCode === 'ko' ? '원문이 수정됨 · 다시 번역 권장' : 'Source edited · retranslation recommended'}
                                                     </span>
                                                 )}
@@ -654,7 +654,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 data-answer-language={item.answerLanguage || ''}
                                                 className="min-w-0 rounded-xl border border-emerald-100 bg-emerald-50/70 p-4 text-emerald-950 shadow-sm"
                                             >
-                                                <div className="mb-2 text-[10px] font-black uppercase tracking-wide text-emerald-700">
+                                                <div className="mb-2 text-xs font-black uppercase tracking-wide text-emerald-700">
                                                     {uiLangCode === 'ko' ? '추천 답변' : 'Suggested answer'}
                                                     {item.answerLanguage ? ' · ' + item.answerLanguage : ''}
                                                 </div>
@@ -680,7 +680,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 data-testid="answer-translation-cell"
                                                 className="min-w-0 rounded-xl border border-amber-100 bg-amber-50/65 p-4 text-amber-950 shadow-sm"
                                             >
-                                                <div className="mb-2 text-[10px] font-black uppercase tracking-wide text-amber-700">
+                                                <div className="mb-2 text-xs font-black uppercase tracking-wide text-amber-700">
                                                     {uiLangCode === 'ko' ? '답변 번역' : 'Answer translation'}
                                                     {(item.answerTranslationLanguage || item.activeTarget) ? ' · ' + (item.answerTranslationLanguage || item.activeTarget) : ''}
                                                 </div>
@@ -698,7 +698,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                         {item.answerTranslation}
                                                     </div>
                                                 ) : (
-                                                    <div className="text-sm text-amber-700/70">
+                                                    <div className="text-sm text-amber-800">
                                                         {uiLangCode === 'ko' ? '답변이 생성되면 자동으로 번역됩니다.' : 'The answer will be translated automatically.'}
                                                     </div>
                                                 )}
@@ -715,7 +715,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                     <div className="bg-white border-2 border-indigo-500 p-4 rounded-xl shadow-xl animate-in fade-in zoom-in duration-200 z-30 relative">
                                         <div className="space-y-4">
                                             <div className="space-y-1.5">
-                                                <label className="text-[10px] uppercase font-black text-indigo-500 tracking-wider">원본 텍스트</label>
+                                                <label className="text-xs uppercase font-black text-indigo-600 tracking-wider">원본 텍스트</label>
                                                 <textarea
                                                     value={editOriginalText}
                                                     onChange={(e) => {
@@ -729,7 +729,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label className="text-[10px] uppercase font-black text-indigo-500 tracking-wider">번역 결과</label>
+                                                <label className="text-xs uppercase font-black text-indigo-600 tracking-wider">번역 결과</label>
                                                 <textarea
                                                     value={editTranslatedText}
                                                     onChange={(e) => setEditTranslatedText(e.target.value)}
@@ -746,7 +746,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                             handleSplitItem(item.id, Math.floor(words.length / 2));
                                                         }
                                                     }}
-                                                    className="px-3 py-2 rounded-full bg-orange-50 text-orange-600 text-[10px] font-black hover:bg-orange-100 transition-all border border-orange-100"
+                                                    className="px-3 py-2 rounded-full bg-orange-50 text-orange-700 text-xs font-black hover:bg-orange-100 transition-all border border-orange-100"
                                                 >
                                                     여기서 나누기
                                                 </button>
@@ -847,7 +847,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                             ) : (
                                                 <div className="flex flex-col gap-3">
                                                     {item.translationStale && (
-                                                        <span className="w-fit rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700">
+                                                        <span className="w-fit rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
                                                             {uiLangCode === 'ko' ? '원문이 수정됨 · 다시 번역 권장' : 'Source edited · retranslation recommended'}
                                                         </span>
                                                     )}
@@ -918,7 +918,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                 </div>
                                 <div className="border border-indigo-200 border-dashed bg-indigo-50/60 p-4 rounded-xl text-indigo-900">
                                     {!interviewMode && (
-                                        <div className="mb-1 flex items-center justify-between gap-2 text-[9px] font-black uppercase tracking-wide text-indigo-400">
+                                        <div className="mb-1 flex items-center justify-between gap-2 text-xs font-black uppercase tracking-wide text-indigo-700">
                                             <span>{uiLangCode === 'ko' ? '번역 대기' : 'Translation'}</span>
                                         </div>
                                     )}
@@ -994,7 +994,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
             )}
 
             {interviewMode && !isOutputOnly && onSubmitText && (
-                <div className="fixed bottom-[92px] left-3 right-3 z-40 sm:left-4 sm:right-[calc(50%+8px)]">
+                <div className="fixed bottom-[104px] left-3 right-3 z-40 sm:left-4 sm:right-[calc(50%+8px)]">
                     <div className="flex items-end gap-2 rounded-2xl border border-gray-200 bg-white/95 p-2 shadow-lg backdrop-blur-md focus-within:border-indigo-300 focus-within:ring-2 focus-within:ring-indigo-100">
                             <textarea
                                 value={interviewDraft}
@@ -1023,7 +1023,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                 </svg>
                             </button>
                     </div>
-                    <div className="mt-1 pl-2 text-[10px] font-medium text-gray-400">
+                    <div className="mt-1 max-w-[140px] pl-2 text-xs font-medium leading-tight text-gray-600 sm:max-w-none">
                         {uiLangCode === 'ko' ? 'Enter 번역 · Shift+Enter 줄바꿈' : 'Enter to translate · Shift+Enter for newline'}
                     </div>
                 </div>

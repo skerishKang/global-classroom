@@ -163,27 +163,27 @@ export default function TranscribePage() {
       <header className="bg-white/80 backdrop-blur-md px-3 py-1.5 shadow-sm z-40 border-b border-gray-100 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
           <ServiceBrand title="AI 전사" subtitle="실시간 AI 음성 기록" />
-          <span className="rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1.5 text-[11px] font-bold text-indigo-700">Gemini STT</span>
+          <span className="rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700">Gemini STT</span>
         </div>
         <div className="pb-2"><ServiceNav active="transcribe" /></div>
         <div className="flex flex-wrap items-center gap-2 pb-1" role="group" aria-label="전사 API 계정 선택">
-          <span className="text-[10px] font-bold text-gray-500">Google API 계정</span>
+          <span className="text-xs font-bold text-gray-600">Google API 계정</span>
           {(['1', '2'] as const).map((id) => (
             <button key={id} type="button" aria-pressed={account === id}
               onClick={() => setAccount(id)}
               disabled={!accountAvailability[id] || accountChangeBlocked}
               title={!accountAvailability[id] ? 'Netlify API 키 미등록' : accountChangeBlocked ? '작업 중에는 계정을 변경할 수 없습니다.' : '계정 선택'}
               className={account === id
-                ? 'min-h-8 rounded-full border border-indigo-600 bg-indigo-600 px-3 text-[11px] font-bold text-white transition-colors hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45'
-                : 'min-h-8 rounded-full border border-gray-200 bg-white px-3 text-[11px] font-bold text-gray-600 transition-colors hover:border-indigo-300 hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-white'}>
+                ? 'min-h-8 rounded-full border border-indigo-600 bg-indigo-600 px-3 text-xs font-bold text-white transition-colors hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45'
+                : 'min-h-8 rounded-full border border-gray-200 bg-white px-3 text-xs font-bold text-gray-600 transition-colors hover:border-indigo-300 hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-white'}>
               계정 {id}{!accountAvailability[id] ? ' · 미연결' : account === id ? ' · 사용 중' : ''}
             </button>
           ))}
           <button type="button" onClick={() => void refreshAccounts()} disabled={accountsLoading || accountChangeBlocked}
-            className="min-h-8 rounded-full border border-gray-200 bg-white px-3 text-[11px] font-bold text-gray-600 transition-colors hover:border-indigo-300 hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-45">
+            className="min-h-8 rounded-full border border-gray-200 bg-white px-3 text-xs font-bold text-gray-600 transition-colors hover:border-indigo-300 hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-45">
             {accountsLoading ? '확인 중…' : '연결 상태 확인'}
           </button>
-          <span className="text-[10px] text-gray-400">
+          <span className="text-xs text-gray-600">
             {!accountAvailability['2'] ? '계정 2는 Netlify에 키를 등록한 후 활성화됩니다.' : '키 등록 확인됨 · 실제 사용 가능 여부는 요청 시 확인'}
           </span>
         </div>
