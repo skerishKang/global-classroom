@@ -420,6 +420,7 @@ Netlify 환경변수에 아래 값을 설정합니다.
 ## 배포(Cloudflare Pages + API 서버)
 
 운영 주소는 https://classroom.padiem.net 입니다. 화면은 Cloudflare Pages, `/api/*`는 별도 API 서버가 처리합니다.
+배포는 `node scripts/deploy-pages.mjs --commit <SHA> --target main`으로 합니다. 순서와 되돌리기는 `docs/OPERATIONS.md`에 있습니다.
 
 - 화면: `npm run build:pages` → `dist` (Netlify 빌드에는 들어가지 않는 `deploy/cloudflare-pages/`의 헤더·라우팅 파일을 더합니다)
 - `/api/*`: `functions/`의 프록시가 허용된 경로만 API 서버로 넘깁니다. 로그인 쿠키는 넘기지 않습니다.
