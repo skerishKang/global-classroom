@@ -392,6 +392,64 @@ test('요청 중에 닫았다 다시 열면 이어서 보여 주고, 바뀐 대�
     expect(calls.length).toBe(2);
 });
 
+test('창이 열린 동안 새 문장이 붙어도 요청은 1회이고 다시 요약·재열기는 바뀐 대화로 1회 요청한다', async ({ page }) => {
+    await seedAndOpen(page);
+    // The /api stubs must exist before the first send below.
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let behavior: SummarizeBehavior = async (_body, route) => {
+        await firstGate;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: '## 📝 요약\n- 첫 요청 결과' }) });
+    };
+    const calls = await stubApis(page, (body, route) => behavior(body, route));
+    // Keyboard mode on before the modal covers the screen, so new sentences can
+    // still be sent while the summary window is open.
+    await enterTextModeAndSend(page, '미리 보낸 문장');
+
+    // (a) one request while waiting; three sentences arrive without extra requests.
+    await summarizeButton(page).click();
+    await expect(page.getByTestId('summary-loading')).toBeVisible();
+    await expect.poll(() => calls.length).toBe(1);
+    await enterTextModeAndSend(page, '기다리는 중 하나');
+    await enterTextModeAndSend(page, '기다리는 중 둘');
+    await enterTextModeAndSend(page, '기다리는 중 셋');
+    expect(calls.length, '(a) requests sent while waiting').toBe(1);
+    await expect(page.getByTestId('summary-loading')).toBeVisible();
+    releaseFirst();
+    await expect(page.getByTestId('summary-content')).toContainText('첫 요청 결과');
+
+    // (b) the result stays put while more sentences arrive.
+    await enterTextModeAndSend(page, '결과 보는 중 하나');
+    await expect(page.getByTestId('summary-content')).toContainText('첫 요청 결과');
+    expect(calls.length, '(b) requests after the result').toBe(1);
+
+    // (c) "다시 요약" requests once with the latest conversation.
+    let releaseRegen!: () => void;
+    const regenGate = new Promise<void>((resolve) => { releaseRegen = resolve; });
+    behavior = async (_body, route) => {
+        await regenGate;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: '## 📝 요약\n- 다시 요약 결과' }) });
+    };
+    await page.getByTestId('summary-regenerate').click();
+    await expect(page.getByTestId('summary-loading')).toBeVisible();
+    await expect.poll(() => calls.length).toBe(2);
+    expect(calls[1].history).toContain('결과 보는 중 하나');
+    releaseRegen();
+    await expect(page.getByTestId('summary-content')).toContainText('다시 요약 결과');
+
+    // (d) close and reopen: one request for the changed conversation.
+    await page.keyboard.press('Escape');
+    await expect(summaryDialog(page)).toHaveCount(0);
+    await enterTextModeAndSend(page, '재열기 앞 문장');
+    behavior = async (_body, route) => {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: '## 📝 요약\n- 재열기 결과' }) });
+    };
+    await summarizeButton(page).click();
+    await expect(page.getByTestId('summary-content')).toContainText('재열기 결과');
+    await expect.poll(() => calls.length).toBe(3);
+    expect(calls[2].history).toContain('재열기 앞 문장');
+});
+
 test('실패·429 안내·다시 시도를 결과와 분리하고 실패는 기억하지 않는다', async ({ page }) => {
     await seedAndOpen(page);
     let attempt = 0;

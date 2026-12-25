@@ -495,8 +495,10 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
   const [isLiveModalOpen, setIsLiveModalOpen] = useState(false);
   // #151: the summary is cached in memory only, keyed by conversation content,
-  // session identity and UI language. In-flight requests are reused when the
-  // modal is reopened, and late answers for an old key are never displayed.
+  // session identity and UI language. The open window stays bound to the key of
+  // the conversation it was requested for: history moving on while it is open
+  // never re-requests and never resets the view, and a late answer for that
+  // bound key is still shown instead of being thrown away.
   const [summaryView, setSummaryView] = useState<{
     key: string;
     status: SummaryModalStatus;
@@ -506,12 +508,6 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   const summaryCacheRef = useRef<{ key: string; text: string } | null>(null);
   const summaryInFlightRef = useRef<{ key: string; seq: number } | null>(null);
   const summarySeqRef = useRef(0);
-  const summaryKey = useMemo(
-    () => summaryConversationKey(currentSessionId, uiLangCode, history),
-    [currentSessionId, uiLangCode, history],
-  );
-  const summaryKeyRef = useRef(summaryKey);
-  summaryKeyRef.current = summaryKey;
 
   const [currentTurnText, setCurrentTurnText] = useState('');
   const [interviewLivePreview, setInterviewLivePreview] = useState('');
@@ -1101,20 +1097,17 @@ setHistory((prev) => [...prev, newItem]);
         if (!text) throw new Error('empty summary');
         if (summarySeqRef.current !== seq) return;
         summaryCacheRef.current = { key, text };
-        if (summaryKeyRef.current === key) {
-          setSummaryView({ key, status: 'success', text, errorMessage: '' });
-        }
+        // Shown only while the window is still bound to this conversation: a
+        // late answer arrives after the conversation moved on, and that is fine.
+        setSummaryView((prev) => (prev && prev.key === key
+          ? { key, status: 'success', text, errorMessage: '' }
+          : prev));
       } catch (e) {
         if (summarySeqRef.current !== seq) return;
         const failure = parseSummaryApiError(e);
-        if (summaryKeyRef.current === key) {
-          setSummaryView({
-            key,
-            status: 'error',
-            text: '',
-            errorMessage: failure.status === 429 ? failure.serverMessage : '',
-          });
-        }
+        setSummaryView((prev) => (prev && prev.key === key
+          ? { key, status: 'error', text: '', errorMessage: failure.status === 429 ? failure.serverMessage : '' }
+          : prev));
       } finally {
         if (summaryInFlightRef.current?.seq === seq) summaryInFlightRef.current = null;
       }
@@ -1127,18 +1120,14 @@ setHistory((prev) => [...prev, newItem]);
       return;
     }
     setIsSummaryModalOpen(true);
-    startSummaryRequest(summaryKey);
+    startSummaryRequest(summaryConversationKey(currentSessionId, uiLangCode, history));
   };
 
+  // "다시 요약" and "다시 시도" always summarize the conversation as it is the
+  // moment the button is pressed.
   const handleRegenerateSummary = () => {
-    startSummaryRequest(summaryKey, true);
+    startSummaryRequest(summaryConversationKey(currentSessionId, uiLangCode, history), true);
   };
-
-  useEffect(() => {
-    if (!isSummaryModalOpen) return;
-    startSummaryRequest(summaryKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSummaryModalOpen, summaryKey]);
 
   const handleOpenSettingsAction = () => {
     setIsProfileMenuOpen(false);
@@ -1390,9 +1379,9 @@ setHistory((prev) => [...prev, newItem]);
       <SummaryModal
         isOpen={isSummaryModalOpen}
         onClose={() => setIsSummaryModalOpen(false)}
-        status={summaryView && summaryView.key === summaryKey ? summaryView.status : 'loading'}
-        summaryText={summaryView && summaryView.key === summaryKey && summaryView.status === 'success' ? summaryView.text : ''}
-        errorMessage={summaryView && summaryView.key === summaryKey ? summaryView.errorMessage : ''}
+        status={summaryView?.status ?? 'loading'}
+        summaryText={summaryView?.status === 'success' ? summaryView.text : ''}
+        errorMessage={summaryView?.errorMessage ?? ''}
         onRetry={handleRegenerateSummary}
         onRegenerate={handleRegenerateSummary}
         t={t}
