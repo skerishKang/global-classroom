@@ -41,6 +41,22 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks, size);
 }
 
+/**
+ * Reads the rest of an upload without keeping it. Closing the connection while the caller
+ * is still sending resets it, and the caller then loses the answer (a 429 arrived as a 502).
+ */
+function discardBody(req: IncomingMessage): Promise<void> {
+  return new Promise((resolve) => {
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_REQUEST_BYTES) resolve();
+    });
+    req.once('end', resolve);
+    req.once('close', resolve);
+  });
+}
+
 /** Local monitoring only: requests that came through the tunnel carry forwarding headers. */
 function isDirectLocal(req: IncomingMessage): boolean {
   return LOOPBACK.has(req.socket.remoteAddress ?? '')
@@ -78,6 +94,7 @@ export function createApp({ secret, endpoints, ready, now = Date.now }: AppOptio
       // Same aggregation as the declared platform limit: client IP and domain.
       const waitSeconds = limiters.get(path)?.(`${client.clientIp || 'unknown'}|${client.clientHost}`) ?? 0;
       if (waitSeconds > 0) {
+        await discardBody(req);
         return sendError(res, 429, 'rate_limited', '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
           { 'retry-after': String(waitSeconds) });
       }
