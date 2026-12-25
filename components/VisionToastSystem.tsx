@@ -51,7 +51,7 @@ export default function VisionToastSystem({
                         <div className="flex items-start justify-between gap-2">
                             <button onClick={() => onOpen(id)} className="flex-1 text-left">
                                 <div className="text-xs font-bold text-gray-800">{title}</div>
-                                <div className={`text-[11px] mt-1 whitespace-pre-wrap break-words line-clamp-3 ${statusClass}`}>
+                                <div className={`text-xs mt-1 whitespace-pre-wrap break-words line-clamp-3 ${statusClass}`}>
                                     {String(message).trim().slice(0, 160)}
                                 </div>
                             </button>

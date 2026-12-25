@@ -71,12 +71,12 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                     subtitle={t.subtitle}
                 />
 
-                <div className="flex items-center gap-2">
-                    <div className="flex items-center px-2 py-1 bg-white/50 rounded-full border border-gray-100 hover:border-indigo-200 transition-all shrink-0 h-9">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                    <div className="flex items-center px-1.5 sm:px-2 py-1 bg-white/50 rounded-full border border-gray-100 hover:border-indigo-200 transition-all shrink-0 h-9">
                         <select
                             value={uiLangCode}
                             onChange={(e) => setUiLangCode(e.target.value)}
-                            className="bg-transparent text-[11px] font-black text-gray-600 outline-none cursor-pointer uppercase"
+                            className="bg-transparent text-xs font-black text-gray-600 outline-none cursor-pointer uppercase"
                             title={uiLangCode === 'ko' ? 'UI 표시 언어 변경' : 'Change UI language'}
                         >
                             {SUPPORTED_LANGUAGES.filter(l => l.code !== 'auto').map(l => (
@@ -88,13 +88,13 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                     {/* New Conversation Button (Top Right) */}
                     <button
                         onClick={onNewConversation}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded-full shadow-md hover:bg-black transition-all active:scale-95 shrink-0 cursor-pointer h-9 ml-1"
+                        className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 bg-slate-900 text-white rounded-full shadow-md hover:bg-black transition-all active:scale-95 shrink-0 cursor-pointer h-9 ml-0.5 sm:ml-1"
                         title={uiLangCode === 'ko' ? '새 대화 시작' : 'New Conversation'}
                     >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                         </svg>
-                        <span className="text-[11px] font-black uppercase tracking-tight hidden sm:inline">
+                        <span className="text-xs font-black uppercase tracking-tight hidden sm:inline">
                             {uiLangCode === 'ko' ? '새 대화' : 'New'}
                         </span>
                     </button>
@@ -103,7 +103,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         <button
                             type="button"
                             onClick={() => setIsHistoryModalOpen(true)}
-                            className="flex h-9 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-[11px] font-black text-gray-600 shadow-sm transition-all hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                            className="flex h-9 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2 sm:px-3 text-xs font-black text-gray-600 shadow-sm transition-all hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
                             title={uiLangCode === 'ko' ? '이 브라우저에 저장된 대화 기록 보기' : 'View conversations saved in this browser'}
                             aria-label={uiLangCode === 'ko' ? '대화 기록' : 'Conversation history'}
                         >
@@ -129,7 +129,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                     )}
 
                     {interviewMode ? (
-                        <div className="hidden sm:flex items-center rounded-full bg-emerald-50 px-3 py-2 text-[10px] font-black text-emerald-700 border border-emerald-100">
+                        <div className="hidden sm:flex items-center whitespace-nowrap rounded-full bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-700 border border-emerald-100">
                             AUTO · {interviewTargetBadge} · {interviewBackend === 'gemini' ? 'GEMINI LIVE' : interviewBackend === 'browser' ? 'BROWSER STT' : interviewBackend === 'groq' ? 'GROQ STT' : 'READY'}
                         </div>
                     ) : user ? (
@@ -151,7 +151,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                 <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 overflow-hidden animate-in fade-in zoom-in duration-200 z-[100]">
                                     <div className="px-4 py-3 border-b border-gray-50 mb-1">
                                         <p className="text-xs font-bold text-gray-900 truncate">{user.displayName || user.email || 'PADIEM'}</p>
-                                        <p className="text-[10px] text-gray-400 truncate mt-0.5">{user.email}</p>
+                                        <p className="text-xs text-gray-600 truncate mt-0.5">{user.email}</p>
                                     </div>
 
                                     {/* New Conversation Button */}
@@ -243,14 +243,14 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                     className="flex items-center bg-gray-50 rounded-full px-2 py-1 border border-gray-100 hover:border-indigo-200 hover:bg-indigo-50 transition-all group shrink-0 cursor-pointer hover:shadow-sm"
                     title={uiLangCode === 'ko' ? '음성 목소리 선택' : 'Select TTS voice'}
                 >
-                    <span className="text-[9px] text-gray-400 font-bold mr-1 uppercase tracking-tighter">{uiLangCode === 'ko' ? '목소리' : 'Voice'}</span>
+                    <span className="text-xs text-gray-600 font-bold mr-1 uppercase tracking-tighter whitespace-nowrap">{uiLangCode === 'ko' ? '목소리' : 'Voice'}</span>
                     <select
                         value={selectedVoice.name}
                         onChange={(e) => {
                             const v = VOICE_OPTIONS.find(v => v.name === e.target.value);
                             if (v) setSelectedVoice(v);
                         }}
-                        className="bg-transparent text-[11px] font-black text-indigo-600 outline-none cursor-pointer w-[60px] hover:text-indigo-700"
+                        className="bg-transparent text-xs font-black text-indigo-600 outline-none cursor-pointer w-[72px] hover:text-indigo-700"
                     >
                         {VOICE_OPTIONS.map(v => (
                             <option key={v.name} value={v.name}>{v.label}</option>

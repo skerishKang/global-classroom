@@ -63,7 +63,7 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
 
                     <button
                         onClick={onClose}
-                        className="text-gray-400 hover:text-indigo-600 p-1 bg-white rounded-full shadow-sm hover:shadow-md transition-all active:scale-95"
+                        className="text-gray-600 hover:text-indigo-600 p-1 bg-white rounded-full shadow-sm hover:shadow-md transition-all active:scale-95"
                     >
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                     </button>
@@ -106,9 +106,9 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
                 <div className="flex-1 overflow-y-auto p-4 space-y-3">
                     {accessToken ? (
                         isLoadingDriveSessions ? (
-                            <div className="text-center py-8 text-gray-400 text-sm">Drive 세션을 불러오는 중...</div>
+                            <div className="text-center py-8 text-gray-600 text-sm">Drive 세션을 불러오는 중...</div>
                         ) : driveSessions.length === 0 ? (
-                            <div className="text-center py-8 text-gray-400 text-sm">Drive에 저장된 세션이 없습니다.</div>
+                            <div className="text-center py-8 text-gray-600 text-sm">Drive에 저장된 세션이 없습니다.</div>
                         ) : (
                             <div className="space-y-2">
                                 {driveSessions.map((s: any) => (
@@ -123,7 +123,7 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
                                         <div className="flex items-center justify-between gap-3">
                                             <div className="min-w-0">
                                                 <div className="text-sm font-bold text-gray-800 truncate">{s.folderName}</div>
-                                                <div className="text-xs text-gray-400 truncate">{s.createdTime || ''}</div>
+                                                <div className="text-xs text-gray-600 truncate">{s.createdTime || ''}</div>
                                             </div>
                                             <a
                                                 href={s.folderUrl}
@@ -140,16 +140,16 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
                             </div>
                         )
                     ) : (
-                        <div className="text-center py-8 text-gray-400 text-sm">Drive 세션을 보려면 Google 로그인이 필요합니다.</div>
+                        <div className="text-center py-8 text-gray-600 text-sm">Drive 세션을 보려면 Google 로그인이 필요합니다.</div>
                     )}
 
                     <div className="pt-4 mt-4 border-t border-gray-100">
                         <div className="flex items-center justify-between gap-2 mb-2">
                             <div>
-                                <div className="text-xs text-gray-500">이 브라우저에 자동 저장된 대화: <span className="font-bold text-gray-800">{sessions.length}</span></div>
-                                <div className="mt-0.5 text-[10px] text-gray-400">로그인 없이 저장됩니다. 브라우저 사이트 데이터를 삭제하면 함께 삭제됩니다.</div>
+                                <div className="text-xs text-gray-500">이 브라우저에 자동 저장된 <span className="whitespace-nowrap">대화: <span className="font-bold text-gray-800">{sessions.length}</span></span></div>
+                                <div className="mt-0.5 text-xs text-gray-600">로그인 없이 저장됩니다. 브라우저 사이트 데이터를 삭제하면 함께 삭제됩니다.</div>
                                 {metadataTotal > 0 && (
-                                    <div data-testid="history-metadata-progress" className="mt-1 text-[10px] font-medium text-indigo-600">
+                                    <div data-testid="history-metadata-progress" className="mt-1 text-xs font-medium text-indigo-600">
                                         AI 제목·요약 자동 정리: {metadataDone}/{metadataTotal}개 완료
                                     </div>
                                 )}
@@ -174,7 +174,7 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
                         </div>
 
                         {sessions.length === 0 ? (
-                            <div className="text-center py-6 text-gray-400 text-sm">저장된 로컬 세션이 없습니다.</div>
+                            <div className="text-center py-6 text-gray-600 text-sm">저장된 로컬 세션이 없습니다.</div>
                         ) : (
                             <div className="space-y-2">
                                 {sessions
@@ -195,21 +195,21 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
                                                     {s.summary ? (
                                                         <div data-testid="history-session-summary" className="mt-1 line-clamp-2 text-xs leading-relaxed text-gray-600">{s.summary}</div>
                                                     ) : metadataActiveId === s.id ? (
-                                                        <div className="mt-1 text-xs text-indigo-500">AI 제목·요약 작성 중…</div>
+                                                        <div className="mt-1 text-xs text-indigo-600">AI 제목·요약 작성 중…</div>
                                                     ) : metadataErrors[s.id] ? (
                                                         <div className="mt-1 text-xs text-rose-600">AI 요약 실패 · 다음 접속 시 재시도</div>
                                                     ) : null}
-                                                    <div className="text-xs text-gray-400 truncate">
+                                                    <div className="text-xs text-gray-600 truncate">
                                                         {new Date(Number(s.updatedAt || s.createdAt)).toLocaleString()} · {Array.isArray(s.items) ? s.items.length : 0}개
                                                     </div>
                                                 </div>
-                                                <div className="text-xs font-bold text-gray-400">{selectedLocalSessionId === s.id ? '선택됨' : ''}</div>
+                                                <div className="text-xs font-bold text-gray-600">{selectedLocalSessionId === s.id ? '선택됨' : ''}</div>
                                                 <button
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         handleDownloadSessionAudio(s);
                                                     }}
-                                                    className="p-1.5 bg-white border border-gray-100 rounded-lg shadow-sm hover:bg-indigo-600 hover:text-white transition-all text-gray-400 ml-2"
+                                                    className="p-1.5 bg-white border border-gray-100 rounded-lg shadow-sm hover:bg-indigo-600 hover:text-white transition-all text-gray-600 ml-2"
                                                     title={t.downloadCombinedAudio}
                                                 >
                                                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0L8 8m4-4v12" /></svg>

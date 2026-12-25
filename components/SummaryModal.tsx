@@ -26,14 +26,14 @@ const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose, summaryTex
                     <h2 className="text-xl font-black flex items-center gap-2">
                         ✨ {t.summaryTitle || '대화 요약 리포트'}
                     </h2>
-                    <p className="text-white/80 text-xs mt-1 font-medium">AI가 분석한 핵심 내용입니다.</p>
+                    <p className="text-white text-xs mt-1 font-medium">AI가 분석한 핵심 내용입니다.</p>
                 </div>
 
                 <div className="p-6 max-h-[70vh] overflow-y-auto bg-slate-50">
                     {isSummarizing ? (
                         <div className="flex flex-col items-center justify-center py-12 gap-4">
                             <div className="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
-                            <p className="text-sm font-bold text-gray-400 animate-pulse">AI가 대화를 분석 중입니다...</p>
+                            <p className="text-sm font-bold text-gray-600 animate-pulse">AI가 대화를 분석 중입니다...</p>
                         </div>
                     ) : summaryText ? (
                         <div className="prose prose-slate max-w-none">
@@ -42,7 +42,7 @@ const SummaryModal: React.FC<SummaryModalProps> = ({ isOpen, onClose, summaryTex
                             </div>
                         </div>
                     ) : (
-                        <div className="text-center py-12 text-gray-400 font-bold">
+                        <div className="text-center py-12 text-gray-600 font-bold">
                             분석할 대화 내용이 충분하지 않습니다.
                         </div>
                     )}

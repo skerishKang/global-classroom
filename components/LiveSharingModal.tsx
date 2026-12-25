@@ -94,7 +94,7 @@ const LiveSharingModal = ({
                     </div>
 
                     {error && (
-                        <div className="mb-4 p-3 bg-red-50 text-red-600 text-xs font-bold rounded-xl border border-red-100">
+                        <div className="mb-4 p-3 bg-red-50 text-red-700 text-xs font-bold rounded-xl border border-red-100">
                             ⚠️ {error}
                         </div>
                     )}
@@ -103,7 +103,7 @@ const LiveSharingModal = ({
                         <div className="space-y-6">
                             <div className="p-4 bg-indigo-50 rounded-2xl border border-indigo-100">
                                 <p className="text-sm font-bold text-indigo-900 mb-2">교수님용 (방 만들기)</p>
-                                <p className="text-[11px] text-indigo-700 leading-relaxed mb-4">
+                                <p className="text-xs text-indigo-700 leading-relaxed mb-4">
                                     강의를 실시간으로 공유할 방을 만듭니다. 생성된 번호를 학생들에게 공유하세요.
                                 </p>
                                 <button
@@ -117,7 +117,7 @@ const LiveSharingModal = ({
 
                             <div className="relative">
                                 <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-gray-100"></div>
-                                <span className="relative block w-max mx-auto px-4 bg-white text-[10px] font-bold text-gray-400 uppercase tracking-widest">OR</span>
+                                <span className="relative block w-max mx-auto px-4 bg-white text-xs font-bold text-gray-600 uppercase tracking-widest">OR</span>
                             </div>
 
                             <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-100">
@@ -130,13 +130,13 @@ const LiveSharingModal = ({
                                         placeholder="방 번호 6자리"
                                         value={joinId}
                                         onChange={(e) => setJoinId(e.target.value)}
-                                        className="flex-1 bg-white border border-emerald-200 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 text-center tracking-[0.2em]"
+                                        className="min-w-0 flex-1 bg-white border border-emerald-200 rounded-xl px-2 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 text-center tracking-[0.2em]"
                                         maxLength={6}
                                     />
                                     <button
                                         onClick={handleJoin}
                                         disabled={isBusy || joinId.length < 6}
-                                        className="bg-emerald-600 text-white font-black px-6 rounded-xl shadow-lg shadow-emerald-200 hover:bg-emerald-700 active:scale-95 transition-all text-sm disabled:opacity-50"
+                                        className="shrink-0 whitespace-nowrap bg-emerald-700 text-white font-black px-4 rounded-xl shadow-lg shadow-emerald-200 hover:bg-emerald-800 active:scale-95 transition-all text-sm disabled:opacity-50"
                                     >
                                         입장
                                     </button>
@@ -161,7 +161,7 @@ const LiveSharingModal = ({
                                     <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl border border-gray-100">
                                         <div>
                                             <p className="text-xs font-black text-gray-800">학생 마이크 제한</p>
-                                            <p className="text-[10px] text-gray-500">학생들이 자유롭게 말을 할 수 없게 합니다.</p>
+                                            <p className="text-xs text-gray-600">학생들이 자유롭게 말을 할 수 없게 합니다.</p>
                                         </div>
                                         <button
                                             onClick={() => onToggleMicRestriction(!micRestricted)}
@@ -179,17 +179,17 @@ const LiveSharingModal = ({
                                             <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
                                                 {pendingHandRaises.map(req => (
                                                     <div key={req.studentUid} className="flex items-center justify-between p-2 bg-indigo-50 rounded-lg border border-indigo-100">
-                                                        <span className="text-[11px] font-bold text-indigo-900">{req.displayName}</span>
+                                                        <span className="text-xs font-bold text-indigo-900">{req.displayName}</span>
                                                         <div className="flex gap-1.5">
                                                             <button
                                                                 onClick={() => onApproveHandRaise(req.studentUid)}
-                                                                className="px-2 py-1 bg-indigo-600 text-white text-[10px] font-black rounded-md hover:bg-indigo-700"
+                                                                className="px-2 py-1 bg-indigo-600 text-white text-xs font-black rounded-md hover:bg-indigo-700"
                                                             >
                                                                 승인
                                                             </button>
                                                             <button
                                                                 onClick={() => onDenyHandRaise(req.studentUid)}
-                                                                className="px-2 py-1 bg-white text-gray-500 text-[10px] font-bold rounded-md border border-gray-200"
+                                                                className="px-2 py-1 bg-white text-gray-600 text-xs font-bold rounded-md border border-gray-200"
                                                             >
                                                                 거절
                                                             </button>
@@ -210,38 +210,38 @@ const LiveSharingModal = ({
                                             <p className="text-xs font-black text-orange-900 mb-1 flex items-center gap-1.5">
                                                 <span>🔒</span> 마이크 사용이 제한되었습니다
                                             </p>
-                                            <p className="text-[10px] text-orange-700 leading-relaxed mb-3">
+                                            <p className="text-xs text-orange-800 leading-relaxed mb-3">
                                                 관리자가 학생의 마이크 사용을 제한했습니다. 질문이 있다면 손을 들어 승인을 요청하세요.
                                             </p>
 
                                             {handRaiseStatus === 'idle' || handRaiseStatus === 'denied' ? (
                                                 <button
                                                     onClick={onRaiseHand}
-                                                    className="w-full bg-orange-500 text-white font-black py-2.5 rounded-xl shadow-lg shadow-orange-100 hover:bg-orange-600 active:scale-95 transition-all text-xs"
+                                                    className="w-full bg-orange-700 text-white font-black py-2.5 rounded-xl shadow-lg shadow-orange-100 hover:bg-orange-800 active:scale-95 transition-all text-xs"
                                                 >
                                                     ✋ 손들기 (발언권 요청)
                                                 </button>
                                             ) : handRaiseStatus === 'pending' ? (
                                                 <div className="flex gap-2">
-                                                    <div className="flex-1 bg-gray-200 text-gray-500 font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2">
+                                                    <div className="flex-1 bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2">
                                                         <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse" />
                                                         승인 대기 중...
                                                     </div>
                                                     <button
                                                         onClick={onLowerHand}
-                                                        className="px-4 bg-white text-gray-400 font-bold rounded-xl border border-gray-200 text-[10px]"
+                                                        className="px-4 bg-white text-gray-600 font-bold rounded-xl border border-gray-200 text-xs"
                                                     >
                                                         취소
                                                     </button>
                                                 </div>
                                             ) : (
-                                                <div className="bg-emerald-500 text-white font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-100 animate-bounce duration-1000">
+                                                <div className="bg-emerald-700 text-white font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-100 animate-bounce duration-1000">
                                                     <span>✅</span> 발언이 승인되었습니다!
                                                 </div>
                                             )}
                                         </div>
                                     ) : (
-                                        <div className="bg-emerald-50 rounded-2xl p-4 text-[11px] text-emerald-700 font-bold leading-relaxed border border-emerald-100">
+                                        <div className="bg-emerald-50 rounded-2xl p-4 text-xs text-emerald-700 font-bold leading-relaxed border border-emerald-100">
                                             🔓 현재 마이크 사용이 허용된 상태입니다. 자유롭게 질문하실 수 있습니다.
                                         </div>
                                     )}
@@ -261,7 +261,7 @@ const LiveSharingModal = ({
                                                     : '대기 중...'}
                                             </span>
                                         </div>
-                                        <span className="text-[10px] text-gray-400">클릭하여 확대</span>
+                                        <span className="text-xs text-gray-600">클릭하여 확대</span>
                                     </div>
 
                                     {/* 비디오 그리드 */}
@@ -282,7 +282,7 @@ const LiveSharingModal = ({
                                                     ref={(v) => { if (v) v.srcObject = localStream; }}
                                                     className={`w-full h-full object-cover ${isCameraFront ? 'scale-x-[-1]' : ''}`}
                                                 />
-                                                <div className="absolute top-2 left-2 bg-black/60 text-white text-[10px] font-bold px-2 py-1 rounded-lg backdrop-blur-md border border-white/20 flex items-center gap-1.5">
+                                                <div className="absolute top-2 left-2 bg-black/60 text-white text-xs font-bold px-2 py-1 rounded-lg backdrop-blur-md border border-white/20 flex items-center gap-1.5">
                                                     <div className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse" />
                                                     나 (Me)
                                                 </div>
@@ -307,7 +307,7 @@ const LiveSharingModal = ({
                                                     ref={(v) => { if (v) v.srcObject = stream; }}
                                                     className="w-full h-full object-cover"
                                                 />
-                                                <div className="absolute top-2 left-2 bg-black/60 text-white text-[10px] font-bold px-2 py-1 rounded-lg backdrop-blur-md border border-white/20 flex items-center gap-1.5">
+                                                <div className="absolute top-2 left-2 bg-black/60 text-white text-xs font-bold px-2 py-1 rounded-lg backdrop-blur-md border border-white/20 flex items-center gap-1.5">
                                                     <div className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse" />
                                                     {roomStatus === 'hosting' ? `참여자` : '교수님'}
                                                 </div>
@@ -321,7 +321,7 @@ const LiveSharingModal = ({
                                             <div className="relative bg-gray-100 rounded-2xl overflow-hidden aspect-video border border-dashed border-gray-300 flex items-center justify-center">
                                                 <div className="text-center">
                                                     <div className="text-2xl mb-1">👤</div>
-                                                    <p className="text-xs text-gray-400 font-bold">상대방 대기 중</p>
+                                                    <p className="text-xs text-gray-600 font-bold">상대방 대기 중</p>
                                                 </div>
                                             </div>
                                         )}
