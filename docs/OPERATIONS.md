@@ -8,7 +8,7 @@
 PRODUCT = Global Classroom / AI Interview Interpreter
 CANONICAL_SOURCE_REPOSITORY = skerishKang/global-classroom
 PRODUCT_ISSUE_TRACKER = skerishKang/global-classroom/issues
-PRODUCTION_HOST = Netlify
+PRODUCTION_HOST = Cloudflare Pages (https://classroom.padiem.net) + API server
 CURRENT_SOURCE_MIGRATION = NO
 CURRENT_BI_NUMBER_ASSIGNMENT = NO
 ```
@@ -102,7 +102,7 @@ fresh main
  -> PR
  -> exact-head review
  -> merge
- -> Netlify exact-commit verification
+ -> Pages exact-commit verification
  -> production smoke
 ```
 
