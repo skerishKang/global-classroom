@@ -20,7 +20,7 @@ test('헤더는 현재 모드별 액션을 노출하고 새창 액션은 제거�
   const interviewHeader = page.locator('header');
   await expect(interviewHeader.getByRole('button', { name: '대화 기록' })).toBeVisible();
   await expect(interviewHeader.getByRole('button', { name: '인터뷰 설정' })).toBeVisible();
-  await expect(interviewHeader.getByRole('button', { name: /로그인|Login|Google로 로그인/ })).toHaveCount(0);
+  await expect(interviewHeader.getByRole('button', { name: /로그인|Login|Google로 로그인/ })).toBeVisible();
 });
 
 test('새 대화 생성 시 로컬 세션이 증가하고, 대화 기록에서 선택한 세션을 불러온다', async ({ page }) => {
@@ -35,7 +35,7 @@ test('새 대화 생성 시 로컬 세션이 증가하고, 대화 기록에서 �
   expect(sessions.length).toBeGreaterThanOrEqual(2);
 
   await header.getByRole('button', { name: '대화 기록' }).click();
-  await expect(page.getByRole('heading', { name: '이전 히스토리' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '대화 기록' })).toBeVisible();
 
   const localCount = page.getByText(/이 브라우저에 자동 저장된 대화:/).first();
   const countText = (await localCount.innerText()).replace(/\s+/g, ' ');
@@ -44,14 +44,14 @@ test('새 대화 생성 시 로컬 세션이 증가하고, 대화 기록에서 �
   expect(Number(match![1])).toBeGreaterThanOrEqual(2);
 
   const targetTitle = String(sessions[0]?.title || '대화');
-  const historyModal = page.getByRole('heading', { name: '이전 히스토리' }).locator('..').locator('..');
+  const historyModal = page.getByRole('heading', { name: '대화 기록' }).locator('..').locator('..');
   await historyModal.getByRole('button').filter({ hasText: targetTitle }).first().click();
 
   const loadButton = historyModal.getByRole('button', { name: '불러오기' });
   await expect(loadButton).toBeEnabled();
   await loadButton.click();
 
-  await expect(page.getByRole('heading', { name: '이전 히스토리' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '대화 기록' })).toHaveCount(0);
 });
 
 test('페이지에 Loading... 텍스트가 노출되지 않는다', async ({ page }) => {

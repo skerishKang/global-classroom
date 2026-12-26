@@ -5,10 +5,11 @@ interface ToastSystemProps {
     toasts: Toast[];
     closeLabel: string;
     onDismiss: (id: string) => void;
+    inline?: boolean;
     cardInset?: 'controls' | 'input';
 }
 
-const ToastSystem: React.FC<ToastSystemProps> = ({ toasts, onDismiss, cardInset, closeLabel }) => {
+const ToastSystem: React.FC<ToastSystemProps> = ({ toasts, onDismiss, cardInset, closeLabel, inline }) => {
     if (toasts.length === 0) return null;
 
     // Clear the raised mic or the text entry row without moving the controls.
@@ -18,12 +19,13 @@ const ToastSystem: React.FC<ToastSystemProps> = ({ toasts, onDismiss, cardInset,
             ? 'bottom-[calc(9.5rem+env(safe-area-inset-bottom,0px))]'
             : 'bottom-24';
     return (
-        <div className={`fixed ${position} left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-max max-w-[90vw]`}>
+        <div className={inline ? 'mx-auto mb-2 flex w-full max-w-xl flex-col gap-2 text-left' : `fixed ${position} left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-max max-w-[90vw]`}>
             {toasts.map((toast) => (
                 <div
                     key={toast.id}
+                    role="status"
                     data-testid="app-toast"
-                    className={`px-4 py-3 rounded-2xl shadow-2xl border backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 duration-300 flex items-center justify-between gap-3 min-w-[280px] ${toast.type === 'success' ? 'bg-emerald-50/90 border-emerald-100 text-emerald-800' :
+                    className={`px-4 ${inline ? 'py-0.5 shadow-sm' : 'py-3 shadow-2xl'} rounded-2xl border backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 duration-300 flex items-center justify-between gap-3 min-w-[280px] ${toast.type === 'success' ? 'bg-emerald-50/90 border-emerald-100 text-emerald-800' :
                             toast.type === 'error' ? 'bg-red-50/90 border-red-100 text-red-800' :
                                 toast.type === 'warning' ? 'bg-orange-50/90 border-orange-100 text-orange-800' :
                                     'bg-white/90 border-gray-100 text-gray-800'

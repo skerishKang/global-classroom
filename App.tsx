@@ -791,7 +791,6 @@ setHistory((prev) => [...prev, newItem]);
 
   const {
     status: interviewLiveStatus,
-    backend: interviewBackend,
     start: startInterviewLive,
     stop: stopInterviewLive,
   } = useInterviewLive({
@@ -853,6 +852,8 @@ setHistory((prev) => [...prev, newItem]);
       return;
     }
 
+    // A failed session still owns the start guard. Release it before a user retry.
+    if (interviewLiveStatus === 'error') stopInterviewLive();
     setInterviewLiveError('');
     setInterviewLiveWarning('');
     void startInterviewLive().catch((liveError) => {
@@ -870,9 +871,9 @@ setHistory((prev) => [...prev, newItem]);
   const effectiveIsMicOn = interviewMode ? interviewLiveStatus === 'live' : isMicOn;
   const effectiveAnalyser = interviewMode ? null : analyser;
   const effectiveToggleMic = interviewMode ? toggleInterviewMic : toggleMic;
-  const effectiveConnect = interviewMode ? (() => { void startInterviewLive(); }) : connectToGemini;
+  const effectiveConnect = interviewMode ? toggleInterviewMic : connectToGemini;
   const effectiveErrorMessage = interviewMode
-    ? interviewLiveError || interviewLiveWarning
+    ? (interviewLiveError || interviewLiveWarning ? t.interviewUi.audioError : '')
     : errorMessage;
 
   const handleInterviewTextSubmit = useCallback((text: string, kind: 'text' | 'image' = 'text') => {
@@ -1106,9 +1107,9 @@ setHistory((prev) => [...prev, newItem]);
       setLangOutput(interviewMode
         ? (SUPPORTED_LANGUAGES.find(l => l.code === 'en') || SUPPORTED_LANGUAGES[1])
         : (SUPPORTED_LANGUAGES.find(l => l.code === 'vi') || SUPPORTED_LANGUAGES[1]));
-      enqueueToast(uiLangCode === 'ko' ? '새 대화가 시작되었습니다.' : 'New conversation started.', 'success');
+      enqueueToast(t.interviewUi.started, 'success');
     }
-  }, [history, handleNewConversation, interviewMode, uiLangCode, enqueueToast]);
+  }, [history, handleNewConversation, interviewMode, uiLangCode, enqueueToast, t]);
 
   const startSummaryRequest = (key: string, force = false) => {
     if (!force) {
@@ -1252,6 +1253,16 @@ setHistory((prev) => [...prev, newItem]);
   // unmounting them (UI-hide only; no Fullscreen API). Conversation list,
   // bottom controls, and the interview composer stay mounted.
   const interviewChromeHidden = interviewMode && isFocusMode;
+  const inlineNotice = interviewMode && !history.length;
+  const notices = (
+    <ToastSystem
+      inline={inlineNotice}
+      closeLabel={t.summaryClose}
+      toasts={toasts}
+      onDismiss={dismissToast}
+      cardInset={interviewMode || !history.length ? undefined : isTextInputOpen ? 'input' : 'controls'}
+    />
+  );
 
   return (
     <div className="flex flex-col h-screen h-[100dvh] bg-slate-50 font-sans text-gray-900 overflow-hidden">
@@ -1286,8 +1297,7 @@ setHistory((prev) => [...prev, newItem]);
         handleSummarize={handleSummarize}
         onNewConversation={handleNewConversationAction}
         interviewMode={interviewMode}
-        interviewBackend={interviewBackend}
-        interviewTargetBadge={formatTargetBadge(interviewTargets)}
+        profileMenuRef={profileMenuRef}
         onToggleInterviewMode={() => {
           const url = new URL(window.location.href);
           if (interviewMode) url.searchParams.delete('mode');
@@ -1329,6 +1339,7 @@ setHistory((prev) => [...prev, newItem]);
       )}
 
       <ConversationList
+        interviewNotice={inlineNotice ? notices : null}
         key={`list_${currentSessionId}`}
         analyser={effectiveAnalyser}
         isMicOn={effectiveIsMicOn}
@@ -1528,6 +1539,11 @@ setHistory((prev) => [...prev, newItem]);
       />
 
       <LiveSharingModal
+        signedIn={Boolean(user?.uid)}
+        requestLogin={requestLogin}
+        loginLabel={t.loginModalTitle}
+        loginRequired={t.interviewUi.loginRequired}
+        closeLabel={t.summaryClose}
         title={t.header.live}
         isOpen={isLiveModalOpen}
         onClose={() => setIsLiveModalOpen(false)}
@@ -1551,12 +1567,7 @@ setHistory((prev) => [...prev, newItem]);
         onDenyHandRaise={denyHandRaise}
       />
 
-      <ToastSystem
-        closeLabel={t.summaryClose}
-        toasts={toasts}
-        onDismiss={dismissToast}
-        cardInset={interviewMode || !history.length ? undefined : isTextInputOpen ? 'input' : 'controls'}
-      />
+      {!inlineNotice && notices}
 
     </div >
   );

@@ -2,6 +2,11 @@ import React, { useState } from 'react';
 
 type LiveSharingModalProps = {
     title: string;
+    signedIn: boolean;
+    requestLogin: () => void;
+    loginLabel: string;
+    loginRequired: string;
+    closeLabel: string;
     isOpen: boolean;
     onClose: () => void;
     roomId: string;
@@ -26,6 +31,11 @@ type LiveSharingModalProps = {
 
 const LiveSharingModal = ({
     title,
+    signedIn,
+    requestLogin,
+    loginLabel,
+    loginRequired,
+    closeLabel,
     isOpen,
     onClose,
     roomId,
@@ -52,7 +62,21 @@ const LiveSharingModal = ({
     const [error, setError] = useState('');
     const [isCameraFront, setIsCameraFront] = useState(true);
 
+    const [needsLogin, setNeedsLogin] = useState(false);
+
     if (!isOpen) return null;
+
+    const close = () => {
+        setNeedsLogin(false);
+        onClose();
+    };
+
+    // Guest room entry is supported. Only guard actions that need a member ID.
+    const memberAction = (action: () => void) => () => {
+        if (signedIn) return action();
+        setError('');
+        setNeedsLogin(true);
+    };
 
     const handleCreate = async () => {
         setIsBusy(true);
@@ -68,11 +92,12 @@ const LiveSharingModal = ({
 
     const handleJoin = async () => {
         if (!joinId.trim()) return;
+        setNeedsLogin(false);
         setIsBusy(true);
         setError('');
         try {
             await onJoin(joinId.trim());
-            onClose();
+            close();
         } catch (e: any) {
             setError(e.message || "방 입장 실패");
         } finally {
@@ -82,19 +107,27 @@ const LiveSharingModal = ({
 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="bg-white rounded-3xl w-full max-w-sm max-h-full overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200">
                 <div className="p-6">
                     <div className="flex justify-between items-center mb-6">
                         <h2 className="text-xl font-black text-gray-900 flex items-center gap-2">
                             <span className="text-2xl">📡</span> {title}
                         </h2>
-                        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1">
+                        <button onClick={close} aria-label={closeLabel} className="shrink-0 text-gray-600 hover:text-gray-900 p-1">
                             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                             </svg>
                         </button>
                     </div>
 
+                    {needsLogin && !signedIn && (
+                        <div data-testid="login-required" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 p-3 text-sm font-bold text-indigo-900">
+                            <span role="alert">{loginRequired}</span>
+                            <button type="button" onClick={requestLogin} className="min-h-11 rounded-xl bg-indigo-700 px-4 text-white hover:bg-indigo-800">
+                                {loginLabel}
+                            </button>
+                        </div>
+                    )}
                     {error && (
                         <div className="mb-4 p-3 bg-red-50 text-red-700 text-xs font-bold rounded-xl border border-red-100">
                             ⚠️ {error}
@@ -109,7 +142,7 @@ const LiveSharingModal = ({
                                     강의를 실시간으로 공유할 방을 만듭니다. 생성된 번호를 학생들에게 공유하세요.
                                 </p>
                                 <button
-                                    onClick={handleCreate}
+                                    onClick={memberAction(handleCreate)}
                                     disabled={isBusy}
                                     className="w-full bg-indigo-600 text-white font-black py-3 rounded-xl shadow-lg shadow-indigo-200 hover:bg-indigo-700 active:scale-95 transition-all text-sm disabled:opacity-50"
                                 >
@@ -218,7 +251,7 @@ const LiveSharingModal = ({
 
                                             {handRaiseStatus === 'idle' || handRaiseStatus === 'denied' ? (
                                                 <button
-                                                    onClick={onRaiseHand}
+                                                    onClick={memberAction(onRaiseHand)}
                                                     className="w-full bg-orange-700 text-white font-black py-2.5 rounded-xl shadow-lg shadow-orange-100 hover:bg-orange-800 active:scale-95 transition-all text-xs"
                                                 >
                                                     ✋ 손들기 (발언권 요청)
@@ -230,7 +263,7 @@ const LiveSharingModal = ({
                                                         승인 대기 중...
                                                     </div>
                                                     <button
-                                                        onClick={onLowerHand}
+                                                        onClick={memberAction(onLowerHand)}
                                                         className="px-4 bg-white text-gray-600 font-bold rounded-xl border border-gray-200 text-xs"
                                                     >
                                                         취소
@@ -334,7 +367,7 @@ const LiveSharingModal = ({
                             <div className="grid grid-cols-2 gap-2 mb-4">
                                 {!isVideoOn ? (
                                     <button
-                                        onClick={onStartVideo}
+                                        onClick={memberAction(onStartVideo)}
                                         className="col-span-2 bg-indigo-600 text-white font-black py-3.5 rounded-2xl shadow-lg shadow-indigo-100 hover:bg-indigo-700 active:scale-95 transition-all text-sm flex items-center justify-center gap-2"
                                     >
                                         <span className="text-xl">📹</span> 비디오 켜기
@@ -358,7 +391,10 @@ const LiveSharingModal = ({
                             </div>
 
                             <button
-                                onClick={onLeave}
+                                onClick={() => {
+                                    setNeedsLogin(false);
+                                    void onLeave();
+                                }}
                                 className="w-full bg-gray-50 text-gray-500 font-bold py-3 rounded-2xl hover:bg-gray-100 active:scale-95 transition-all text-xs"
                             >
                                 {roomStatus === 'hosting' ? '공유 종료하기' : '방 나가기'}

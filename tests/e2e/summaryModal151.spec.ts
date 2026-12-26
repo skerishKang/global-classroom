@@ -301,13 +301,13 @@ test('다른 기록을 불러오거나 새 대화를 시작하면 새로 요청�
 
     // Load another saved conversation from History.
     await page.locator('header button').filter({ hasText: /^K$/ }).click();
-    await page.getByRole('button', { name: '학습 기록', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '이전 히스토리' })).toBeVisible();
-    const historyHeading = page.getByRole('heading', { name: '이전 히스토리' });
+    await page.getByRole('button', { name: '대화 기록', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '대화 기록' })).toBeVisible();
+    const historyHeading = page.getByRole('heading', { name: '대화 기록' });
     const historyModal = historyHeading.locator('..').locator('..').locator('..');
     await historyModal.getByRole('button').filter({ hasText: 'Session A' }).first().click();
     await page.getByRole('button', { name: '불러오기' }).click();
-    await expect(page.getByRole('heading', { name: '이전 히스토리' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '대화 기록' })).toHaveCount(0);
     await summarizeButton(page).click();
     await expect(page.getByTestId('summary-content')).toContainText('Alpha question one');
     await expect.poll(() => calls.length).toBe(2);

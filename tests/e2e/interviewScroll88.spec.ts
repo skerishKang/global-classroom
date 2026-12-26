@@ -47,6 +47,8 @@ test('real wheel pauses Interview follow while new transcript and translations a
   await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
   await page.mouse.wheel(0, -610);
   await expect(pane).toHaveAttribute('data-following-latest', 'false');
+  // The wheel event pauses follow before the compositor applies its scroll.
+  await expect.poll(bottom).toBeGreaterThan(64);
   const paused = await pane.evaluate((el) => el.scrollTop);
 
   await send('A newly recognized English interview statement with delayed translation.');
@@ -68,6 +70,7 @@ test('real wheel pauses Interview follow while new transcript and translations a
   // Scrolling up again and back to bottom by wheel restores auto-follow.
   await page.mouse.wheel(0, -430);
   await expect(pane).toHaveAttribute('data-following-latest', 'false');
+  await expect.poll(bottom).toBeGreaterThan(64);
   await page.mouse.wheel(0, 2000);
   await expect.poll(bottom).toBeLessThanOrEqual(64);
   await expect(pane).toHaveAttribute('data-following-latest', 'true');

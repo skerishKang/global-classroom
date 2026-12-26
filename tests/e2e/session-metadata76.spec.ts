@@ -47,7 +47,7 @@ test('automatically indexes every saved local session and persists cached metada
   expect(stored[22].items).toHaveLength(0);
 
   await page.getByRole('button', { name: '대화 기록' }).click();
-  await expect(page.getByRole('heading', { name: '이전 히스토리' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '대화 기록' })).toBeVisible();
   await expect(page.getByTestId('history-session-summary')).toHaveCount(22);
   await expect(page.getByTestId('history-metadata-progress')).toContainText('22/22');
   await expect(page.getByText('Archived interview topic 0')).toBeVisible();
