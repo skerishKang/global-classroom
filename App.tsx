@@ -998,10 +998,12 @@ setHistory((prev) => [...prev, newItem]);
   // #154: copy announces success/failure in the app's own toast, and a merge offers
   // an inline "되돌리기" that only ever touches the conversation it happened in.
   const copyToClipboard = (text: string) => {
-    const done = () => enqueueToast(t.cardCopyDone || '복사했습니다.', 'success');
+    const done = () => {
+      if (!interviewMode) enqueueToast(t.cardCopyDone, 'success');
+    };
     const failed = (err?: unknown) => {
       if (err) console.error('Failed to copy text: ', err);
-      enqueueToast(t.cardCopyFailed || '복사하지 못했습니다. 직접 선택해 복사해 주세요.', 'error');
+      if (!interviewMode) enqueueToast(t.cardCopyFailed, 'error');
     };
     try {
       if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
@@ -1014,16 +1016,20 @@ setHistory((prev) => [...prev, newItem]);
     }
   };
 
-  const liveForUndoRef = useRef({ sessionId: currentSessionId, history });
-  liveForUndoRef.current = { sessionId: currentSessionId, history };
+  const liveForUndoRef = useRef({ sessionId: currentSessionId, history, editingItemId });
+  liveForUndoRef.current = { sessionId: currentSessionId, history, editingItemId };
   const notifyMerged = useCallback((undo: MergeUndo | null) => {
     if (!undo) return;
     enqueueToast(t.cardMerged || '문장을 합쳤습니다.', 'success', 8000, {
       label: t.cardUndo || '되돌리기',
       onClick: () => {
         const live = liveForUndoRef.current;
-        if (live.sessionId !== undo.sessionId || !live.history.some((item) => item.id === undo.mergedId)) {
+        if (live.sessionId !== undo.sessionId) {
           enqueueToast(t.cardUndoUnavailable || '다른 대화로 바뀌어 되돌릴 수 없습니다.', 'info');
+          return;
+        }
+        if (live.editingItemId === undo.merged.id || !live.history.includes(undo.merged)) {
+          enqueueToast(t.cardUndoChanged, 'info');
           return;
         }
         handleUndoMerge(undo);
@@ -1341,8 +1347,8 @@ setHistory((prev) => [...prev, newItem]);
         setEditTranslatedText={setEditTranslatedText}
         startEditing={startEditing}
         handleSaveEdit={handleSaveEditAction}
-        handleMergeWithAbove={mergeWithAboveAndNotify}
-        handleMergeWithBelow={mergeWithBelowAndNotify}
+        handleMergeWithAbove={interviewMode ? handleMergeWithAbove : mergeWithAboveAndNotify}
+        handleMergeWithBelow={interviewMode ? handleMergeWithBelow : mergeWithBelowAndNotify}
         handleSplitItem={handleSplitItem}
         copyToClipboard={copyToClipboard}
         playTTS={playTTS}
@@ -1540,7 +1546,11 @@ setHistory((prev) => [...prev, newItem]);
         onDenyHandRaise={denyHandRaise}
       />
 
-      <ToastSystem toasts={toasts} onDismiss={dismissToast} />
+      <ToastSystem
+        toasts={toasts}
+        onDismiss={dismissToast}
+        cardInset={interviewMode || !history.length ? undefined : isTextInputOpen ? 'input' : 'controls'}
+      />
 
     </div >
   );

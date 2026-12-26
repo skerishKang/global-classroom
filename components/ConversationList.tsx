@@ -108,6 +108,12 @@ const ConversationList: React.FC<ConversationListProps> = ({
         : history.length;
     const visibleStart = interviewMode ? Math.max(0, visibleEnd - INTERVIEW_PAGE_SIZE - olderRowCount) : 0;
     const visibleHistory = interviewMode ? history.slice(visibleStart, visibleEnd) : history;
+    // Reserve one inset for the controls and a card notice. Stacking a second
+    // spacer here used to scroll the first line of a short conversation away.
+    const hasClassroomCards = !interviewMode && history.length > 0;
+    const bottomPadding = hasClassroomCards
+        ? (extraBottomInset ? 'pb-[calc(20rem+env(safe-area-inset-bottom,0px))]' : 'pb-[calc(15rem+env(safe-area-inset-bottom,0px))]')
+        : (extraBottomInset ? 'pb-[14.5rem]' : 'pb-40 md:pb-24');
 
     // Scroll-follow shared by both modes (#126): general mode reuses the
     // interview pause-on-scroll-up / resume-near-bottom behaviour instead of
@@ -205,6 +211,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
     const [menuPlacement, setMenuPlacement] = useState<'down' | 'up'>('down');
     const menuRef = useRef<HTMLDivElement | null>(null);
     const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+    const menuRowRef = useRef<HTMLDivElement | null>(null);
     const closeMenu = () => {
         setOpenMenuId(null);
         setMenuPlacement('down');
@@ -240,12 +247,14 @@ const ConversationList: React.FC<ConversationListProps> = ({
         if (!openMenuId) return;
         const menu = menuRef.current;
         const button = menuButtonRef.current;
+        const row = menuRowRef.current;
         const pane = historyRef.current;
-        if (!menu || !button || !pane) return;
+        if (!menu || !button || !row || !pane) return;
         const paneRect = pane.getBoundingClientRect();
         const footer = document.querySelector('div.fixed.bottom-0');
         const footerTop = footer ? footer.getBoundingClientRect().top : window.innerHeight;
-        const limitBottom = Math.min(footerTop, paneRect.bottom);
+        // The microphone rises above the bar when the input row is closed.
+        const limitBottom = Math.min(footerTop - (extraBottomInset ? 0 : 40), paneRect.bottom);
         const buttonRect = button.getBoundingClientRect();
         const menuHeight = menu.getBoundingClientRect().height;
         const spaceBelow = limitBottom - buttonRect.bottom;
@@ -255,9 +264,34 @@ const ConversationList: React.FC<ConversationListProps> = ({
             setMenuPlacement(next);
             return;
         }
+        // Reserve the measured space so the menu never masks either sentence.
+        // When opening upward, keep the button under the user's finger.
+        const gap = menuHeight + 8;
+        const padding = next === 'up' ? 'paddingTop' : 'paddingBottom';
+        const oldTop = pane.scrollTop;
+        const card = row.closest('[data-testid="conversation-card"]');
+        const sibling = card?.nextElementSibling;
+        const keepNextVisible = sibling && sibling.getBoundingClientRect().bottom <= limitBottom;
+        row.style[padding] = `${gap}px`;
+        if (next === 'up') {
+            pane.scrollTop += gap;
+        } else if (card && keepNextVisible) {
+            // Keep the next visible card's buttons clear of the microphone.
+            const spare = card.getBoundingClientRect().top - paneRect.top - 4;
+            const overflow = sibling.getBoundingClientRect().bottom - limitBottom;
+            pane.scrollTop += Math.max(0, Math.min(spare, overflow));
+        }
+        const menuTop = pane.scrollTop;
         const first = menu.querySelector<HTMLElement>('[role="menuitem"]');
-        if (first && !menu.contains(document.activeElement)) first.focus();
-    }, [openMenuId, menuPlacement, historyRef]);
+        if (first && !menu.contains(document.activeElement)) first.focus({ preventScroll: true });
+        return () => {
+            // A merge may already have clamped the scroll position. Subtracting
+            // the menu offset again would look like an intentional scroll up.
+            const stayedAtMenu = pane.scrollTop === menuTop;
+            row.style[padding] = '';
+            if (stayedAtMenu && menuTop !== oldTop) pane.scrollTop = oldTop;
+        };
+    }, [openMenuId, menuPlacement, historyRef, extraBottomInset, uiLangCode]);
 
     const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -339,7 +373,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                 data-testid="conversation-scroll"
                 data-following-latest={String(isFollowingLatest)}
                 style={{ overflowAnchor: 'none', scrollBehavior: 'auto' }}
-                className={`flex-1 overflow-y-auto p-4 ${extraBottomInset ? 'pb-[14.5rem]' : 'pb-40 md:pb-24'} z-10 relative`}
+                className={`flex-1 overflow-y-auto p-4 ${bottomPadding} z-10 relative`}
             >
                 {history.length === 0 && !currentTurnText && !currentTurnTranslation && (
                     <div className="h-full flex flex-col items-center justify-start text-gray-600 text-center px-4 overflow-y-auto py-0">
@@ -509,10 +543,10 @@ const ConversationList: React.FC<ConversationListProps> = ({
                             // of the translation box (never floating over the text).
                             const isFirstCard = itemIndex === 0;
                             const isLastCard = itemIndex === visibleHistory.length - 1;
-                            const hasTranslation = Boolean(item.translated);
+                            const hasTranslation = Boolean(item.translated?.trim());
                             const menuOpen = openMenuId === item.id;
                             const hasMenu = hasTranslation || !isFirstCard || !isLastCard;
-                            const actionButton = 'inline-flex min-h-11 sm:min-h-9 items-center gap-1 rounded-full px-2 text-xs font-bold transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1';
+                            const actionButton = 'inline-flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center gap-1 rounded-full px-1.5 sm:px-2 text-xs font-bold transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1';
                             const quietAction = `${actionButton} text-gray-600 hover:bg-indigo-50 hover:text-indigo-700`;
                             const menuItemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-gray-700 transition-colors hover:bg-indigo-50 hover:text-indigo-700 focus-visible:bg-indigo-50 focus-visible:text-indigo-700 focus-visible:outline-none sm:min-h-9';
                             return (
@@ -559,7 +593,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                     ) : (
                                         <>
                                             {!isOutputOnly && (
-                                                <div data-testid="card-original" className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed text-gray-800 shadow-sm md:px-4 md:py-2.5 md:text-base">
+                                                <div data-testid="card-original" className="wrap-anywhere rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed text-gray-800 shadow-sm md:px-4 md:py-2.5 md:text-base">
                                                     {item.original}
                                                 </div>
                                             )}
@@ -581,11 +615,11 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                             </span>
                                                         )}
                                                         {hasTranslation && (
-                                                            <span data-testid="card-translated-text" className="block whitespace-pre-wrap font-medium text-indigo-900">
+                                                            <span data-testid="card-translated-text" className="block wrap-anywhere whitespace-pre-wrap font-medium text-indigo-900">
                                                                 {item.translated}
                                                             </span>
                                                         )}
-                                                        <div className={`${hasTranslation ? 'mt-1.5' : ''} flex items-center justify-end gap-0.5 sm:gap-1`} data-testid="card-actions">
+                                                        <div ref={menuOpen ? menuRowRef : undefined} className={`${hasTranslation ? 'mt-1.5' : ''} flex items-center justify-end gap-0.5 sm:gap-1`} data-testid="card-actions">
                                                             {hasTranslation && (
                                                                 <button
                                                                     type="button"
@@ -663,6 +697,10 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                             data-testid="card-menu"
                                                                             data-placement={menuPlacement}
                                                                             onKeyDown={handleMenuKeyDown}
+                                                                            onBlur={(event) => {
+                                                                                const next = event.relatedTarget;
+                                                                                if (next !== menuButtonRef.current && !event.currentTarget.contains(next)) closeMenu();
+                                                                            }}
                                                                             className={`absolute right-0 z-40 w-max min-w-[10.5rem] max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white p-1 shadow-xl ${menuPlacement === 'up' ? 'bottom-full mb-1' : 'top-full mt-1'}`}
                                                                         >
                                                                             {hasTranslation && (
@@ -670,7 +708,11 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                                     type="button"
                                                                                     role="menuitem"
                                                                                     data-testid="menu-copy-both"
-                                                                                    onClick={() => { closeMenu(); copyToClipboard(`${item.original}\n${item.translated}`); }}
+                                                                                    onClick={() => {
+                                                                                        menuButtonRef.current?.focus();
+                                                                                        closeMenu();
+                                                                                        copyToClipboard(`${item.original}\n${item.translated}`);
+                                                                                    }}
                                                                                     className={menuItemClass}
                                                                                 >
                                                                                     <CopyIcon />
@@ -1219,7 +1261,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                         )
                     )}
                 </div>
-                <div className={interviewMode ? "h-48" : "h-40"}></div> {/* Spacer for fixed interview composer + bottom bar */}
+                {!hasClassroomCards && <div className={interviewMode ? 'h-48' : 'h-40'} />}
             </div>
 
             {interviewMode && !isFollowingLatest && pendingNewRows > 0 && (

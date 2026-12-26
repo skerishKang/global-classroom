@@ -45,7 +45,13 @@ test('general mode follow follows, pauses on wheel-up, resumes, and honours the 
   for (let i = 0; i < 12; i++) {
     await send(`General classroom statement ${i}: explain clearly how this works while keeping the translation relevant.`);
   }
-  await expect(page.getByText(/General classroom statement 11/)).toBeVisible();
+  // The translated text also contains the original. Check both explicitly and
+  // let the new action rows finish changing the layout before using the wheel.
+  const originals = pane.getByTestId('card-original');
+  const translations = pane.getByTestId('card-translated-text');
+  await expect(originals.filter({ hasText: /General classroom statement 11/ })).toBeVisible();
+  await expect(translations).toHaveCount(12);
+  await expect(translations.last()).toContainText('KO:General classroom statement 11');
   await expect.poll(bottom).toBeLessThanOrEqual(64);
   await expect(pane).toHaveAttribute('data-following-latest', 'true');
 
@@ -55,12 +61,17 @@ test('general mode follow follows, pauses on wheel-up, resumes, and honours the 
   await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
   await page.mouse.wheel(0, -610);
   await expect(pane).toHaveAttribute('data-following-latest', 'false');
+  // Wheel intent pauses follow before the browser commits the scroll offset.
+  await expect.poll(bottom).toBeGreaterThan(64);
   const pausedTop = await pane.evaluate((el) => el.scrollTop);
 
   await send('A newly translated general statement while the user reads above.');
-  await expect(page.getByText(/A newly translated general statement/)).toBeVisible();
+  await expect(originals.filter({ hasText: /A newly translated general statement/ })).toBeVisible();
   await expect(page.getByTestId('scroll-latest-button')).toBeVisible();
   await expect.poll(async () => pane.evaluate((el) => el.scrollTop)).toBe(pausedTop);
+  await expect(translations.last()).toContainText('KO:A newly translated general statement');
+  await expect(pane).toHaveAttribute('data-following-latest', 'false');
+  expect(await pane.evaluate((el) => el.scrollTop)).toBe(pausedTop);
 
   // "최신으로" button resumes following at the bottom.
   await page.getByTestId('scroll-latest-button').click();
@@ -73,6 +84,7 @@ test('general mode follow follows, pauses on wheel-up, resumes, and honours the 
   await page.mouse.move(nextBounds!.x + nextBounds!.width / 2, nextBounds!.y + nextBounds!.height / 2);
   await page.mouse.wheel(0, -430);
   await expect(pane).toHaveAttribute('data-following-latest', 'false');
+  await expect.poll(bottom).toBeGreaterThan(64);
   await page.mouse.wheel(0, 2000);
   await expect.poll(bottom).toBeLessThanOrEqual(64);
   await expect(pane).toHaveAttribute('data-following-latest', 'true');
@@ -82,7 +94,8 @@ test('general mode follow follows, pauses on wheel-up, resumes, and honours the 
   await expect(pane).toHaveAttribute('data-following-latest', 'false');
   const lockedTop = await pane.evaluate((el) => el.scrollTop);
   await send('Another statement while auto-scroll is explicitly turned off.');
-  await expect(page.getByText(/Another statement while auto-scroll/)).toBeVisible();
+  await expect(originals.filter({ hasText: /Another statement while auto-scroll/ })).toBeVisible();
+  await expect(translations.last()).toContainText('KO:Another statement while auto-scroll');
   await expect.poll(async () => pane.evaluate((el) => el.scrollTop)).toBe(lockedTop);
   await expect(page.getByTestId('scroll-latest-button')).toHaveCount(0);
 

@@ -4,13 +4,20 @@ import { Toast } from '../hooks/useToast';
 interface ToastSystemProps {
     toasts: Toast[];
     onDismiss: (id: string) => void;
+    cardInset?: 'controls' | 'input';
 }
 
-const ToastSystem: React.FC<ToastSystemProps> = ({ toasts, onDismiss }) => {
+const ToastSystem: React.FC<ToastSystemProps> = ({ toasts, onDismiss, cardInset }) => {
     if (toasts.length === 0) return null;
 
+    // Clear the raised mic or the text entry row without moving the controls.
+    const position = cardInset === 'input'
+        ? 'bottom-[calc(14rem+env(safe-area-inset-bottom,0px))]'
+        : cardInset === 'controls'
+            ? 'bottom-[calc(9.5rem+env(safe-area-inset-bottom,0px))]'
+            : 'bottom-24';
     return (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-auto max-w-[90vw]">
+        <div className={`fixed ${position} left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-max max-w-[90vw]`}>
             {toasts.map((toast) => (
                 <div
                     key={toast.id}

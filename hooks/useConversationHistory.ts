@@ -19,8 +19,8 @@ interface UseConversationHistoryProps {
 /** #154: what one merge replaced, so the "되돌리기" action can put both cards back. */
 export interface MergeUndo {
     sessionId: string;
-    mergedId: string;
-    items: ConversationItem[];
+    merged: ConversationItem;
+    items: [ConversationItem, ConversationItem];
 }
 
 export function useConversationHistory({ onSaveFailure }: UseConversationHistoryProps = {}) {
@@ -225,60 +225,42 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
         setHistoryRenderLimit(HISTORY_RENDER_STEP);
     }, []);
 
-    const handleMergeWithAbove = useCallback((id: string): MergeUndo | null => {
+    const mergePair = useCallback((firstIndex: number): MergeUndo | null => {
+        const first = history[firstIndex];
+        const second = history[firstIndex + 1];
+        if (!first || !second) return null;
+        const merged: ConversationItem = {
+            ...first,
+            original: (first.original + ' ' + second.original).trim(),
+            translated: ((first.translated || '') + ' ' + (second.translated || '')).trim(),
+            updatedAt: Date.now(),
+        };
         setHistory(prev => {
-            const idx = prev.findIndex(item => item.id === id);
-            if (idx <= 0) return prev;
-            const current = prev[idx];
-            const above = prev[idx - 1];
-            const merged: ConversationItem = {
-                ...above,
-                original: (above.original + ' ' + current.original).trim(),
-                translated: ((above.translated || '') + ' ' + (current.translated || '')).trim(),
-                updatedAt: Date.now(),
-            };
-            const next = [...prev];
-            next.splice(idx - 1, 2, merged);
-            return next;
-        });
-        const idxNow = history.findIndex(item => item.id === id);
-        if (idxNow <= 0) return null;
-        const above = history[idxNow - 1];
-        const current = history[idxNow];
-        return { sessionId: currentSessionId, mergedId: above.id, items: [above, current] };
-    }, [history, currentSessionId]);
-
-    const handleMergeWithBelow = useCallback((id: string): MergeUndo | null => {
-        setHistory(prev => {
-            const idx = prev.findIndex(item => item.id === id);
-            if (idx === -1 || idx === prev.length - 1) return prev;
-            const current = prev[idx];
-            const below = prev[idx + 1];
-            const merged: ConversationItem = {
-                ...current,
-                original: (current.original + ' ' + below.original).trim(),
-                translated: ((current.translated || '') + ' ' + (below.translated || '')).trim(),
-                updatedAt: Date.now(),
-            };
+            const idx = prev.indexOf(first);
+            if (idx < 0 || prev[idx + 1] !== second) return prev;
             const next = [...prev];
             next.splice(idx, 2, merged);
             return next;
         });
-        const idxNow = history.findIndex(item => item.id === id);
-        if (idxNow === -1 || idxNow >= history.length - 1) return null;
-        const current = history[idxNow];
-        const below = history[idxNow + 1];
-        return { sessionId: currentSessionId, mergedId: current.id, items: [current, below] };
+        return { sessionId: currentSessionId, merged, items: [first, second] };
     }, [history, currentSessionId]);
 
-    /** #154: put the two merged cards back exactly where the merged one is now. */
+    const handleMergeWithAbove = useCallback((id: string) => {
+        return mergePair(history.findIndex(item => item.id === id) - 1);
+    }, [history, mergePair]);
+
+    const handleMergeWithBelow = useCallback((id: string) => {
+        return mergePair(history.findIndex(item => item.id === id));
+    }, [history, mergePair]);
+
     const handleUndoMerge = useCallback((undo: MergeUndo) => {
         if (undo.sessionId !== currentSessionIdRef.current) return;
         setHistory(prev => {
-            const idx = prev.findIndex(item => item.id === undo.mergedId);
+            // Recheck the exact merged row in the updater. An edit or another
+            // merge can reuse its id, but must never be replaced by this undo.
+            const idx = prev.indexOf(undo.merged);
             if (idx === -1) return prev;
             const next = [...prev];
-            // Sentences that arrived after the merge stay in place after the two restored cards.
             next.splice(idx, 1, ...undo.items);
             return next;
         });

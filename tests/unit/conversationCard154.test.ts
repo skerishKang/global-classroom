@@ -5,7 +5,7 @@ const CARD_KEYS = [
     'cardEditOriginal', 'cardEditTranslation', 'cardSplitHere', 'cardCancel', 'cardSave',
     'cardPlay', 'cardStop', 'cardCopy', 'cardEdit', 'cardMore', 'cardCopyBoth',
     'cardMergeAbove', 'cardMergeBelow', 'cardUndo', 'cardCopyDone', 'cardCopyFailed',
-    'cardMerged', 'cardUndoUnavailable',
+    'cardMerged', 'cardUndoUnavailable', 'cardUndoChanged',
 ] as const;
 
 const NINE = ['ko', 'en', 'ja', 'zh', 'vi', 'es', 'fr', 'de', 'ru'];

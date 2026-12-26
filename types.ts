@@ -183,6 +183,7 @@ export interface TranslationMap {
   cardCopyFailed: string;
   cardMerged: string;
   cardUndoUnavailable: string;
+  cardUndoChanged: string;
   answerAutoExpand: string;
   answerAutoExpandHint: string;
   guideTitle: string;

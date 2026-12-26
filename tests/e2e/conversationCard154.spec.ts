@@ -35,7 +35,7 @@ type OpenOptions = {
     sessions: SeedSession[];
     lang?: string;
     viewport?: { width: number; height: number };
-    signedIn?: boolean;
+    touch?: boolean;
     translateDelayMs?: number;
     copyFail?: boolean;
     path?: string;
@@ -43,7 +43,12 @@ type OpenOptions = {
 };
 
 async function openApp(browser: Browser, options: OpenOptions) {
-    const context = await browser.newContext({ baseURL: BASE_URL, serviceWorkers: 'block', viewport: options.viewport || { width: 390, height: 844 } });
+    const context = await browser.newContext({
+        baseURL: BASE_URL,
+        serviceWorkers: 'block',
+        viewport: options.viewport || { width: 390, height: 844 },
+        ...(options.touch ? { hasTouch: true, isMobile: true } : {}),
+    });
     const page = await context.newPage();
     const lang = options.lang || 'ko';
     await page.addInitScript(({ sessions, langValue, copyFail }) => {
@@ -65,9 +70,7 @@ async function openApp(browser: Browser, options: OpenOptions) {
         });
     }, { sessions: options.sessions, langValue: lang, copyFail: Boolean(options.copyFail) });
     await page.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (route) => route.abort());
-    await page.route('**/auth/me', (route) => route.fulfill(options.signedIn
-        ? { status: 200, contentType: 'application/json', body: JSON.stringify({ authenticated: true, isAdmin: false, user: { ref: '0123456789ab', name: 'Kim Minseo', picture: '', email: 'member@example.test', emailVerified: true } }) }
-        : { status: 401, contentType: 'application/json', body: JSON.stringify({ authenticated: false }) }));
+    await page.route('**/auth/me', route => route.fulfill({ status: 401, json: { authenticated: false } }));
     await page.route('**/live-token', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: 'stub' }) }));
     await page.route('**/api/**', async (route) => {
         const url = new URL(route.request().url());
@@ -271,6 +274,23 @@ test('복사는 번역만, 더보기의 원문과 번역 복사는 둘 다 복�
     await context.close();
 });
 
+test('390 터치 화면에서 마우스 없이 번역과 원문을 복사한다', async ({ browser }) => {
+    const { context, page } = await openApp(browser, { touch: true, sessions: [session('s1', '터치', threeCards())] });
+    try {
+        const middle = cards(page).nth(1);
+        await middle.getByTestId('card-copy').tap();
+        await expect(page.getByTestId('app-toast')).toHaveText('복사했습니다.');
+        await middle.getByTestId('card-more').tap();
+        await page.getByTestId('menu-copy-both').tap();
+        expect(await copiedTexts(page)).toEqual([
+            '가운데 있는 두 번째 문장입니다.',
+            'Second sentence in the middle.\n가운데 있는 두 번째 문장입니다.',
+        ]);
+    } finally {
+        await context.close();
+    }
+});
+
 test('복사에 실패하면 실패 알림이 보인다', async ({ browser }) => {
     const { context, page } = await openApp(browser, { copyFail: true, sessions: [session('s1', '복사 실패', [
         makeItem('a1', 'First sentence of the lesson.', '수업의 첫 번째 문장입니다.', 1),
@@ -286,6 +306,18 @@ test('복사에 실패하면 실패 알림이 보인다', async ({ browser }) =>
 // 3. More menu: open/close, Esc, outside click, keyboard, one at a time
 // ---------------------------------------------------------------------------------------
 
+async function expectMenuClearOfContent(page: Page) {
+    const overlaps = await page.getByTestId('card-menu').evaluate(menu => {
+        const m = menu.getBoundingClientRect();
+        const content = document.querySelectorAll('[data-testid="card-original"], [data-testid="card-translated-text"], [data-testid="card-actions"] button:not([role="menuitem"])');
+        return Array.from(content).filter(el => {
+            const b = el.getBoundingClientRect();
+            return b.left < m.right && b.right > m.left && b.top < m.bottom && b.bottom > m.top;
+        }).map(el => el.getAttribute('data-testid'));
+    });
+    expect(overlaps).toEqual([]);
+}
+
 test('더보기 메뉴는 열기·닫기·Esc·바깥 누르기·키보드로 동작하고 한 번에 하나만 열린다', async ({ browser }) => {
     const { context, page } = await openApp(browser, { sessions: [session('s1', '메뉴 시험', threeCards())] });
 
@@ -293,6 +325,9 @@ test('더보기 메뉴는 열기·닫기·Esc·바깥 누르기·키보드로 �
     await openMenu(page, 1);
     await expect(cards(page).nth(1).getByTestId('card-more')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByRole('menuitem')).toHaveCount(3);
+    const micTop = await page.getByTitle('마이크 켜기').evaluate(el => el.getBoundingClientRect().top);
+    const lastRow = cards(page).last().getByTestId('card-actions');
+    expect(await lastRow.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(micTop);
     await cards(page).nth(0).getByTestId('card-more').click();
     await expect(page.getByTestId('card-menu')).toHaveCount(1);
     await expect(cards(page).nth(1).getByTestId('card-more')).toHaveAttribute('aria-expanded', 'false');
@@ -395,6 +430,7 @@ test('맨 아래 카드와 화면 아래쪽 카드의 더보기 메뉴가 아래
         expect(geo.menuBottom, `${label}: menu bottom ${geo.menuBottom} must stay above the footer/input top ${geo.fixedTop}`).toBeLessThanOrEqual(geo.fixedTop + 0.5);
         expect(geo.menuTop, `${label}: menu top inside viewport`).toBeGreaterThanOrEqual(0);
         expect(geo.points, `${label}: menu hit-test points`).toEqual([true, true, true]);
+        await expectMenuClearOfContent(page);
     };
 
     // Scrolled to the very bottom: the last card's menu is fully above the bottom controls.
@@ -450,6 +486,17 @@ test('맨 아래 카드와 화면 아래쪽 카드의 더보기 메뉴가 아래
     await openMenu(page, 3);
     await expect.poll(async () => (await readMenuGeo()).placement, { message: 'low card (input open) placement' }).toBe('up');
     await expectNotCovered('low card, open input');
+    await page.keyboard.press('Escape');
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+    for (const open of [true, false]) {
+        if (!open) await page.getByTestId('text-input-toggle').click();
+        await expect(page.locator('#translation-input')).toHaveCount(open ? 1 : 0);
+        await scrollBottom();
+        await openMenu(page, many.length - 1);
+        await expectNotCovered(`1024 last card, input open: ${open}`);
+        await page.keyboard.press('Escape');
+    }
     await context.close();
 });
 
@@ -562,6 +609,166 @@ test('다른 대화로 바뀐 뒤 되돌리기를 누르면 다른 대화에는 
 });
 
 // ---------------------------------------------------------------------------------------
+// Older undo actions must not replace a newer version of the same card.
+for (const change of ['수정 저장', '수정 중', '다시 합치기'] as const) {
+    test(`합친 카드 ${change} 뒤에는 이전 되돌리기가 내용을 덮어쓰지 않는다`, async ({ browser }) => {
+        const { context, page } = await openApp(browser, { sessions: [session('s1', '되돌리기', threeCards())] });
+        try {
+            await openMenu(page, 1);
+            await page.getByTestId('menu-merge-above').click();
+            await expect(cards(page)).toHaveCount(2);
+            const first = cards(page).first();
+            const undo = page.getByTestId('toast-action');
+            if (change === '다시 합치기') {
+                await openMenu(page, 0);
+                await page.getByTestId('menu-merge-below').click();
+                await expect(undo).toHaveCount(2);
+                await expect(cards(page)).toHaveCount(1);
+            } else {
+                await first.getByTestId('card-edit').click();
+                await first.getByRole('textbox', { name: '번역 결과' }).fill('직접 고친 번역');
+                if (change === '수정 저장') {
+                    await first.getByRole('button', { name: '저장', exact: true }).click();
+                    await expect(first.getByTestId('card-translated-text')).toHaveText('직접 고친 번역');
+                }
+            }
+            const before = await cardContent(page);
+            await undo.first().click();
+            expect(await cardContent(page)).toEqual(before);
+            await expect(page.getByTestId('app-toast').filter({ hasText: '문장이 바뀌어 되돌릴 수 없습니다.' })).toBeVisible();
+            if (change === '수정 중') {
+                await expect(first.getByRole('textbox', { name: '번역 결과' })).toHaveValue('직접 고친 번역');
+            } else if (change === '다시 합치기') {
+                await undo.click();
+                await expect(cards(page)).toHaveCount(2);
+                await expect(first.getByTestId('card-original')).toHaveText('First sentence of the lesson. Second sentence in the middle.');
+                await expect(cards(page).last().getByTestId('card-original')).toHaveText('Third and last sentence.');
+            }
+        } finally {
+            await context.close();
+        }
+    });
+}
+
+test('빈 번역과 공백뿐인 번역은 재생·복사 없이 수정과 합치기만 제공한다', async ({ browser }) => {
+    const { context, page } = await openApp(browser, { sessions: [session('s1', '빈 번역', [
+        makeItem('empty', 'No translation.', '', 1),
+        makeItem('spaces', 'Whitespace.', '  \n ', 2),
+    ])] });
+    try {
+        for (let i = 0; i < 2; i += 1) {
+            const card = cards(page).nth(i);
+            await expect(card.getByTestId('card-edit')).toBeVisible();
+            await expect(card.getByTestId('card-play')).toHaveCount(0);
+            await expect(card.getByTestId('card-copy')).toHaveCount(0);
+            await openMenu(page, i);
+            await expect(page.getByTestId('menu-copy-both')).toHaveCount(0);
+            await expect(page.getByRole('menuitem')).toHaveCount(1);
+            await page.keyboard.press('Escape');
+        }
+    } finally {
+        await context.close();
+    }
+});
+
+test('긴 낱말도 카드 안에서 줄을 바꾸고 휴대폰 단추의 너비와 높이가 모두 44px 이상이다', async ({ browser }) => {
+    const token = 'abcdefghij'.repeat(9);
+    const { context, page } = await openApp(browser, {
+        viewport: { width: 360, height: 800 },
+        sessions: [session('s1', '긴 낱말', [makeItem('long', token, token, 1)])],
+    });
+    try {
+        const sizes = await page.getByTestId('card-actions').getByRole('button').evaluateAll(buttons =>
+            buttons.map(button => Math.min(button.getBoundingClientRect().width, button.getBoundingClientRect().height)));
+        expect(sizes).toHaveLength(4);
+        expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44);
+        for (const id of ['card-original', 'card-translated-text', 'conversation-scroll']) {
+            expect(await page.getByTestId(id).evaluate(el => el.scrollWidth - el.clientWidth), id).toBeLessThanOrEqual(1);
+        }
+    } finally {
+        await context.close();
+    }
+});
+
+test('더보기에서 Tab으로 나가면 메뉴가 닫히고 단축키로 복사하면 단추에 초점이 돌아온다', async ({ browser }) => {
+    const { context, page } = await openApp(browser, { sessions: [session('s1', '키보드', threeCards())] });
+    try {
+        const first = cards(page).first();
+        await first.getByTestId('card-edit').focus();
+        await page.keyboard.press('Tab');
+        await expect(first.getByTestId('card-more')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('End');
+        await expect(page.getByTestId('menu-merge-below')).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(cards(page).nth(1).getByTestId('card-play')).toBeFocused();
+        await expect(page.getByTestId('card-menu')).toHaveCount(0);
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Space');
+        await expect(page.getByTestId('menu-copy-both')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(first.getByTestId('card-more')).toBeFocused();
+        expect(await copiedTexts(page)).toEqual(['First sentence of the lesson.\n수업의 첫 번째 문장입니다.']);
+    } finally {
+        await context.close();
+    }
+});
+
+test('1024에서 합친 뒤 카드 높이가 줄어도 자동 스크롤은 유지된다', async ({ browser }) => {
+    const { context, page } = await openApp(browser, {
+        viewport: { width: 1024, height: 768 },
+        sessions: [session('s1', '끝 위치', threeCards())],
+    });
+    try {
+        const pane = page.getByTestId('conversation-scroll');
+        await expect(pane).toHaveAttribute('data-following-latest', 'true');
+        await openMenu(page, 1);
+        await page.getByTestId('menu-merge-above').click();
+        await expect(cards(page)).toHaveCount(2);
+        await expect.poll(() => pane.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBe(0);
+        await expect(pane).toHaveAttribute('data-following-latest', 'true');
+        await expect(page.getByTestId('scroll-latest-button')).toHaveCount(0);
+    } finally {
+        await context.close();
+    }
+});
+
+test('합치기 알림은 마이크와 열린 입력칸을 가리지 않는다', async ({ browser }) => {
+    const { context, page } = await openApp(browser, { sessions: [session('s1', '알림', threeCards())] });
+    try {
+        await openMenu(page, 1);
+        await page.getByTestId('menu-merge-above').click();
+        const toast = page.getByTestId('app-toast');
+        await expect(toast.getByTestId('toast-action')).toBeVisible();
+        const toastBottom = () => toast.evaluate(el => el.getBoundingClientRect().bottom);
+        for (const width of [390, 1024]) {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+            const mic = page.locator('div.fixed.bottom-0').getByTitle('마이크 켜기');
+            expect(await toastBottom()).toBeLessThan(await mic.evaluate(el => el.getBoundingClientRect().top));
+            await page.getByTestId('text-input-toggle').click();
+            await expect(page.locator('#translation-input')).toBeVisible();
+            expect(await toastBottom()).toBeLessThan(await page.locator('div.fixed.bottom-0').evaluate(el => el.getBoundingClientRect().top));
+            await page.getByTestId('text-input-toggle').click();
+        }
+        await toast.getByTestId('toast-action').click();
+        await expect(cards(page)).toHaveCount(3);
+    } finally {
+        await context.close();
+    }
+});
+
+test('원문을 숨긴 뒤 세 번역이 모두 들어가면 첫 문장도 잘리지 않는다', async ({ browser }) => {
+    const { context, page } = await openApp(browser, { sessions: [session('s1', '첫 문장', threeCards())] });
+    try {
+        await page.locator('header button[title*="출력 모드"]').click();
+        await expect(page.getByTestId('card-original')).toHaveCount(0);
+        await expect(cards(page).first()).toBeInViewport({ ratio: 1 });
+        await expect(cards(page).last()).toBeInViewport({ ratio: 1 });
+    } finally {
+        await context.close();
+    }
+});
+
 // 5. Output-only, translating card and follow behaviour
 // ---------------------------------------------------------------------------------------
 
@@ -634,6 +841,7 @@ for (const lang of NINE_LANGS) {
             expect(menu.right, `${lang} ${width} menu right ${menu.right} > ${menu.vw}`).toBeLessThanOrEqual(menu.vw + 0.5);
             expect(menu.itemLeft).toBeGreaterThanOrEqual(-0.5);
             expect(menu.itemRight).toBeLessThanOrEqual(menu.vw + 0.5);
+            await expectMenuClearOfContent(page);
             await page.keyboard.press('Escape');
         }
         await page.setViewportSize({ width: 1024, height: 768 });
@@ -682,4 +890,24 @@ test('인터뷰 화면 카드는 예전 그대로다 (떠 있는 수정·호버 
     await expect(actions.getByRole('button', { name: '번역 수정' })).toBeVisible();
     await expect(actions.getByRole('button', { name: '재생' })).toBeVisible();
     await context.close();
+});
+
+test('인터뷰 번역만 보기의 복사·합치기는 통역 화면의 알림을 띄우지 않는다', async ({ browser }) => {
+    const { context, page } = await openApp(browser, {
+        path: '/?mode=interview',
+        viewport: { width: 1024, height: 768 },
+        sessions: [session('s1', '인터뷰', threeCards())],
+    });
+    try {
+        await page.locator('header button[title*="출력 모드"]').click();
+        await expect(page.getByTestId('card-actions')).toHaveCount(0);
+        await page.getByTitle('복사', { exact: true }).first().click();
+        expect(await copiedTexts(page)).toEqual(['First sentence of the lesson.\n수업의 첫 번째 문장입니다.']);
+        expect(await page.getByTestId('app-toast').count()).toBe(0);
+        await page.getByTitle('아래 항목과 병합').first().click();
+        await expect(page.getByTitle('복사', { exact: true })).toHaveCount(2);
+        expect(await page.getByTestId('app-toast').count()).toBe(0);
+    } finally {
+        await context.close();
+    }
 });
