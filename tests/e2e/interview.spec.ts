@@ -28,13 +28,11 @@ test.describe('Interview mode on the existing Global Classroom UI', () => {
     await expect(serviceNav).toBeVisible();
     await expect(serviceNav.getByRole('link', { name: '인터뷰', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(serviceNav.getByRole('link', { name: '글로벌 클래스룸' })).toHaveAttribute('href', '/classroom');
-    const readyBadge = page.getByText(/AUTO · KO ↔ EN/);
+    const readyBadge = page.getByTestId('interview-status');
     await expect(readyBadge).toHaveCount(1);
-    if ((page.viewportSize()?.width ?? 1280) < 640) {
-      await expect(readyBadge).toBeHidden();
-    } else {
-      await expect(readyBadge).toBeVisible();
-    }
+    await expect(readyBadge).toHaveText('준비됨');
+    await expect(readyBadge).toBeVisible();
+    await expect(page.getByText(/AUTO · KO ↔ EN/)).toHaveCount(0);
 
     // #54: Interview does not expose the normal single-language selectors,
     // because those values do not control the Interview target-set authority.
@@ -250,6 +248,7 @@ test.describe('Interview mode on the existing Global Classroom UI', () => {
 
         start() {
           this.state = 'recording';
+          (window as any).__fallbackRecording = true;
         }
 
         stop() {
@@ -281,13 +280,13 @@ test.describe('Interview mode on the existing Global Classroom UI', () => {
     await expect(micButton).toHaveCount(1);
     await micButton.click();
 
-    const groqBadge = page.getByText(/AUTO · KO ↔ EN · GROQ STT/);
-    await expect(groqBadge).toHaveCount(1);
-    if ((page.viewportSize()?.width ?? 1280) < 640) {
-      await expect(groqBadge).toBeHidden();
-    } else {
-      await expect(groqBadge).toBeVisible();
-    }
+    const badge = page.getByTestId('interview-status');
+    await expect(badge).toHaveCount(1);
+    await expect(badge).toHaveText('듣는 중');
+    await expect(badge).toBeVisible();
+    await expect(page.getByTestId('interview-routing-targets')).toHaveText('KO ↔ EN');
+    await expect(page.getByText(/GROQ STT/)).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).__fallbackRecording)).toBe(true);
   });
 
   test('live translate keeps one context per utterance instead of accumulating earlier translations', async ({ page }) => {
@@ -596,7 +595,8 @@ test.describe('Interview mode on the existing Global Classroom UI', () => {
 
     // Default target set is {ko, en}; the detected Korean source is excluded,
     // so the row translates into English only.
-    await expect(page.getByText(/AUTO · KO ↔ EN/)).toHaveCount(1);
+    await expect(page.getByTestId('interview-routing-targets')).toHaveText('KO ↔ EN');
+    await expect(page.getByTestId('interview-routing-source')).toContainText('자동 감지');
 
     const textarea = page.getByRole('textbox', { name: '인터뷰 텍스트 입력' });
     await textarea.fill('사과는 빨갛습니다.');
@@ -645,9 +645,9 @@ test.describe('Interview mode on the existing Global Classroom UI', () => {
     // Select Vietnamese on top of the default {ko, en} target set.
     await page.getByRole('button', { name: '인터뷰 설정' }).click();
     await page.getByRole('button', { name: /Tiếng Việt/ }).click();
-    // The header badge reflects the new three-target set immediately (hidden on
-    // narrow viewports, so assert on the element rather than its visibility).
-    await expect(page.getByText(/AUTO · KO · EN · VI/)).toHaveCount(1);
+    // The language row now owns the current target set at every width.
+    await expect(page.getByTestId('interview-routing-targets')).toHaveText('KO · EN · VI');
+    await expect(page.getByTestId('interview-routing-source')).toContainText('자동 감지');
     await page.locator('div.fixed.inset-0').getByRole('button').first().click();
 
     const textarea = page.getByRole('textbox', { name: '인터뷰 텍스트 입력' });
@@ -733,7 +733,8 @@ test.describe('Interview mode on the existing Global Classroom UI', () => {
 
     await page.goto('/?mode=interview', { waitUntil: 'domcontentloaded' });
     await page.getByTitle(/마이크 켜기/).click();
-    await expect(page.getByText(/BROWSER STT/)).toHaveCount(1);
+    await expect(page.getByTestId('interview-status')).toHaveText('듣는 중');
+    await expect(page.getByText(/BROWSER STT/)).toHaveCount(0);
 
     // Deliver one finalized Vietnamese utterance through the fake recognizer.
     await page.evaluate(() => {
@@ -849,7 +850,8 @@ test.describe('Interview mode on the existing Global Classroom UI', () => {
 
     await page.goto('/?mode=interview', { waitUntil: 'domcontentloaded' });
     await page.getByTitle(/마이크 켜기/).click();
-    await expect(page.getByText(/GROQ STT/)).toHaveCount(1);
+    await expect(page.getByTestId('interview-status')).toHaveText('듣는 중');
+    await expect(page.getByText(/GROQ STT/)).toHaveCount(0);
 
     await expect(page.getByText('私はパディエムを作りました。')).toBeVisible({ timeout: 10000 });
 
@@ -898,7 +900,8 @@ test.describe('Interview mode on the existing Global Classroom UI', () => {
     await page.goto('/?mode=interview', { waitUntil: 'domcontentloaded' });
 
     // #50: a legacy/single-target browser state cannot collapse Interview into one-way routing.
-    await expect(page.getByText(/AUTO · KO ↔ EN/)).toHaveCount(1);
+    await expect(page.getByTestId('interview-routing-targets')).toHaveText('KO ↔ EN');
+    await expect(page.getByTestId('interview-routing-source')).toContainText('자동 감지');
     await expect.poll(async () => page.evaluate(() =>
       JSON.parse(localStorage.getItem('global_class_settings') || '{}').interviewTargets
     )).toEqual(['ko', 'en']);

@@ -3,6 +3,7 @@ import Visualizer from './Visualizer';
 import { CopyIcon } from './Icons';
 import { ConversationItem, TranslationMap, ConnectionStatus } from '../types';
 import { isAnswerTranslationFresh } from '../utils/interviewAnswer';
+import { interviewState } from '../utils/interviewStatus';
 import { useScrollFollow } from '../hooks/useScrollFollow';
 
 interface ConversationListProps {
@@ -12,6 +13,7 @@ interface ConversationListProps {
     currentTurnText: string;
     currentTurnTranslation?: string;
     interviewMode?: boolean;
+    interviewNotice?: React.ReactNode;
     isOutputOnly: boolean;
     historyRef: React.RefObject<HTMLDivElement>;
     t: TranslationMap;
@@ -57,6 +59,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
     currentTurnText,
     currentTurnTranslation = '',
     interviewMode = false,
+    interviewNotice,
     isOutputOnly,
     historyRef,
     t,
@@ -109,7 +112,12 @@ const ConversationList: React.FC<ConversationListProps> = ({
     // Reserve one inset for the controls and a card notice. Stacking a second
     // spacer here used to scroll the first line of a short conversation away.
     const hasClassroomCards = !interviewMode && history.length > 0;
-    const emptyClassroom = !interviewMode && !history.length && !currentTurnText && !currentTurnTranslation;
+    const empty = !history.length && !currentTurnText && !currentTurnTranslation;
+    const emptyClassroom = !interviewMode && empty;
+    const emptyInterview = interviewMode && empty;
+    const showEmptyState = empty && !(interviewMode && (status === ConnectionStatus.ERROR || status === ConnectionStatus.CONNECTING));
+    const phase = interviewState(status, isMicOn);
+    const labels = t.interviewUi;
     const guidePadding = extraBottomInset ? 'pb-[calc(16rem+env(safe-area-inset-bottom,0px))]' : 'pb-[calc(11rem+env(safe-area-inset-bottom,0px))]';
     const bottomPadding = hasClassroomCards
         ? (extraBottomInset ? 'pb-[calc(20rem+env(safe-area-inset-bottom,0px))]' : 'pb-[calc(15rem+env(safe-area-inset-bottom,0px))]')
@@ -222,6 +230,9 @@ const ConversationList: React.FC<ConversationListProps> = ({
         const onPointerDown = (event: Event) => {
             const target = event.target as Node | null;
             if (!target) return;
+            // Removing the menu restores scrollTop. Keep the pressed trigger in
+            // place until its click can switch the open card in one update.
+            if (target instanceof Element && target.closest('button[aria-haspopup="menu"]') && historyRef.current?.contains(target)) return;
             if (menuRef.current?.contains(target) || menuButtonRef.current?.contains(target)) return;
             setOpenMenuId(null);
             setMenuPlacement('down');
@@ -241,7 +252,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
             document.removeEventListener('touchstart', onPointerDown, true);
             document.removeEventListener('keydown', onKeyDown, true);
         };
-    }, [openMenuId]);
+    }, [openMenuId, historyRef]);
 
     useLayoutEffect(() => {
         if (!openMenuId) return;
@@ -347,13 +358,27 @@ const ConversationList: React.FC<ConversationListProps> = ({
                 settings toggle, placed above the list so it is always visible
                 (including on narrow mobile widths). */}
             {interviewMode && !focusMode && onAnswerAutoExpandChange && (
-                <div className="relative z-20 flex items-center justify-between gap-3 border-b border-indigo-100 bg-indigo-50/80 px-4 py-2">
-                    <span className="min-w-0 truncate text-xs font-bold text-indigo-900">
+                <div className="relative z-20 flex shrink-0 items-center gap-2 border-b border-indigo-100 bg-indigo-50/80 px-2 py-1.5 sm:px-4 sm:py-2">
+                    <span
+                        data-testid="interview-status"
+                        role="status"
+                        aria-live="polite"
+                        aria-atomic="true"
+                        className={`max-w-[42%] shrink-0 rounded-xl px-2 py-1 text-center text-xs font-bold [overflow-wrap:anywhere] ${
+                            phase === 'error' ? 'bg-red-100 text-red-900'
+                                : phase === 'listening' ? 'bg-emerald-100 text-emerald-900'
+                                    : 'bg-white text-indigo-900'
+                        }`}
+                    >
+                        {labels[phase]}
+                    </span>
+                    <span className="min-w-0 flex-1 text-right text-xs font-bold text-indigo-900 [overflow-wrap:anywhere]">
                         {t.answerAutoExpand || '추천 답변 자동 펼침'}
                     </span>
                     <button
                         type="button"
                         data-testid="answer-autoexpand-inline-toggle"
+                        aria-label={t.answerAutoExpand}
                         aria-pressed={answerAutoExpand}
                         onClick={() => onAnswerAutoExpandChange(!answerAutoExpand)}
                         className={`inline-flex min-h-10 min-w-16 shrink-0 items-center justify-center rounded-full border px-3 py-1.5 text-xs font-black shadow-sm transition-all active:scale-95 ${answerAutoExpand
@@ -374,20 +399,30 @@ const ConversationList: React.FC<ConversationListProps> = ({
                 tabIndex={emptyClassroom ? 0 : undefined}
                 data-following-latest={String(isFollowingLatest)}
                 style={{ overflowAnchor: 'none', scrollBehavior: 'auto' }}
-                className={`flex-1 overflow-y-auto p-4 ${emptyClassroom ? guidePadding : bottomPadding} z-10 relative`}
+                className={`flex-1 overflow-y-auto z-10 relative ${emptyInterview ? 'px-3 py-2' : `p-4 ${emptyClassroom ? guidePadding : bottomPadding}`}`}
             >
-                {history.length === 0 && !currentTurnText && !currentTurnTranslation && (
-                    <div className={`flex flex-col items-center text-gray-600 text-center ${interviewMode ? 'h-full justify-start overflow-y-auto px-4' : 'pt-5 sm:pt-8'}`}>
+                {!showEmptyState && interviewNotice}
+                {showEmptyState && (
+                    // Reserve space for the floating controls only inside the guide.
+                    // The conversation viewport must keep its height when the first row arrives.
+                    <div
+                        data-testid={interviewMode ? 'interview-empty-scroll' : undefined}
+                        tabIndex={interviewMode ? 0 : undefined}
+                        className={`flex flex-col items-center text-gray-600 text-center ${interviewMode
+                            ? 'absolute inset-x-0 top-0 bottom-64 overflow-y-auto px-3 py-2 [&>*]:shrink-0'
+                            : 'pt-5 sm:pt-8'}`}
+                    >
+                        {interviewNotice}
                         {!(isMicOn || status === ConnectionStatus.CONNECTED) ? (
                             interviewMode ? (
                                 <>
                                     <div
                                         data-testid="interview-empty-visual"
                                         aria-hidden="true"
-                                        className="pointer-events-none select-none mt-10 md:mt-14 mb-5 flex flex-col items-center"
+                                        className="pointer-events-none select-none mb-1 min-[390px]:mb-2 flex flex-col items-center"
                                     >
-                                        <div className="relative flex items-center gap-5 md:gap-7 rounded-[28px] border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 px-7 py-5 shadow-sm">
-                                            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-indigo-500 shadow-sm ring-1 ring-indigo-100">
+                                        <div className="relative flex items-center gap-5 md:gap-7 rounded-[28px] border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 px-5 py-1 min-[390px]:py-2 shadow-sm">
+                                            <div className="flex size-10 min-[390px]:size-12 sm:size-14 items-center justify-center rounded-full bg-white text-indigo-500 shadow-sm ring-1 ring-indigo-100">
                                                 <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="1.8">
                                                     <circle cx="12" cy="8" r="3.2" />
                                                     <path d="M5.5 19c.8-4 3-6 6.5-6s5.7 2 6.5 6" strokeLinecap="round" />
@@ -402,26 +437,24 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                     />
                                                 ))}
                                             </div>
-                                            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-violet-500 shadow-sm ring-1 ring-violet-100">
+                                            <div className="flex size-10 min-[390px]:size-12 sm:size-14 items-center justify-center rounded-full bg-white text-violet-500 shadow-sm ring-1 ring-violet-100">
                                                 <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="1.8">
                                                     <circle cx="12" cy="8" r="3.2" />
                                                     <path d="M5.5 19c.8-4 3-6 6.5-6s5.7 2 6.5 6" strokeLinecap="round" />
                                                 </svg>
                                             </div>
                                         </div>
-                                        <p className="mt-3 text-xs font-bold tracking-wide text-indigo-600">
-                                            {uiLangCode === 'ko' ? '면접자와 지원자의 말을 실시간으로 통역합니다' : 'Live interpretation between interviewer and candidate'}
+                                        <p className="mt-1 min-[390px]:mt-2 text-xs font-bold tracking-wide text-indigo-700">
+                                            {labels.description}
                                         </p>
                                     </div>
-                                    <div className="w-full max-w-xl text-left space-y-2 text-xs text-gray-600 bg-white/90 border border-indigo-100 rounded-2xl p-4 shadow-sm">
-                                        <div className="font-bold text-indigo-700 text-sm">
-                                            {uiLangCode === 'ko' ? '인터뷰 모드' : 'Interview mode'}
-                                        </div>
-                                        <ul className="list-disc list-inside space-y-1 leading-snug">
-                                            <li>{uiLangCode === 'ko' ? '입력 언어는 자동 감지합니다.' : 'Input language is detected automatically.'}</li>
-                                            <li>{uiLangCode === 'ko' ? '한국어와 영어가 섞여도 원문 자막은 그대로 표시합니다.' : 'Mixed Korean and English remain visible in the source transcript.'}</li>
-                                            <li>{uiLangCode === 'ko' ? '말하는 동안 실시간 자막과 번역을 나란히 표시합니다.' : 'Live transcript and translation appear side-by-side while you speak.'}</li>
-                                            <li>{uiLangCode === 'ko' ? '발화가 끝나면 실시간 번역을 그대로 보존하고, 필요할 때만 다시 번역합니다.' : 'When an utterance ends, the live translation is preserved and retranslation runs only on request.'}</li>
+                                    <div data-testid="interview-guide" className="w-full max-w-xl space-y-2 rounded-2xl border border-indigo-100 bg-white/90 p-3 text-left text-xs text-gray-600 shadow-sm">
+                                        <div className="text-sm font-bold text-indigo-700">{labels.guideTitle}</div>
+                                        <ul className="list-disc space-y-1 pl-4 leading-snug">
+                                            <li>{labels.auto}</li>
+                                            <li>{labels.mixed}</li>
+                                            <li>{labels.live}</li>
+                                            <li>{labels.preserve}</li>
                                         </ul>
                                     </div>
                                 </>
@@ -449,8 +482,10 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                     </div>
                                 </>
                             )
+                        ) : interviewMode ? (
+                            <p className="mt-8 text-sm font-bold text-indigo-700">{labels.speak}</p>
                         ) : (
-                            <div className={`${interviewMode ? 'mt-16 md:mt-20' : 'mt-8'} animate-pulse flex flex-col items-center`}>
+                            <div className="mt-8 animate-pulse flex flex-col items-center">
                                 <p className="text-sm font-bold text-indigo-600">{uiLangCode === 'ko' ? '실시간으로 통역을 준비하고 있습니다.' : 'Ready to translate in real-time.'}</p>
                                 <p className="text-xs text-gray-600 mt-2">{uiLangCode === 'ko' ? '지금 바로 말씀해 주세요!' : 'Please start speaking now!'}</p>
                             </div>
@@ -649,6 +684,10 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                         aria-expanded={menuOpen}
                                                                         aria-controls={menuOpen ? `card-menu-${item.id}` : undefined}
                                                                         aria-label={t.cardMore}
+                                                                        onMouseDown={event => {
+                                                                            // Moving focus on press would close the old menu on blur.
+                                                                            if (openMenuId && !menuOpen) event.preventDefault();
+                                                                        }}
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
                                                                             if (menuOpen) {
@@ -734,7 +773,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
 
                         if (interviewMode && !isOutputOnly) {
                             const sourceEditLabel = item.sourceKind === 'voice'
-                                ? (uiLangCode === 'ko' ? '전사 수정' : 'Edit transcript')
+                                ? labels.editTranscript
                                 : (uiLangCode === 'ko' ? '원문 수정' : 'Edit source');
                             const translationEditLabel = uiLangCode === 'ko' ? '번역 수정' : 'Edit translation';
                             const cancelLabel = uiLangCode === 'ko' ? '취소' : 'Cancel';
@@ -767,7 +806,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                             <span>
                                                 {item.sourceKind === 'image'
                                                     ? (uiLangCode === 'ko' ? '이미지에서 읽음' : 'From image')
-                                                    : (uiLangCode === 'ko' ? '전사' : 'Transcript')}
+                                                    : labels.transcript}
                                                 {item.sourceLanguage ? ' · ' + item.sourceLanguage : ''}
                                             </span>
                                             {item.speakerHint && (
@@ -1236,7 +1275,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                         )
                     )}
                 </div>
-                {!hasClassroomCards && !emptyClassroom && <div className={interviewMode ? 'h-48' : 'h-40'} />}
+                {!hasClassroomCards && !empty && <div className={interviewMode ? 'h-48' : 'h-40'} />}
             </div>
 
             {interviewMode && !isFollowingLatest && pendingNewRows > 0 && (

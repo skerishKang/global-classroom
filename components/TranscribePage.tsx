@@ -247,7 +247,7 @@ export default function TranscribePage() {
             {statusLabel}
           </span>
         </div>
-        <div className="pb-2"><ServiceNav active="transcribe" labels={t.header} /></div>
+        <div className="pb-2 lg:w-fit"><ServiceNav active="transcribe" labels={t.header} /></div>
         {showAdmin && (
           <>
             <div className="flex flex-wrap items-center gap-2 pb-1" role="group" aria-label="받아쓰기 계정 선택">

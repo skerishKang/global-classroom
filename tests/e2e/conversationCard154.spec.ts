@@ -318,6 +318,29 @@ async function expectMenuClearOfContent(page: Page) {
     expect(overlaps).toEqual([]);
 }
 
+for (const height of [866, 880, 900]) {
+    test(`390×${height}: 다른 카드의 더보기를 한 번 눌러 메뉴를 옮긴다`, async ({ browser }) => {
+        const { context, page } = await openApp(browser, {
+            sessions: [session('s1', '메뉴 전환', threeCards())],
+            viewport: { width: 390, height },
+        });
+        try {
+            await openMenu(page, 1);
+            const triggers = page.getByTestId('card-more');
+            await triggers.first().click();
+            await expect(triggers.first()).toHaveAttribute('aria-expanded', 'true');
+            await expect(triggers.nth(1)).toHaveAttribute('aria-expanded', 'false');
+            await expect(page.getByRole('menu')).toHaveCount(1);
+            await expect(cards(page).first().getByRole('menu')).toBeVisible();
+            await expectMenuClearOfContent(page);
+            await page.keyboard.press('Escape');
+            await expect(triggers.first()).toBeFocused();
+        } finally {
+            await context.close();
+        }
+    });
+}
+
 test('더보기 메뉴는 열기·닫기·Esc·바깥 누르기·키보드로 동작하고 한 번에 하나만 열린다', async ({ browser }) => {
     const { context, page } = await openApp(browser, { sessions: [session('s1', '메뉴 시험', threeCards())] });
 

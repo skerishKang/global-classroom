@@ -106,6 +106,29 @@ export interface VoiceOption {
 }
 
 export interface TranslationMap {
+  interviewUi: {
+    ready: string;
+    connecting: string;
+    listening: string;
+    error: string;
+    history: string;
+    transcript: string;
+    editTranscript: string;
+    loginRequired: string;
+    profile: string;
+    settings: string;
+    interviewSettings: string;
+    logout: string;
+    started: string;
+    audioError: string;
+    speak: string;
+    guideTitle: string;
+    description: string;
+    auto: string;
+    mixed: string;
+    live: string;
+    preserve: string;
+  };
   header: {
     menu: string;
     classroom: string;

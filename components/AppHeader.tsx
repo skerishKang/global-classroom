@@ -33,9 +33,7 @@ interface AppHeaderProps {
     t: TranslationMap;
     onNewConversation?: () => void;
     interviewMode?: boolean;
-    interviewBackend?: 'idle' | 'gemini' | 'browser' | 'groq';
-    /** e.g. "KO ↔ EN" for the default pair, "KO · EN · VI" for three targets. */
-    interviewTargetBadge?: string;
+    profileMenuRef: React.RefObject<HTMLDivElement>;
     onToggleInterviewMode?: () => void;
 }
 
@@ -63,21 +61,22 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     t,
     onNewConversation,
     interviewMode = false,
-    interviewBackend = 'idle',
-    interviewTargetBadge = 'KO ↔ EN',
+    profileMenuRef,
     onToggleInterviewMode,
 }) => {
     const h = t.header;
+    const labels = t.interviewUi;
+    const guestInterview = interviewMode && !user;
     const outputTitle = `${h.output} (${h.outputHint})`;
     return (
-        <header className="bg-white/80 backdrop-blur-md px-2 pt-1.5 pb-2 sm:px-3 lg:pb-1.5 shadow-sm z-40 border-b border-gray-100 shrink-0">
-            <div className="flex flex-wrap items-center justify-between gap-1 mb-2 lg:mb-1.5">
+        <header className={`${guestInterview ? 'max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] max-lg:items-center max-lg:gap-x-1 max-lg:gap-y-2' : ''} bg-white/80 backdrop-blur-md px-2 pt-1.5 pb-2 sm:px-3 lg:pb-1.5 shadow-sm z-40 border-b border-gray-100 shrink-0`}>
+            <div className={guestInterview ? 'contents lg:flex lg:items-center lg:justify-between lg:mb-1.5' : 'flex flex-wrap items-center justify-between gap-1 mb-2 lg:mb-1.5'}>
                 <ServiceBrand
                     title={interviewMode ? (uiLangCode === 'ko' ? 'AI 인터뷰 통역' : h.interview) : t.appTitle}
                     subtitle={t.subtitle}
                 />
 
-                <div className="ml-auto flex flex-wrap items-center justify-end gap-1 sm:gap-2">
+                <div className={guestInterview ? 'contents lg:flex lg:items-center lg:gap-2' : 'ml-auto flex flex-wrap items-center justify-end gap-1 sm:gap-2'}>
                     <LanguageChoice
                         label={h.uiLanguage}
                         value={uiLangCode}
@@ -104,14 +103,14 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         <button
                             type="button"
                             onClick={() => setIsHistoryModalOpen(true)}
-                            className="flex min-h-11 min-w-11 justify-center lg:min-h-9 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2 sm:px-3 text-xs font-black text-gray-600 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-                            title={uiLangCode === 'ko' ? '이 브라우저에 저장된 대화 기록 보기' : 'View conversations saved in this browser'}
-                            aria-label={uiLangCode === 'ko' ? '대화 기록' : 'Conversation history'}
+                            className={`col-start-3 row-start-2 ${user ? 'hidden lg:flex' : 'flex'} min-h-11 min-w-11 justify-center lg:min-h-9 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2 sm:px-3 text-xs font-black text-gray-600 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700`}
+                            title={labels.history}
+                            aria-label={labels.history}
                         >
                             <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-3-6.708M21 3v6h-6" />
                             </svg>
-                            <span className="hidden md:inline">{uiLangCode === 'ko' ? '대화 기록' : 'History'}</span>
+                            <span className="hidden lg:inline">{labels.history}</span>
                         </button>
                     )}
 
@@ -119,9 +118,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         <button
                             type="button"
                             onClick={() => setIsSettingsModalOpen(true)}
-                            className="flex size-11 lg:size-9 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-                            title={uiLangCode === 'ko' ? '인터뷰 설정' : 'Interview settings'}
-                            aria-label={uiLangCode === 'ko' ? '인터뷰 설정' : 'Interview settings'}
+                            className={`col-start-4 row-start-2 justify-self-end ${user ? 'hidden lg:flex' : 'flex'} size-11 lg:size-9 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700`}
+                            title={labels.interviewSettings}
+                            aria-label={labels.interviewSettings}
                         >
                             <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM19.4 15a1.7 1.7 0 00.34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 00-1.88-.34 1.7 1.7 0 00-1.03 1.56V20.3h-3v-.08a1.7 1.7 0 00-1.03-1.56 1.7 1.7 0 00-1.88.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 007 15a1.7 1.7 0 00-1.56-1.03H5.36v-3h.08A1.7 1.7 0 007 9a1.7 1.7 0 00-.34-1.88l-.06-.06 2.12-2.12.06.06A1.7 1.7 0 0010.66 5a1.7 1.7 0 001.03-1.56v-.08h3v.08A1.7 1.7 0 0015.72 5a1.7 1.7 0 001.88-.34l.06-.06 2.12 2.12-.06.06A1.7 1.7 0 0019.4 9a1.7 1.7 0 001.56 1.03h.08v3h-.08A1.7 1.7 0 0019.4 15z" />
@@ -129,13 +128,17 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         </button>
                     )}
 
-                    {interviewMode ? (
-                        <div className="hidden sm:flex items-center whitespace-nowrap rounded-full bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-700 border border-emerald-100">
-                            AUTO · {interviewTargetBadge} · {interviewBackend === 'gemini' ? 'GEMINI LIVE' : interviewBackend === 'browser' ? 'BROWSER STT' : interviewBackend === 'groq' ? 'GROQ STT' : 'READY'}
-                        </div>
-                    ) : user ? (
-                        <div className="relative">
+                    {user ? (
+                        <div className="relative" ref={profileMenuRef} onKeyDown={event => {
+                            if (event.key === 'Escape' && isProfileMenuOpen) {
+                                setIsProfileMenuOpen(false);
+                                event.currentTarget.querySelector('button')?.focus();
+                            }
+                        }}>
                             <button
+                                data-testid="profile-toggle"
+                                aria-label={labels.profile}
+                                aria-expanded={isProfileMenuOpen}
                                 onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
                                 className="size-11 lg:size-10 rounded-full border-2 border-white shadow-md hover:shadow-lg hover:scale-105 transition-all overflow-hidden bg-gray-100"
                             >
@@ -149,7 +152,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                             </button>
 
                             {isProfileMenuOpen && (
-                                <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 overflow-hidden animate-in fade-in zoom-in duration-200 z-[100]">
+                                <div data-testid="profile-menu" className="absolute right-0 mt-2 w-56 max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 animate-in fade-in zoom-in duration-200 z-[100]">
                                     <div className="px-4 py-3 border-b border-gray-50 mb-1">
                                         <p className="text-xs font-bold text-gray-900 truncate">{user.displayName || user.email || 'PADIEM'}</p>
                                         <p className="text-xs text-gray-600 truncate mt-0.5">{user.email}</p>
@@ -166,7 +169,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                         <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                                         </svg>
-                                        {uiLangCode === 'ko' ? '새 대화' : 'New Conversation'}
+                                        {h.newChat}
                                     </button>
 
                                     <button
@@ -179,7 +182,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                         <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
-                                        {uiLangCode === 'ko' ? '학습 기록' : 'Learning History'}
+                                        {labels.history}
                                     </button>
 
                                     <button
@@ -193,7 +196,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                         </svg>
-                                        {uiLangCode === 'ko' ? '설정' : 'Settings'}
+                                        {labels.settings}
                                     </button>
 
                                     {isAdmin && (
@@ -221,7 +224,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                         <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                                         </svg>
-                                        {uiLangCode === 'ko' ? '로그아웃' : 'Logout'}
+                                        {labels.logout}
                                     </button>
                                 </div>
                             )}
@@ -239,9 +242,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                 </div>
             </div>
 
-            <div className="flex flex-col gap-2 lg:gap-1.5 lg:flex-row lg:items-center lg:justify-between">
-                <ServiceNav active={interviewMode ? 'interview' : 'classroom'} labels={h} />
-                <div data-testid="tools" className="flex items-center justify-between gap-1 lg:gap-1.5">
+            <div className={`${guestInterview ? 'contents lg:flex' : 'flex flex-col gap-2'} lg:gap-1.5 lg:flex-row lg:items-center lg:justify-between`}>
+                <ServiceNav active={interviewMode ? 'interview' : 'classroom'} labels={h} compact={guestInterview} />
+                <div data-testid="tools" className="col-span-full flex items-center justify-between gap-1 lg:gap-1.5">
                     <label className="flex items-center rounded-xl bg-slate-100 px-1 text-xs font-semibold text-slate-700 focus-within:ring-2 focus-within:ring-indigo-600">
                         <span className="hidden sm:block sm:px-1">{t.voiceLabel}</span>
                         <select

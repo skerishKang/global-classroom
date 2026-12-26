@@ -309,7 +309,11 @@ test('키보드로도 파일을 고른다 (기본 input 은 화면 낭독기용�
     await expect(native).toHaveCount(1);
     await expect(native).not.toHaveAttribute('aria-hidden', 'true');
 
-    // Tab reaches the drop zone button; Enter opens the picker.
+    // Subscribe before tabbing: enabling the browser's file chooser interception
+    // is asynchronous and must not race the Enter key.
+    let chooserCount = 0;
+    page.on('filechooser', () => { chooserCount += 1; });
+    const originalInput = await native.elementHandle();
     await page.locator('body').click({ position: { x: 2, y: 2 } });
     let reached = false;
     for (let i = 0; i < 40; i += 1) {
@@ -318,9 +322,16 @@ test('키보드로도 파일을 고른다 (기본 input 은 화면 낭독기용�
         if (isDropzone) { reached = true; break; }
     }
     expect(reached, 'Tab reaches the drop zone button').toBe(true);
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
+    await expect(dropzone(page)).toBeFocused();
+    expect(chooserCount, 'No file chooser before Enter').toBe(0);
+    const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.keyboard.press('Enter'),
+    ]);
+    expect(await chooser.element().evaluate((input, original) => input === original, originalInput)).toBe(true);
     await chooser.setFiles({ name: 'keyboard.mp3', mimeType: 'audio/mpeg', buffer: AUDIO_BUFFER });
     await expect(page.getByTestId('selected-file-name')).toHaveText('keyboard.mp3');
+    expect(chooserCount, 'Enter opens exactly one file chooser').toBe(1);
     await context.close();
 });
 

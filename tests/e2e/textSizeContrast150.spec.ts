@@ -321,8 +321,8 @@ function screenConfigs(baseURL: string): Record<string, ScreenConfig> {
         await page.goto(baseURL + '/', { waitUntil: 'domcontentloaded' });
         await waitReady(page, true);
         await page.locator('header button').filter({ hasText: /^K$/ }).click();
-        await page.getByRole('button', { name: '학습 기록', exact: true }).click();
-        await page.getByRole('heading', { name: '이전 히스토리' }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: '대화 기록', exact: true }).click();
+        await page.getByRole('heading', { name: '대화 기록' }).waitFor({ state: 'visible' });
       },
     },
     liveSharing: {

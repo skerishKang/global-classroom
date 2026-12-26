@@ -210,7 +210,8 @@ test.describe('Interview system-audio input (#116)', () => {
     const calls = await page.evaluate(() => (window as any).__interviewCalls);
     expect(calls.getDisplayMedia).toBe(1);
     expect(calls.getUserMedia).toBe(0);
-    await expect(page.getByText(/GEMINI LIVE/)).toHaveCount(1);
+    await expect(page.getByTestId('interview-status')).toHaveText('듣는 중');
+    await expect(page.getByText(/GEMINI LIVE/)).toHaveCount(0);
 
     await page.evaluate(() => (window as any).__interviewMock.finalize('상대 발언 테스트입니다'));
     const rows = page.getByTestId('interview-row');
@@ -231,7 +232,8 @@ test.describe('Interview system-audio input (#116)', () => {
       { timeout: 10000 },
     );
     await page.waitForFunction(() => (window as any).__interviewCalls.videoStopped >= 1, null, { timeout: 10000 });
-    await expect(page.getByText(/GEMINI LIVE/)).toHaveCount(1);
+    await expect(page.getByTestId('interview-status')).toHaveText('듣는 중');
+    await expect(page.getByText(/GEMINI LIVE/)).toHaveCount(0);
 
     // 화자 미터가 최소 3회 샘플되도록 잠시 대기한다(250ms 간격).
     await page.waitForTimeout(1000);
@@ -259,7 +261,8 @@ test.describe('Interview system-audio input (#116)', () => {
     expect(calls.getUserMediaConstraints?.audio?.sampleRate).toBe(16000);
     expect(calls.getUserMediaConstraints?.audio?.echoCancellation).toBe(true);
     expect(calls.getUserMediaConstraints?.audio?.autoGainControl).toBe(true);
-    await expect(page.getByText(/GEMINI LIVE/)).toHaveCount(1);
+    await expect(page.getByTestId('interview-status')).toHaveText('듣는 중');
+    await expect(page.getByText(/GEMINI LIVE/)).toHaveCount(0);
 
     await page.evaluate(() => (window as any).__interviewMock.finalize('마이크 발언 테스트입니다'));
     const rows = page.getByTestId('interview-row');
