@@ -613,8 +613,8 @@ test('다른 대화로 바뀐 뒤 되돌리기를 누르면 다른 대화에는 
     await expect(page.getByTestId('toast-action')).toHaveText('되돌리기');
 
     // Switch to another conversation via "새 대화".
-    page.once('dialog', (dialog) => dialog.accept());
     await page.locator('header button[title*="새 대화"]').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: '새 대화', exact: true }).click();
     await expect(cards(page)).toHaveCount(0);
 
     await page.getByTestId('toast-action').click();
@@ -768,8 +768,20 @@ test('합치기 알림은 마이크와 열린 입력칸을 가리지 않는다',
             await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
             const mic = page.locator('div.fixed.bottom-0').getByTitle('마이크 켜기');
             expect(await toastBottom()).toBeLessThan(await mic.evaluate(el => el.getBoundingClientRect().top));
+            await toast.evaluate(el => {
+                const observer = new MutationObserver(() => {
+                    const panel = document.querySelector('#translation-input')?.closest('div.fixed.bottom-0');
+                    if (!panel) return;
+                    observer.disconnect();
+                    const gap = panel.getBoundingClientRect().top - el.getBoundingClientRect().bottom;
+                    el.dataset.firstGap = String(gap);
+                });
+                delete el.dataset.firstGap;
+                observer.observe(document.body, { childList: true, subtree: true });
+            });
             await page.getByTestId('text-input-toggle').click();
             await expect(page.locator('#translation-input')).toBeVisible();
+            expect(Number(await toast.getAttribute('data-first-gap'))).toBeGreaterThan(0);
             expect(await toastBottom()).toBeLessThan(await page.locator('div.fixed.bottom-0').evaluate(el => el.getBoundingClientRect().top));
             await page.getByTestId('text-input-toggle').click();
         }

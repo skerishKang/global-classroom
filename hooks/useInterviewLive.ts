@@ -3,7 +3,8 @@ import { GoogleGenAI } from '@google/genai';
 import { arrayBufferToBase64 } from '../utils/audioUtils';
 import { startInterviewAudioCapture, type InterviewAudioCapture } from '../utils/interviewAudioCapture';
 import type { AudioInputMode } from '../types';
-import { captureAudioInput, describeAudioInputError, type CapturedAudioInput } from '../utils/inputSource';
+import { captureAudioInput, type CapturedAudioInput } from '../utils/inputSource';
+import { interviewRequestError, reportInterviewIssue, type InterviewIssue } from '../utils/interviewIssue';
 import { createSpeakerMeter, type SpeakerHint } from '../utils/speakerMeter';
 import {
   InterviewTranslationSessions,
@@ -59,8 +60,8 @@ type UseInterviewLiveOptions = {
    * routing shares one source of truth.
    */
   detectLanguage?: (text: string) => Promise<string | undefined>;
-  onWarning?: (message: string) => void;
-  onFatalError?: (message: string) => void;
+  onWarning?: (context: string, issue?: InterviewIssue) => void;
+  onFatalError?: (issue: InterviewIssue) => void;
   /**
    * Explicit source-language hint for the fallback transcribers. Browser
    * SpeechRecognition has no language identity, so it must never rely on the
@@ -128,7 +129,7 @@ async function fetchLiveToken(model: string) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data?.token) {
-    throw new Error(data?.detail || data?.error || `Live token failed for ${model}`);
+    throw interviewRequestError('live-token', response, data);
   }
   return String(data.token);
 }
@@ -276,9 +277,8 @@ export function useInterviewLive({
       const code = await detector(text);
       return code || undefined;
     } catch (error) {
-      handlersRef.current.onWarning?.(
-        `음성 원문 언어 감지에 실패했습니다: ${error instanceof Error ? error.message : String(error)}`
-      );
+      reportInterviewIssue(error);
+      handlersRef.current.onWarning?.('음성 원문 언어 감지 실패');
       return undefined;
     }
   }, []);
@@ -449,7 +449,7 @@ export function useInterviewLive({
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || typeof data?.text !== 'string') {
-      throw new Error(data?.detail || data?.error || 'Groq 음성 전사에 실패했습니다.');
+      throw interviewRequestError('transcribe', response, data);
     }
     return data.text.trim();
   }, []);
@@ -488,7 +488,7 @@ export function useInterviewLive({
       groqRecorderRef.current = recorder;
       setBackend('groq');
       setStatus('live');
-      onWarning?.('Gemini/브라우저 실시간 전사를 사용할 수 없어 Groq Whisper 자동 fallback을 사용합니다.');
+      onWarning?.('녹음 후 음성 인식으로 전환');
 
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) groqChunksRef.current.push(event.data);
@@ -519,7 +519,8 @@ export function useInterviewLive({
             handlersRef.current.onFinalTranscript(transcript, `groq-${Date.now()}`, languageCode);
           }
         } catch (error) {
-          onWarning?.(`Groq Whisper 전사 오류: ${error instanceof Error ? error.message : String(error)}`);
+          const issue = reportInterviewIssue(error, error instanceof TypeError ? 'connect' : 'other');
+          if (desiredRef.current) onWarning?.('녹음한 음성 인식 실패', issue);
         }
 
         if (desiredRef.current) {
@@ -548,8 +549,7 @@ export function useInterviewLive({
       groqStreamRef.current = null;
       groqActiveRef.current = false;
       setStatus('error');
-      const message = error instanceof Error ? error.message : String(error);
-      onFatalError?.(`마이크 fallback을 시작하지 못했습니다: ${message}`);
+      onFatalError?.(reportInterviewIssue(error, 'mic'));
     }
   }, [onFatalError, onWarning, postGroqTranscribe, resolveLanguageCode]);
 
@@ -583,7 +583,7 @@ export function useInterviewLive({
       recognition.onstart = () => {
         setBackend('browser');
         setStatus('live');
-        onWarning?.('Gemini Live를 사용할 수 없어 브라우저 실시간 전사를 사용합니다.');
+        onWarning?.('브라우저 음성 인식으로 전환');
       };
 
       recognition.onresult = (event: any) => {
@@ -616,10 +616,10 @@ export function useInterviewLive({
         if (!desiredRef.current) return;
 
         if (['network', 'service-not-allowed', 'language-not-supported'].includes(code)) {
-          onWarning?.(`브라우저 전사 오류(${code}). Groq Whisper로 전환합니다.`);
+          onWarning?.('브라우저 음성 인식 실패로 전환');
           void startGroqFallback();
-        } else {
-          onWarning?.(`브라우저 음성 인식 오류: ${code}`);
+        } else if (code !== 'no-speech' && code !== 'aborted') {
+          onWarning?.('브라우저 음성 인식 실패', reportInterviewIssue(event, 'mic'));
         }
       };
 
@@ -641,20 +641,21 @@ export function useInterviewLive({
     runRecognition();
   }, [onInterimTranscript, onWarning, resolveLanguageCode, startGroqFallback]);
 
-  const beginFallback = useCallback((reason: string) => {
+  const beginFallback = useCallback((error: unknown, context = '음성 인식 연결', source: 'connect' | 'other' = 'connect') => {
     if (!desiredRef.current || fallbackStartedRef.current) return;
+    const issue = reportInterviewIssue(error, source);
     if ((audioInputModeRef.current ?? 'mic') !== 'mic') {
       // fallback은 마이크를 다시 잡는다. 시스템 소리 입력에서는 다른 소리를 전사하게
       // 되므로 자동 전환하지 않고 중단한다(#116).
       fallbackStartedRef.current = true;
       cleanup();
       setStatus('error');
-      onFatalError?.(`${reason} 시스템 소리 입력은 fallback을 지원하지 않아 통역을 중단했습니다.`);
+      onFatalError?.(issue);
       return;
     }
     fallbackStartedRef.current = true;
     cleanup();
-    onWarning?.(`${reason} 브라우저 전사로 자동 전환합니다.`);
+    onWarning?.(`${context} 실패로 다른 음성 인식 방식으로 전환`);
     startBrowserFallback();
   }, [cleanup, onFatalError, onWarning, startBrowserFallback]);
 
@@ -697,7 +698,7 @@ export function useInterviewLive({
             );
           }
         },
-        onerror: (error: any) => request.onError(error?.message || String(error)),
+        onerror: (error: unknown) => request.onError(reportInterviewIssue(error, 'connect')),
         onclose: () => request.onClose(),
       },
     } as any);
@@ -839,12 +840,11 @@ export function useInterviewLive({
         },
         onerror: (error: any) => {
           if (!isCurrentSession()) return;
-          const message = error?.message || String(error);
-          beginFallback(`Gemini 실시간 전사 오류: ${message}`);
+          beginFallback(error);
         },
         onclose: (event: any) => {
           if (!isCurrentSession()) return;
-          beginFallback(`Gemini 실시간 전사 연결이 종료되었습니다: ${event?.reason || 'connection closed'}`);
+          beginFallback(event);
         },
       },
     } as any);
@@ -928,9 +928,7 @@ export function useInterviewLive({
       scheduleTranscribeRotation();
     } catch (error) {
       handoff.reset();
-      beginFallback(
-        `Gemini 실시간 전사 세션 갱신 실패: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      beginFallback(error, '세션 갱신');
     }
   }, [beginFallback, connectTranscribeSession, currentSpeakerHint, retireTranscribeSession, scheduleTranscribeRotation]);
 
@@ -964,15 +962,13 @@ export function useInterviewLive({
             handlersRef.current.onLiveTranslation({ utteranceId, target, text, isFinal: false }),
           onFinal: (utteranceId, target, text) =>
             handlersRef.current.onLiveTranslation({ utteranceId, target, text, isFinal: true }),
-          onWarning: (message) => handlersRef.current.onWarning?.(message),
+          onWarning: () => handlersRef.current.onWarning?.('번역 미리보기 연결 오류'),
         });
         translationRef.current = translation;
 
         const available = await translation.start();
         if (!available) {
-          onWarning?.(
-            'Live Translate 미리보기는 사용할 수 없습니다. 최종 번역은 계속 작동합니다.'
-          );
+          onWarning?.('번역 미리보기 사용 불가');
         }
         if (!desiredRef.current) {
           cleanup();
@@ -982,9 +978,8 @@ export function useInterviewLive({
       } catch (error) {
         translationRef.current = null;
         setTranslatePreviewAvailable(false);
-        onWarning?.(
-          `Live Translate 미리보기는 사용할 수 없습니다. 최종 번역은 계속 작동합니다: ${error instanceof Error ? error.message : String(error)}`
-        );
+        reportInterviewIssue(error);
+        onWarning?.('번역 미리보기 사용 불가');
       }
 
       if (!desiredRef.current) {
@@ -1000,8 +995,9 @@ export function useInterviewLive({
       await inputContext.resume();
 
       let captured: CapturedAudioInput;
+      const inputMode = audioInputModeRef.current ?? 'mic';
       try {
-        captured = await captureAudioInput(audioInputModeRef.current ?? 'mic', inputContext, {
+        captured = await captureAudioInput(inputMode, inputContext, {
           micConstraints: INTERVIEW_MIC_CONSTRAINTS,
           onSystemTrackEnded: stopForSystemAudioEnded,
         });
@@ -1009,7 +1005,7 @@ export function useInterviewLive({
         // 공유 취소·오디오 미공유·미지원 브라우저: 세션을 정리하고 안내를 남긴다.
         cleanup();
         setStatus('error');
-        onFatalError?.(describeAudioInputError(captureError));
+        onFatalError?.(reportInterviewIssue(captureError, inputMode));
         return;
       }
       if (!desiredRef.current || fallbackStartedRef.current) {
@@ -1059,11 +1055,7 @@ export function useInterviewLive({
       setStatus('live');
     } catch (error) {
       if (!desiredRef.current) return;
-      beginFallback(
-        error instanceof Error
-          ? `Gemini Live 시작 실패: ${error.message}`
-          : `Gemini Live 시작 실패: ${String(error)}`
-      );
+      beginFallback(error, '음성 인식 시작', transcribeSessionRef.current ? 'other' : 'connect');
     }
   }, [
     beginFallback,

@@ -41,12 +41,38 @@ test('머리줄 로그인은 중간 창 없이 서버 로그인 경로로 바로
   expect(calls.loginStarts).toEqual(['?next=%2F']);
 });
 
+async function enterExportText(page: Page) {
+  await page.route('**/api/detect-language', route => route.fulfill({ json: { code: 'en' } }));
+  await page.route('**/api/translate', route => route.fulfill({ json: { translated: '수업 기록입니다.' } }));
+  await page.route('**/api/interview-answer', route => route.fulfill({ json: { shouldAnswer: false, answer: '', language: 'en' } }));
+  await page.route('**/api/session-metadata', route => route.fulfill({ json: { title: '수업', summary: '기록' } }));
+  const interview = new URL(page.url()).pathname === '/interview';
+  if (!interview) await page.getByTestId('text-input-toggle').click();
+  const input = interview ? page.getByRole('textbox', { name: '인터뷰 텍스트 입력' }) : page.locator('#translation-input');
+  await input.fill('These are the class notes.');
+  await input.press('Enter');
+  if (interview) await expect(page.getByTestId('interview-row')).toContainText('These are the class notes.');
+  else await expect(page.getByText('수업 기록입니다.', { exact: true })).toBeVisible();
+}
+
+async function confirmExportAccess(page: Page, signedIn: boolean) {
+  const menu = page.getByTestId('export-menu');
+  await expect(menu).toContainText(signedIn ? 'Google 연결이 필요합니다' : '로그인이 필요합니다');
+  await expect(page.getByRole('dialog', { name: 'Google 계정 연결' })).toHaveCount(0);
+  const action = menu.getByRole('button', { name: signedIn ? 'Google 연결' : '로그인', exact: true });
+  await expect(action).toBeFocused();
+  await action.press('Enter');
+}
+
 for (const [path, next] of [['/', '?next=%2F'], ['/interview', '?next=%2Finterview']] as const) {
-  test(`로그인이 필요한 내보내기도 바로 이동하고 지금 화면(${path})으로 돌아온다`, async ({ page }) => {
+  test(`내보내기 안내에서 로그인을 눌러야 이동하고 지금 화면(${path})으로 돌아온다`, async ({ page }) => {
     const calls = await stubSession(page, 'out');
     await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await enterExportText(page);
     await page.locator('header').getByRole('button', { name: /내보내기/ }).click();
     await page.getByRole('button', { name: 'Google Drive 백업', exact: true }).click();
+    expect(calls.loginStarts).toEqual([]);
+    await confirmExportAccess(page, false);
     await page.waitForURL('**/auth/login**');
     expect(calls.loginStarts).toEqual([next]);
   });
@@ -144,8 +170,10 @@ test('다른 회원이 남긴 Google 토큰은 버리고, Drive 내보내기는 
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('google_access_token'))).toBeNull();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('google_access_token_owner'))).toBeNull();
 
+  await enterExportText(page);
   await page.locator('header').getByRole('button', { name: /내보내기/ }).click();
   await page.getByRole('button', { name: 'Google Drive 백업', exact: true }).click();
+  await confirmExportAccess(page, true);
   const dialog = page.getByRole('dialog', { name: 'Google 계정 연결' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: '다시 로그인' })).toHaveCount(0); // already signed in: only the connector
@@ -157,8 +185,11 @@ for (const [item, exact] of [['Google Drive 백업', true], ['Classroom 제출',
     const session = page.waitForResponse('**/auth/me');
     await page.goto('/interview', { waitUntil: 'domcontentloaded' });
     await session;
+    await expect(page.getByTestId('profile-toggle')).toBeVisible();
+    await enterExportText(page);
     await page.locator('header').getByRole('button', { name: /내보내기/ }).click();
     await page.getByRole('button', { name: item, exact }).click();
+    await confirmExportAccess(page, true);
 
     await expect(page.getByRole('dialog', { name: 'Google 계정 연결' })).toBeVisible();
     await expect(page).toHaveURL(/\/interview$/);

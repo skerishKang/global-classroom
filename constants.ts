@@ -1,3 +1,4 @@
+import { dialogLabels } from './dialogLabels';
 import { Language, TranslationMap, VoiceOption } from './types';
 
 // TODO: Replace with your actual Google Cloud OAuth 2.0 Client ID
@@ -72,6 +73,7 @@ export const DEFAULT_TRANSLATION_MODEL = 'gemini-2.5-flash-lite';
 
 export const TRANSLATIONS: Record<string, TranslationMap> = {
   ko: {
+    dialogs: dialogLabels.ko,
     interviewUi: {
       ready: "준비됨",
       connecting: "연결 중",
@@ -212,6 +214,7 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "닫기",
   },
   en: {
+    dialogs: dialogLabels.en,
     interviewUi: {
       ready: "Ready",
       connecting: "Connecting",
@@ -352,6 +355,7 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Close",
   },
   ja: {
+    dialogs: dialogLabels.ja,
     interviewUi: {
       ready: "準備完了",
       connecting: "接続中",
@@ -492,6 +496,7 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "閉じる",
   },
   zh: {
+    dialogs: dialogLabels.zh,
     interviewUi: {
       ready: "已就绪",
       connecting: "连接中",
@@ -632,6 +637,7 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "关闭",
   },
   vi: {
+    dialogs: dialogLabels.vi,
     interviewUi: {
       ready: "Sẵn sàng",
       connecting: "Đang kết nối",
@@ -772,6 +778,7 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Đóng",
   },
   es: {
+    dialogs: dialogLabels.es,
     interviewUi: {
       ready: "Listo",
       connecting: "Conectando",
@@ -912,6 +919,7 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Cerrar",
   },
   fr: {
+    dialogs: dialogLabels.fr,
     interviewUi: {
       ready: "Prêt",
       connecting: "Connexion en cours",
@@ -1052,6 +1060,7 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Fermer",
   },
   de: {
+    dialogs: dialogLabels.de,
     interviewUi: {
       ready: "Bereit",
       connecting: "Verbindungsaufbau",
@@ -1192,6 +1201,7 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Schließen",
   },
   ru: {
+    dialogs: dialogLabels.ru,
     interviewUi: {
       ready: "Готово",
       connecting: "Подключение",

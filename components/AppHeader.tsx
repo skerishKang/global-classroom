@@ -1,7 +1,8 @@
 import React from 'react';
 import ServiceBrand from './ServiceBrand';
 import ServiceNav from './ServiceNav';
-import { ExportIcon, SparklesIcon, SpeakerIcon } from './Icons';
+import { SparklesIcon, SpeakerIcon } from './Icons';
+import ExportMenu, { type ExportMenuControls } from './ExportMenu';
 import { VoiceOption, TranslationMap } from '../types';
 import { VOICE_OPTIONS, UI_LANGUAGES } from '../constants';
 import LanguageChoice from './LanguageChoice';
@@ -26,7 +27,7 @@ interface AppHeaderProps {
     setIsOutputOnly: (v: boolean) => void;
     uiLangCode: string;
     setUiLangCode: (v: string) => void;
-    setIsExportMenuOpen: (v: boolean) => void;
+    exportMenu: ExportMenuControls;
     handleSummarize: () => void;
     setIsLiveModalOpen: (v: boolean) => void;
     roomStatus: 'idle' | 'hosting' | 'joined';
@@ -54,7 +55,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     setIsOutputOnly,
     uiLangCode,
     setUiLangCode,
-    setIsExportMenuOpen,
+    exportMenu,
     handleSummarize,
     setIsLiveModalOpen,
     roomStatus,
@@ -143,7 +144,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                 className="size-11 lg:size-10 rounded-full border-2 border-white shadow-md hover:shadow-lg hover:scale-105 transition-all overflow-hidden bg-gray-100"
                             >
                                 {user.photoURL ? (
-                                    <img src={user.photoURL} alt="Profile" className="w-full h-full object-cover" />
+                                    <img src={user.photoURL} alt="" className="w-full h-full object-cover" />
                                 ) : (
                                     <div className="w-full h-full bg-indigo-500 flex items-center justify-center text-white font-bold uppercase">
                                         {(user.displayName || user.email || '?')[0]}
@@ -210,7 +211,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                             <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622C17.176 19.29 21 14.59 21 9c0-1.042-.133-2.052-.382-3.016z" />
                                             </svg>
-                                            {uiLangCode === 'ko' ? '관리자 모드' : 'Admin Panel'}
+                                            {t.dialogs.adminPanelLabel}
                                         </button>
                                     )}
 
@@ -271,15 +272,15 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         <span data-tool-label className={toolLabel}>{h.summary}</span>
                     </button>
 
-                    <button
-                        onClick={() => setIsExportMenuOpen(true)}
-                        className={`${toolClass} border-slate-200 text-slate-700`}
-                        title={t.exportMenu}
-                        aria-label={t.exportMenu}
-                    >
-                        <ExportIcon />
-                        <span data-tool-label className={toolLabel}>{t.exportMenu}</span>
-                    </button>
+                    <ExportMenu
+                        {...exportMenu}
+                        signedIn={Boolean(user)}
+                        connected={Boolean(user && accessToken)}
+                        requestLogin={requestLogin}
+                        buttonClass={toolClass}
+                        labelClass={toolLabel}
+                        t={t}
+                    />
                     <button
                         onClick={() => setIsOutputOnly(!isOutputOnly)}
                         className={`${toolClass} ${isOutputOnly ? 'bg-indigo-600 border-indigo-700 text-white' : 'border-slate-200 text-slate-700'}`}

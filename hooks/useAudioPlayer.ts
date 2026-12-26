@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { ConversationItem, VoiceOption, AppSettings } from '../types';
+import { ConversationItem, VoiceOption, AppSettings, TranslationMap } from '../types';
 import { getCachedAudioBase64, setCachedAudioBase64 } from '../utils/idbAudioCache';
 import { base64ToUint8Array, arrayBufferToBase64 } from '../utils/audioUtils';
 import { mergeAudioBlobs } from '../utils/audioMixer';
@@ -19,7 +19,8 @@ interface UseAudioPlayerProps {
     playPCM: (base64: string) => Promise<void>;
     stopPCM: () => void;
     MODEL_TTS: string;
-    t: any;
+    t: TranslationMap;
+    notify: (message: string, type: 'error' | 'info') => void;
 }
 
 export function useAudioPlayer({
@@ -31,6 +32,7 @@ export function useAudioPlayer({
     playPCM,
     stopPCM,
     MODEL_TTS,
+    notify,
     t
 }: UseAudioPlayerProps) {
     const splitTextForTts = (text: string, maxLen: number): string[] => {
@@ -149,7 +151,7 @@ export function useAudioPlayer({
         } catch (e) {
             console.error("TTS failed", e);
             updateStatus('error');
-            if (notifyOnErrorValue) alert(`TTS 실패: ${e instanceof Error ? e.message : String(e)}`);
+            if (notifyOnErrorValue) notify(t.dialogs.readAloudFailed, 'error');
             setTimeout(() => updateStatus(undefined), 3000);
         }
     };
@@ -172,7 +174,7 @@ export function useAudioPlayer({
         try {
             const audioItems = sessionItems.filter(item => item.audioBase64);
             if (audioItems.length === 0) {
-                alert(t.noAudioToExport || "재생 가능한 오디오가 없습니다.");
+                notify(t.noAudioToExport, 'info');
                 return;
             }
 
@@ -192,7 +194,7 @@ export function useAudioPlayer({
             URL.revokeObjectURL(url);
         } catch (e) {
             console.error("Audio export failed", e);
-            alert("Audio export failed");
+            notify(t.dialogs.saveAudioFailed, 'error');
         }
     };
 

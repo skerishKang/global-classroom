@@ -33,6 +33,7 @@ import { MAX_ANSWER_CONTEXT_TURNS, resolveAnswerLanguage } from './utils/intervi
 import { retry } from './utils/retry';
 import Visualizer from './components/Visualizer';
 import CameraView from './components/CameraView';
+import { ConversationConfirmation } from './components/ConversationConfirmation';
 import InterviewImageInput from './components/InterviewImageInput';
 import AdminPanelModal from './components/AdminPanelModal';
 import NotebookLMGuide from './components/NotebookLMGuide';
@@ -50,7 +51,6 @@ import TranscribePage from './components/TranscribePage';
 import LanguageSelector from './components/LanguageSelector';
 import ConversationList from './components/ConversationList';
 import BottomControls from './components/BottomControls';
-import ExportMenu from './components/ExportMenu';
 import VisionToastSystem from './components/VisionToastSystem';
 import ToastSystem from './components/ToastSystem';
 import LiveSharingModal from './components/LiveSharingModal';
@@ -60,6 +60,7 @@ import { useAuth } from './hooks/useAuth';
 import { useConversationHistory, type MergeUndo } from './hooks/useConversationHistory';
 import { useGeminiLive } from './hooks/useGeminiLive';
 import { useInterviewLive, type LiveTranslationUpdate } from './hooks/useInterviewLive';
+import { reportInterviewIssue, type InterviewIssue } from './utils/interviewIssue';
 import { useExport } from './hooks/useExport';
 import { useVision } from './hooks/useVision';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
@@ -132,6 +133,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   const [selectedVoice, setSelectedVoice] = useState<VoiceOption>(VOICE_OPTIONS[0]);
 
   // --- UI Display State ---
+  const [confirmation, setConfirmation] = useState<'new' | 'clear' | null>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isInterviewImageOpen, setIsInterviewImageOpen] = useState(false);
   const interviewImageSubmitRef = useRef<((text: string, kind?: 'text' | 'image') => void) | null>(null);
@@ -152,7 +154,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     requestLogin,
     connectGoogle,
     handleLogout,
-  } = useAuth();
+  } = useAuth(() => enqueueToast(t.dialogs.googlePreparing, 'info'));
 
   const { toasts, enqueueToast, dismissToast } = useToast();
 
@@ -423,6 +425,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     playPCM,
     stopPCM,
     MODEL_TTS,
+    notify: enqueueToast,
     t
   });
 
@@ -437,8 +440,8 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   }, [ensureAudioContext]);
 
   const {
-    isExportMenuOpen,
-    setIsExportMenuOpen,
+    exportMenuMode,
+    setExportMenuMode,
     isExporting,
     isClassroomModalOpen,
     setIsClassroomModalOpen,
@@ -446,18 +449,17 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     setIsNotebookLMGuideOpen,
     courses,
     isLoadingCourses,
-    exportMenuRef,
     exportResult,
     setExportResult,
     handleExport,
     handleSubmitCourseWork
   } = useExport({
-    accessToken,
+    accessToken: user ? accessToken : null,
     history,
     selectedVoice,
     uiLangCode,
     t,
-    requestLogin,
+    enqueueToast,
     settings
   });
 
@@ -513,8 +515,8 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
 
   const [currentTurnText, setCurrentTurnText] = useState('');
   const [interviewLivePreview, setInterviewLivePreview] = useState('');
-  const [interviewLiveError, setInterviewLiveError] = useState('');
-  const [interviewLiveWarning, setInterviewLiveWarning] = useState('');
+  const [interviewLiveError, setInterviewLiveError] = useState<InterviewIssue | ''>('');
+  const [interviewLiveWarning, setInterviewLiveWarning] = useState<InterviewIssue | ''>('');
   const historyRef = useRef<HTMLDivElement>(null);
   const pendingHistoryExpandRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
   const langInputRef = useRef(langInput);
@@ -807,12 +809,14 @@ setHistory((prev) => [...prev, newItem]);
         const detected = await postApi<{ code?: string }>('detect-language', { text });
         return typeof detected?.code === 'string' ? detected.code : undefined;
       } catch (detectionError) {
-        console.warn('Voice source-language detection failed', detectionError);
+        reportInterviewIssue(detectionError);
         return undefined;
       }
     },
-    onWarning: (message) => setInterviewLiveWarning(message),
-    onFatalError: (message) => setInterviewLiveError(message),
+    onWarning: (_context, issue) => {
+      if (issue) setInterviewLiveWarning(issue);
+    },
+    onFatalError: setInterviewLiveError,
     // #116: classroom 설정과 같은 음성 입력 소스를 면접 모드도 공유한다.
     audioInputMode: settings.audioInputMode,
   });
@@ -825,6 +829,10 @@ setHistory((prev) => [...prev, newItem]);
     postApi,
     suspended: interviewMode && (interviewLiveStatus === 'connecting' || interviewLiveStatus === 'live'),
   });
+
+  useEffect(() => {
+    if (interviewMode && interviewLiveWarning) enqueueToast(t.dialogs[interviewLiveWarning], 'warning');
+  }, [interviewMode, interviewLiveWarning, enqueueToast, t]);
 
   const interviewConnectionStatus =
     interviewLiveStatus === 'connecting'
@@ -857,7 +865,7 @@ setHistory((prev) => [...prev, newItem]);
     setInterviewLiveError('');
     setInterviewLiveWarning('');
     void startInterviewLive().catch((liveError) => {
-      setInterviewLiveError(liveError instanceof Error ? liveError.message : String(liveError));
+      setInterviewLiveError(reportInterviewIssue(liveError));
     });
   }, [interviewLiveStatus, startInterviewLive, stopInterviewLive]);
 
@@ -873,7 +881,7 @@ setHistory((prev) => [...prev, newItem]);
   const effectiveToggleMic = interviewMode ? toggleInterviewMic : toggleMic;
   const effectiveConnect = interviewMode ? toggleInterviewMic : connectToGemini;
   const effectiveErrorMessage = interviewMode
-    ? (interviewLiveError || interviewLiveWarning ? t.interviewUi.audioError : '')
+    ? (interviewLiveError ? t.dialogs[interviewLiveError] : '')
     : errorMessage;
 
   const handleInterviewTextSubmit = useCallback((text: string, kind: 'text' | 'image' = 'text') => {
@@ -1060,7 +1068,6 @@ setHistory((prev) => [...prev, newItem]);
     }
   }, []);
 
-  // const exportMenuRef = useRef<HTMLDivElement>(null); // Moved to useExport
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationMenuRef = useRef<HTMLDivElement>(null);
 
@@ -1093,23 +1100,29 @@ setHistory((prev) => [...prev, newItem]);
       return;
     }
 
-    const confirmMsg = uiLangCode === 'ko'
-      ? '현재 대화를 저장하고 새로운 대화를 시작하시겠습니까?'
-      : 'Would you like to save the current conversation and start a new one?';
+    setConfirmation('new');
+  }, [history, handleNewConversation]);
 
-    if (window.confirm(confirmMsg)) {
-      // The saving logic is already handled by the auto-sync in useConversationHistory
-      handleNewConversation();
-      setCurrentTurnText('');
-      setLangInput(SUPPORTED_LANGUAGES[0]); // Reset to Auto
-      // Interview mode keeps its automatic selected-target routing, so a new
-      // conversation must never reset the output to one fixed language.
-      setLangOutput(interviewMode
-        ? (SUPPORTED_LANGUAGES.find(l => l.code === 'en') || SUPPORTED_LANGUAGES[1])
-        : (SUPPORTED_LANGUAGES.find(l => l.code === 'vi') || SUPPORTED_LANGUAGES[1]));
-      enqueueToast(t.interviewUi.started, 'success');
+  const acceptConfirmation = () => {
+    setConfirmation(null);
+    if (confirmation === 'clear') {
+      void clearCachedAudio();
+      handleClearSessions();
+      return;
     }
-  }, [history, handleNewConversation, interviewMode, uiLangCode, enqueueToast, t]);
+    if (confirmation !== 'new') return;
+
+    // The saving logic is already handled by the auto-sync in useConversationHistory
+    handleNewConversation();
+    setCurrentTurnText('');
+    setLangInput(SUPPORTED_LANGUAGES[0]); // Reset to Auto
+    // Interview mode keeps its automatic selected-target routing, so a new
+    // conversation must never reset the output to one fixed language.
+    setLangOutput(interviewMode
+      ? (SUPPORTED_LANGUAGES.find(l => l.code === 'en') || SUPPORTED_LANGUAGES[1])
+      : (SUPPORTED_LANGUAGES.find(l => l.code === 'vi') || SUPPORTED_LANGUAGES[1]));
+    enqueueToast(t.interviewUi.started, 'success');
+  };
 
   const startSummaryRequest = (key: string, force = false) => {
     if (!force) {
@@ -1160,7 +1173,7 @@ setHistory((prev) => [...prev, newItem]);
 
   const handleSummarize = () => {
     if (history.length < 2) {
-      alert("대화 내용이 너무 적어 요약할 수 없습니다.");
+      enqueueToast(t.dialogs.summaryTooShort, 'info');
       return;
     }
     setIsSummaryModalOpen(true);
@@ -1179,8 +1192,7 @@ setHistory((prev) => [...prev, newItem]);
   };
 
   const handleClearLocalSessionsAction = () => {
-    clearCachedAudio();
-    handleClearSessions();
+    setConfirmation('clear');
   };
 
   const handleLoadSessionFromLocal = () => {
@@ -1203,9 +1215,6 @@ setHistory((prev) => [...prev, newItem]);
   // UI Effects
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
-        setIsExportMenuOpen(false);
-      }
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
         setIsProfileMenuOpen(false);
       }
@@ -1215,7 +1224,7 @@ setHistory((prev) => [...prev, newItem]);
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [setIsProfileMenuOpen, setIsExportMenuOpen, setIsNotificationMenuOpen, exportMenuRef, profileMenuRef, notificationMenuRef]);
+  }, [setIsProfileMenuOpen, setIsNotificationMenuOpen, profileMenuRef, notificationMenuRef]);
 
   // Personal API keys are credentials: persist to this browser's localStorage
   // only. Never write or read them via the Firestore user profile (#32).
@@ -1253,7 +1262,7 @@ setHistory((prev) => [...prev, newItem]);
   // unmounting them (UI-hide only; no Fullscreen API). Conversation list,
   // bottom controls, and the interview composer stay mounted.
   const interviewChromeHidden = interviewMode && isFocusMode;
-  const inlineNotice = interviewMode && !history.length;
+  const inlineNotice = interviewMode && !history.length && !isLoginModalOpen && !isHistoryModalOpen && !isCameraOpen;
   const notices = (
     <ToastSystem
       inline={inlineNotice}
@@ -1293,7 +1302,7 @@ setHistory((prev) => [...prev, newItem]);
             // The current screen still works when storage is disabled.
           }
         }}
-        setIsExportMenuOpen={setIsExportMenuOpen}
+        exportMenu={{ mode: exportMenuMode, setMode: setExportMenuMode, onExport: handleExport }}
         handleSummarize={handleSummarize}
         onNewConversation={handleNewConversationAction}
         interviewMode={interviewMode}
@@ -1308,12 +1317,6 @@ setHistory((prev) => [...prev, newItem]);
       />
       )}
 
-      <ExportMenu
-        isOpen={isExportMenuOpen}
-        menuRef={exportMenuRef}
-        onExport={handleExport}
-        t={t}
-      />
 
       <VisionToastSystem
         toastIds={visionToastIds}
@@ -1347,7 +1350,7 @@ setHistory((prev) => [...prev, newItem]);
         currentTurnText={currentTurnText}
         isOutputOnly={isOutputOnly}
         historyRef={historyRef}
-        t={t}
+        t={interviewMode && interviewLiveError ? { ...t, connectionError: t.interviewUi.error } : t}
         status={effectiveStatus}
         errorMessage={effectiveErrorMessage}
         connectToGemini={effectiveConnect}
@@ -1429,6 +1432,7 @@ setHistory((prev) => [...prev, newItem]);
         isOpen={isCameraOpen}
         onClose={() => setIsCameraOpen(false)}
         onCaptured={handleVisionCaptured}
+        onError={message => enqueueToast(message, 'error')}
         t={t}
       />
 
@@ -1463,6 +1467,7 @@ setHistory((prev) => [...prev, newItem]);
       />
 
       <HistoryModal
+        uiLangCode={uiLangCode}
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
         t={t}
@@ -1568,6 +1573,14 @@ setHistory((prev) => [...prev, newItem]);
       />
 
       {!inlineNotice && notices}
+      {confirmation && (
+        <ConversationConfirmation
+          action={confirmation}
+          t={t}
+          onCancel={() => setConfirmation(null)}
+          onAccept={acceptConfirmation}
+        />
+      )}
 
     </div >
   );

@@ -1,8 +1,9 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { backupToDrive, exportToDocs, listCourses, createCourseWork } from '../utils/googleWorkspace';
 import { downloadTranscriptLocally } from '../utils/fileExport';
 import {
     ExportResult,
+    type ExportTarget,
     buildClassroomExportResult,
     buildDocsExportResult,
     buildDocsLocalFallbackResult,
@@ -15,20 +16,22 @@ import { missingPermissions, readGrantedScopes } from '../utils/googleScopes';
 import { AppSettings, ConversationItem, TranslationMap, VoiceOption } from '../types';
 import { MODEL_TTS } from '../constants';
 
+export type ExportChoice = 'local' | ExportTarget;
+export type ExportMenuMode = 'closed' | 'options' | 'access';
+
 interface UseExportProps {
     accessToken: string | null;
     history: ConversationItem[];
     selectedVoice: VoiceOption;
     uiLangCode: string;
     t: TranslationMap;
-    /** Sign in, or connect Google when already signed in. */
-    requestLogin: () => void;
+    enqueueToast: (message: string, type: 'info' | 'success' | 'error') => void;
     /** Settings carry the local-only personal key used by the backup TTS path. */
     settings: AppSettings;
 }
 
-export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, requestLogin, settings }: UseExportProps) {
-    const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, enqueueToast, settings }: UseExportProps) {
+    const [exportMenuMode, setExportMenuMode] = useState<ExportMenuMode>('closed');
     const [isExporting, setIsExporting] = useState(false);
     const [isClassroomModalOpen, setIsClassroomModalOpen] = useState(false);
     const [isNotebookLMGuideOpen, setIsNotebookLMGuideOpen] = useState(false);
@@ -38,7 +41,11 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
     // alert, so the destination stays openable without hijacking a tab.
     const [exportResult, setExportResult] = useState<ExportResult | null>(null);
 
-    const exportMenuRef = useRef<HTMLDivElement>(null);
+    const ensureContent = () => {
+        if (history.some(item => item.original?.trim() || item.translated?.trim())) return true;
+        enqueueToast(t.dialogs.exportEmpty, 'info');
+        return false;
+    };
 
     const fetchCourses = async () => {
         if (!accessToken) return;
@@ -55,17 +62,34 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
         }
     };
 
-    const handleExport = async (type: 'drive' | 'docs' | 'classroom' | 'notebooklm') => {
-        setIsExportMenuOpen(false);
-        if ((type === 'drive' || type === 'classroom' || type === 'notebooklm') && !accessToken) {
-            requestLogin();
+    const handleExport = async (type: ExportChoice) => {
+        setExportResult(null);
+        if (!ensureContent()) {
+            setExportMenuMode('closed');
             return;
         }
 
+        if (type === 'local') {
+            setExportMenuMode('closed');
+            try {
+                downloadTranscriptLocally(history);
+                enqueueToast(t.dialogs.exportDownloaded, 'success');
+            } catch {
+                enqueueToast(t.dialogs.exportDownloadFailed, 'error');
+            }
+            return;
+        }
+
+        if (!accessToken) {
+            setExportMenuMode('access');
+            return;
+        }
+
+        setExportMenuMode('closed');
         const messages = getExportResultMessages(uiLangCode, t);
 
         // The user may have ticked only some boxes on Google's permission screen.
-        const missing = accessToken ? missingPermissions(type, readGrantedScopes()) : [];
+        const missing = missingPermissions(type, readGrantedScopes());
         if (missing.length > 0) {
             setExportResult(buildMissingPermissionResult(type, missing, messages));
             return;
@@ -74,7 +98,7 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
         setIsExporting(true);
         try {
             if (type === 'drive') {
-                const result = await backupToDrive(accessToken!, history, {
+                const result = await backupToDrive(accessToken, history, {
                     includeAudio: true,
                     generateMissingAudio: true,
                     voiceName: selectedVoice.name,
@@ -85,7 +109,7 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
                 // explicit action the user chooses to follow (#66).
                 setExportResult(buildDriveExportResult(result, messages));
             } else if (type === 'notebooklm') {
-                const result = await backupToDrive(accessToken!, history, {
+                const result = await backupToDrive(accessToken, history, {
                     includeAudio: false,
                     generateMissingAudio: false,
                     notebookLMMode: true,
@@ -94,13 +118,8 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
                 if (result?.folderUrl) window.open(result.folderUrl, '_blank');
                 setIsNotebookLMGuideOpen(true);
             } else if (type === 'docs') {
-                if (accessToken) {
-                    const result = await exportToDocs(accessToken, history);
-                    setExportResult(buildDocsExportResult(result, messages));
-                } else {
-                    downloadTranscriptLocally(history);
-                    setExportResult(buildDocsLocalFallbackResult({ kind: 'signed-out' }, messages));
-                }
+                const result = await exportToDocs(accessToken, history);
+                setExportResult(buildDocsExportResult(result, messages));
             } else if (type === 'classroom') {
                 setIsClassroomModalOpen(true);
                 fetchCourses();
@@ -108,8 +127,13 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
         } catch (e) {
             console.error("Export failed", e);
             if (type === 'docs') {
-                downloadTranscriptLocally(history);
-                setExportResult(buildDocsLocalFallbackResult({ kind: 'failed', error: e }, messages));
+                try {
+                    downloadTranscriptLocally(history);
+                    setExportResult(buildDocsLocalFallbackResult({ kind: 'failed', error: e }, messages));
+                } catch {
+                    setExportResult(buildExportFailureResult(type, e, messages));
+                    enqueueToast(t.dialogs.exportDownloadFailed, 'error');
+                }
             } else {
                 setExportResult(buildExportFailureResult(type, e, messages));
             }
@@ -120,6 +144,10 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
 
     const handleSubmitCourseWork = async (courseId: string) => {
         if (!accessToken) return;
+        if (!ensureContent()) {
+            setIsClassroomModalOpen(false);
+            return;
+        }
         setIsExporting(true);
         try {
             await createCourseWork(accessToken, courseId, history);
@@ -134,8 +162,8 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
     };
 
     return {
-        isExportMenuOpen,
-        setIsExportMenuOpen,
+        exportMenuMode,
+        setExportMenuMode,
         isExporting,
         isClassroomModalOpen,
         setIsClassroomModalOpen,
@@ -143,7 +171,6 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
         setIsNotebookLMGuideOpen,
         courses,
         isLoadingCourses,
-        exportMenuRef,
         exportResult,
         setExportResult,
         handleExport,

@@ -316,8 +316,8 @@ test('다른 기록을 불러오거나 새 대화를 시작하면 새로 요청�
     await page.keyboard.press('Escape');
 
     // New conversation: confirm, add two new messages, summary requests fresh history.
-    page.once('dialog', (dialog) => dialog.accept());
     await page.locator('header button[title*="새 대화"]').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: '새 대화', exact: true }).click();
     await expect(page.locator('body')).not.toContainText('Alpha question one');
     await enterTextModeAndSend(page, '새 대화 첫 문장');
     await enterTextModeAndSend(page, '새 대화 둘째 문장');
