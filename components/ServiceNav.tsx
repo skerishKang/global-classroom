@@ -5,7 +5,7 @@ export type ServicePage = 'classroom' | 'interview' | 'transcribe';
 const PAGES: { id: ServicePage; label: string; href: string }[] = [
   { id: 'classroom', label: '글로벌 클래스룸', href: '/classroom' },
   { id: 'interview', label: '인터뷰', href: '/interview' },
-  { id: 'transcribe', label: '전사', href: '/transcribe' },
+  { id: 'transcribe', label: '받아쓰기', href: '/transcribe' },
 ];
 
 export default function ServiceNav({ active }: { active: ServicePage }) {
