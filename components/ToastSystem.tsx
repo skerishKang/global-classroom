@@ -3,11 +3,12 @@ import { Toast } from '../hooks/useToast';
 
 interface ToastSystemProps {
     toasts: Toast[];
+    closeLabel: string;
     onDismiss: (id: string) => void;
     cardInset?: 'controls' | 'input';
 }
 
-const ToastSystem: React.FC<ToastSystemProps> = ({ toasts, onDismiss, cardInset }) => {
+const ToastSystem: React.FC<ToastSystemProps> = ({ toasts, onDismiss, cardInset, closeLabel }) => {
     if (toasts.length === 0) return null;
 
     // Clear the raised mic or the text entry row without moving the controls.
@@ -58,7 +59,7 @@ const ToastSystem: React.FC<ToastSystemProps> = ({ toasts, onDismiss, cardInset 
                     <button
                         type="button"
                         onClick={() => onDismiss(toast.id)}
-                        aria-label="닫기"
+                        aria-label={closeLabel}
                         className="p-1 min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 shrink-0 flex items-center justify-center text-gray-500 hover:text-gray-700 transition-colors"
                     >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

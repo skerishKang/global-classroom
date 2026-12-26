@@ -25,6 +25,7 @@ import {
   GOOGLE_CLIENT_ID,
   GOOGLE_SCOPES,
   UI_LANG_KEY,
+  readUiLanguage,
   HISTORY_RENDER_STEP
 } from './constants';
 import { decodeAudioData, base64ToUint8Array, arrayBufferToBase64 } from './utils/audioUtils';
@@ -196,10 +197,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   // --- UI Settings ---
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
 
-  const [uiLangCode, setUiLangCode] = useState<string>(() => {
-    const saved = localStorage.getItem(UI_LANG_KEY);
-    return saved || 'ko';
-  });
+  const [uiLangCode, setUiLangCode] = useState<string>(readUiLanguage);
 
 
   const [interviewGlossaryText, setInterviewGlossaryText] = useState<string>(() => {
@@ -1276,7 +1274,14 @@ setHistory((prev) => [...prev, newItem]);
         isOutputOnly={isOutputOnly}
         setIsOutputOnly={setIsOutputOnly}
         uiLangCode={uiLangCode}
-        setUiLangCode={setUiLangCode}
+        setUiLangCode={code => {
+          setUiLangCode(code);
+          try {
+            localStorage.setItem(UI_LANG_KEY, code);
+          } catch {
+            // The current screen still works when storage is disabled.
+          }
+        }}
         setIsExportMenuOpen={setIsExportMenuOpen}
         handleSummarize={handleSummarize}
         onNewConversation={handleNewConversationAction}
@@ -1335,7 +1340,6 @@ setHistory((prev) => [...prev, newItem]);
         status={effectiveStatus}
         errorMessage={effectiveErrorMessage}
         connectToGemini={effectiveConnect}
-        toggleMic={effectiveToggleMic}
         currentTurnTranslation={interviewMode ? interviewLivePreview : ''}
         interviewMode={interviewMode}
         editingItemId={editingItemId}
@@ -1524,6 +1528,7 @@ setHistory((prev) => [...prev, newItem]);
       />
 
       <LiveSharingModal
+        title={t.header.live}
         isOpen={isLiveModalOpen}
         onClose={() => setIsLiveModalOpen(false)}
         roomId={roomId}
@@ -1547,6 +1552,7 @@ setHistory((prev) => [...prev, newItem]);
       />
 
       <ToastSystem
+        closeLabel={t.summaryClose}
         toasts={toasts}
         onDismiss={dismissToast}
         cardInset={interviewMode || !history.length ? undefined : isTextInputOpen ? 'input' : 'controls'}

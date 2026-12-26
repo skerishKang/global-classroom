@@ -3,7 +3,11 @@ import ServiceBrand from './ServiceBrand';
 import ServiceNav from './ServiceNav';
 import { ExportIcon, SparklesIcon, SpeakerIcon } from './Icons';
 import { VoiceOption, TranslationMap } from '../types';
-import { VOICE_OPTIONS, SUPPORTED_LANGUAGES } from '../constants';
+import { VOICE_OPTIONS, UI_LANGUAGES } from '../constants';
+import LanguageChoice from './LanguageChoice';
+
+const toolClass = 'flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl border px-1 text-xs font-semibold hover:bg-indigo-100 hover:text-indigo-800 lg:min-h-9 lg:px-2';
+const toolLabel = 'hidden min-[560px]:block';
 
 interface AppHeaderProps {
     user: any;
@@ -63,39 +67,36 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     interviewTargetBadge = 'KO ↔ EN',
     onToggleInterviewMode,
 }) => {
+    const h = t.header;
+    const outputTitle = `${h.output} (${h.outputHint})`;
     return (
-        <header className="bg-white/80 backdrop-blur-md px-3 py-1.5 shadow-sm z-40 border-b border-gray-100 shrink-0">
-            <div className="flex items-center justify-between mb-2">
+        <header className="bg-white/80 backdrop-blur-md px-2 pt-1.5 pb-2 sm:px-3 lg:pb-1.5 shadow-sm z-40 border-b border-gray-100 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-1 mb-2 lg:mb-1.5">
                 <ServiceBrand
-                    title={interviewMode ? (uiLangCode === 'ko' ? 'AI 인터뷰 통역' : 'AI INTERVIEW INTERPRETER') : t.appTitle}
+                    title={interviewMode ? (uiLangCode === 'ko' ? 'AI 인터뷰 통역' : h.interview) : t.appTitle}
                     subtitle={t.subtitle}
                 />
 
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                    <div className="flex items-center px-1.5 sm:px-2 py-1 bg-white/50 rounded-full border border-gray-100 hover:border-indigo-200 transition-all shrink-0 h-9">
-                        <select
-                            value={uiLangCode}
-                            onChange={(e) => setUiLangCode(e.target.value)}
-                            className="bg-transparent text-xs font-black text-gray-600 outline-none cursor-pointer uppercase"
-                            title={uiLangCode === 'ko' ? 'UI 표시 언어 변경' : 'Change UI language'}
-                        >
-                            {SUPPORTED_LANGUAGES.filter(l => l.code !== 'auto').map(l => (
-                                <option key={l.code} value={l.code}>{l.code}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {/* New Conversation Button (Top Right) */}
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-1 sm:gap-2">
+                    <LanguageChoice
+                        label={h.uiLanguage}
+                        value={uiLangCode}
+                        options={UI_LANGUAGES}
+                        mobileName={uiLangCode.toUpperCase()}
+                        onChange={language => setUiLangCode(language.code)}
+                    />
                     <button
+                        data-testid="new-conversation"
                         onClick={onNewConversation}
-                        className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 bg-slate-900 text-white rounded-full shadow-md hover:bg-black transition-all active:scale-95 shrink-0 cursor-pointer h-9 ml-0.5 sm:ml-1"
-                        title={uiLangCode === 'ko' ? '새 대화 시작' : 'New Conversation'}
+                        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-slate-900 px-2 text-white shadow-sm hover:bg-black lg:min-h-10 lg:px-3"
+                        title={h.newChat}
+                        aria-label={h.newChat}
                     >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                         </svg>
-                        <span className="text-xs font-black uppercase tracking-tight hidden sm:inline">
-                            {uiLangCode === 'ko' ? '새 대화' : 'New'}
+                        <span className="text-xs font-black uppercase tracking-tight hidden lg:inline">
+                            {h.newChat}
                         </span>
                     </button>
 
@@ -103,7 +104,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         <button
                             type="button"
                             onClick={() => setIsHistoryModalOpen(true)}
-                            className="flex h-9 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2 sm:px-3 text-xs font-black text-gray-600 shadow-sm transition-all hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                            className="flex min-h-11 min-w-11 justify-center lg:min-h-9 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2 sm:px-3 text-xs font-black text-gray-600 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
                             title={uiLangCode === 'ko' ? '이 브라우저에 저장된 대화 기록 보기' : 'View conversations saved in this browser'}
                             aria-label={uiLangCode === 'ko' ? '대화 기록' : 'Conversation history'}
                         >
@@ -118,7 +119,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         <button
                             type="button"
                             onClick={() => setIsSettingsModalOpen(true)}
-                            className="flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-sm transition-all hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                            className="flex size-11 lg:size-9 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
                             title={uiLangCode === 'ko' ? '인터뷰 설정' : 'Interview settings'}
                             aria-label={uiLangCode === 'ko' ? '인터뷰 설정' : 'Interview settings'}
                         >
@@ -136,7 +137,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         <div className="relative">
                             <button
                                 onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-                                className="w-10 h-10 rounded-full border-2 border-white shadow-md hover:shadow-lg hover:scale-105 transition-all overflow-hidden bg-gray-100"
+                                className="size-11 lg:size-10 rounded-full border-2 border-white shadow-md hover:shadow-lg hover:scale-105 transition-all overflow-hidden bg-gray-100"
                             >
                                 {user.photoURL ? (
                                     <img src={user.photoURL} alt="Profile" className="w-full h-full object-cover" />
@@ -228,74 +229,75 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                     ) : (
                         <button
                             onClick={requestLogin}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-800 border border-indigo-700 rounded-full shadow-lg hover:shadow-indigo-200 hover:scale-105 hover:-translate-y-0.5 transition-all active:scale-90 text-xs font-black text-white whitespace-nowrap uppercase tracking-wider cursor-pointer"
-                            title="로그인 또는 회원가입"
+                            data-testid="login"
+                            className="min-h-11 min-w-11 whitespace-nowrap rounded-full bg-indigo-600 px-1 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 min-[390px]:px-2 lg:min-h-10 lg:px-4"
+                            title={t.loginModalTitle}
                         >
-                            {uiLangCode === 'ko' ? '로그인' : 'Login'}
+                            {t.loginModalTitle}
                         </button>
                     )}
                 </div>
             </div>
 
-            <div className="pb-2"><ServiceNav active={interviewMode ? 'interview' : 'classroom'} /></div>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                <div
-                    className="flex items-center bg-gray-50 rounded-full px-2 py-1 border border-gray-100 hover:border-indigo-200 hover:bg-indigo-50 transition-all group shrink-0 cursor-pointer hover:shadow-sm"
-                    title={uiLangCode === 'ko' ? '음성 목소리 선택' : 'Select TTS voice'}
-                >
-                    <span className="text-xs text-gray-600 font-bold mr-1 uppercase tracking-tighter whitespace-nowrap">{uiLangCode === 'ko' ? '목소리' : 'Voice'}</span>
-                    <select
-                        value={selectedVoice.name}
-                        onChange={(e) => {
-                            const v = VOICE_OPTIONS.find(v => v.name === e.target.value);
-                            if (v) setSelectedVoice(v);
-                        }}
-                        className="bg-transparent text-xs font-black text-indigo-600 outline-none cursor-pointer w-[72px] hover:text-indigo-700"
-                    >
-                        {VOICE_OPTIONS.map(v => (
-                            <option key={v.name} value={v.name}>{v.label}</option>
-                        ))}
-                    </select>
-                </div>
-
-                <div className="flex items-center gap-1.5">
+            <div className="flex flex-col gap-2 lg:gap-1.5 lg:flex-row lg:items-center lg:justify-between">
+                <ServiceNav active={interviewMode ? 'interview' : 'classroom'} labels={h} />
+                <div data-testid="tools" className="flex items-center justify-between gap-1 lg:gap-1.5">
+                    <label className="flex items-center rounded-xl bg-slate-100 px-1 text-xs font-semibold text-slate-700 focus-within:ring-2 focus-within:ring-indigo-600">
+                        <span className="hidden sm:block sm:px-1">{t.voiceLabel}</span>
+                        <select
+                            aria-label={t.voiceLabel}
+                            value={selectedVoice.name}
+                            onChange={(e) => {
+                                const v = VOICE_OPTIONS.find(v => v.name === e.target.value);
+                                if (v) setSelectedVoice(v);
+                            }}
+                            className="min-h-11 min-w-16 cursor-pointer text-indigo-700 outline-none lg:min-h-9"
+                        >
+                            {VOICE_OPTIONS.map(v => (
+                                <option key={v.name} value={v.name}>{v.label}</option>
+                            ))}
+                        </select>
+                    </label>
                     <button
                         onClick={handleSummarize}
-                        className="p-1.5 bg-indigo-50 rounded-full border border-indigo-100 text-indigo-600 hover:bg-indigo-600 hover:text-white transition-all active:scale-90 shrink-0 shadow-sm cursor-pointer hover:shadow-md"
-                        title={uiLangCode === 'ko' ? 'AI 요약 및 키워드 추출' : 'AI Summary & Keywords'}
+                        className={`${toolClass} border-indigo-100 bg-indigo-50 text-indigo-700`}
+                        title={`AI ${h.summary}`}
+                        aria-label={h.summary}
                     >
                         <SparklesIcon />
+                        <span data-tool-label className={toolLabel}>{h.summary}</span>
                     </button>
 
                     <button
                         onClick={() => setIsExportMenuOpen(true)}
-                        className="p-1.5 bg-gray-50 rounded-full border border-gray-100 text-gray-400 hover:bg-indigo-600 hover:text-white transition-all active:scale-90 shrink-0 cursor-pointer hover:shadow-md"
-                        title={uiLangCode === 'ko' ? '내보내기 (Docs, Drive, Classroom)' : 'Export Options'}
+                        className={`${toolClass} border-slate-200 text-slate-700`}
+                        title={t.exportMenu}
+                        aria-label={t.exportMenu}
                     >
                         <ExportIcon />
+                        <span data-tool-label className={toolLabel}>{t.exportMenu}</span>
                     </button>
                     <button
                         onClick={() => setIsOutputOnly(!isOutputOnly)}
-                        className={`p-1.5 rounded-full border transition-all active:scale-90 shadow-sm shrink-0 flex items-center justify-center cursor-pointer hover:shadow-md ${isOutputOnly
-                            ? 'bg-indigo-600 border-indigo-700 text-white hover:bg-indigo-700'
-                            : 'bg-white border-gray-100 text-gray-400 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-100'
-                            }`}
-                        title={uiLangCode === 'ko' ? '출력 모드 (번역만 듣기)' : 'Output Only Mode'}
+                        className={`${toolClass} ${isOutputOnly ? 'bg-indigo-600 border-indigo-700 text-white' : 'border-slate-200 text-slate-700'}`}
+                        title={outputTitle}
+                        aria-label={outputTitle}
+                        aria-pressed={isOutputOnly}
                     >
                         <SpeakerIcon />
+                        <span data-tool-label>{h.output}</span>
                     </button>
 
                     <button
                         onClick={() => setIsLiveModalOpen(true)}
-                        className={`p-1.5 rounded-full border transition-all active:scale-90 shrink-0 shadow-sm flex items-center justify-center h-8 w-8 cursor-pointer hover:shadow-md ${roomStatus === 'idle'
-                            ? 'bg-white border-gray-100 text-gray-400 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-100'
-                            : 'bg-emerald-600 border-emerald-700 text-white animate-pulse hover:animate-none'
-                            }`}
-                        title={uiLangCode === 'ko' ? '실시간 강의 공유 (방 만들기/입장)' : 'Live Sharing Room'}
+                        className={`${toolClass} ${roomStatus === 'idle' ? 'border-slate-200 text-slate-700' : 'bg-emerald-700 border-emerald-800 text-white'}`}
+                        title={h.live}
+                        aria-label={h.live}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.313 7.636c5.857-5.857 15.355-5.857 21.213 0" />
                         </svg>
+                        <span data-tool-label className={toolLabel}>{h.live}</span>
                     </button>
                 </div>
             </div>

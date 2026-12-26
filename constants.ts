@@ -72,6 +72,22 @@ export const DEFAULT_TRANSLATION_MODEL = 'gemini-2.5-flash-lite';
 
 export const TRANSLATIONS: Record<string, TranslationMap> = {
   ko: {
+    header: {
+      menu: "서비스 메뉴",
+      classroom: "글로벌 클래스룸",
+      interview: "인터뷰",
+      transcribe: "받아쓰기",
+      uiLanguage: "화면 언어",
+      newChat: "새 대화",
+      detect: "언어 자동 감지",
+      auto: "자동 감지",
+      swap: "입력/출력 언어 서로 바꾸기",
+      summary: "요약",
+      output: "출력 모드",
+      outputHint: "번역만 듣기",
+      live: "실시간 강의 공유",
+      keyboard: "Tab으로 아래 마이크 단추에 이동한 뒤 Enter로 켜거나 끄세요.",
+    },
     appTitle: "Global Classroom",
     subtitle: "실시간 AI 통역 노트",
     inputLang: "입력 언어",
@@ -173,8 +189,24 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "닫기",
   },
   en: {
+    header: {
+      menu: "Services",
+      classroom: "Global Classroom",
+      interview: "Interview",
+      transcribe: "Transcription",
+      uiLanguage: "Display language",
+      newChat: "New conversation",
+      detect: "Detect language",
+      auto: "Auto",
+      swap: "Swap input and output languages",
+      summary: "Summary",
+      output: "Output mode",
+      outputHint: "Translations only",
+      live: "Live sharing",
+      keyboard: "Tab to the microphone below and press Enter to turn it on or off.",
+    },
     appTitle: "Global Classroom",
-    subtitle: "실시간 AI 통역 노트",
+    subtitle: "Real-time AI interpreting notes",
     inputLang: "Input",
     outputLang: "Output",
     autoPlay: "Auto Read",
@@ -274,6 +306,22 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Close",
   },
   ja: {
+    header: {
+      menu: "サービス",
+      classroom: "グローバル教室",
+      interview: "インタビュー",
+      transcribe: "文字起こし",
+      uiLanguage: "表示言語",
+      newChat: "新しい会話",
+      detect: "言語を自動検出",
+      auto: "自動",
+      swap: "入力言語と出力言語を入れ替える",
+      summary: "要約",
+      output: "出力モード",
+      outputHint: "翻訳のみ再生",
+      live: "ライブ共有",
+      keyboard: "Tab キーで下のマイクに移動し、Enter キーでオンとオフを切り替えます。",
+    },
     appTitle: "グローバル教室",
     subtitle: "リアルタイムAI通訳ノート",
     inputLang: "入力",
@@ -375,6 +423,22 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "閉じる",
   },
   zh: {
+    header: {
+      menu: "服务菜单",
+      classroom: "全球课堂",
+      interview: "访谈",
+      transcribe: "听写",
+      uiLanguage: "界面语言",
+      newChat: "新对话",
+      detect: "自动检测语言",
+      auto: "自动",
+      swap: "交换输入和输出语言",
+      summary: "摘要",
+      output: "输出模式",
+      outputHint: "仅播放译文",
+      live: "实时共享",
+      keyboard: "按 Tab 键移到下方的麦克风，再按 Enter 键开启或关闭。",
+    },
     appTitle: "全球课堂",
     subtitle: "实时AI口译笔记",
     inputLang: "输入",
@@ -476,6 +540,22 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "关闭",
   },
   vi: {
+    header: {
+      menu: "Dịch vụ",
+      classroom: "Lớp học toàn cầu",
+      interview: "Phỏng vấn",
+      transcribe: "Chép lời",
+      uiLanguage: "Ngôn ngữ giao diện",
+      newChat: "Cuộc trò chuyện mới",
+      detect: "Tự động nhận diện ngôn ngữ",
+      auto: "Tự động",
+      swap: "Đổi ngôn ngữ đầu vào và đầu ra",
+      summary: "Tóm tắt",
+      output: "Đầu ra",
+      outputHint: "Chỉ nghe bản dịch",
+      live: "Chia sẻ trực tiếp",
+      keyboard: "Dùng Tab để đến nút micrô bên dưới rồi nhấn Enter để bật hoặc tắt.",
+    },
     appTitle: "Lớp Học Toàn Cầu",
     subtitle: "Ghi chú phiên dịch AI thời gian thực",
     inputLang: "Đầu vào",
@@ -577,6 +657,22 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Đóng",
   },
   es: {
+    header: {
+      menu: "Servicios",
+      classroom: "Clase global",
+      interview: "Entrevista",
+      transcribe: "Dictado",
+      uiLanguage: "Idioma de la interfaz",
+      newChat: "Nueva conversación",
+      detect: "Detectar idioma",
+      auto: "Auto",
+      swap: "Intercambiar idiomas de entrada y salida",
+      summary: "Resumen",
+      output: "Salida",
+      outputHint: "Escuchar solo la traducción",
+      live: "Compartir en vivo",
+      keyboard: "Usa Tab para ir al micrófono de abajo y pulsa Enter para activarlo o desactivarlo.",
+    },
     appTitle: "Clase Global",
     subtitle: "Notas de interpretación AI en tiempo real",
     inputLang: "Entrada",
@@ -678,6 +774,22 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Cerrar",
   },
   fr: {
+    header: {
+      menu: "Services",
+      classroom: "Classe mondiale",
+      interview: "Entretien",
+      transcribe: "Dictée",
+      uiLanguage: "Langue de l’interface",
+      newChat: "Nouvelle conversation",
+      detect: "Détecter la langue",
+      auto: "Auto",
+      swap: "Inverser les langues d’entrée et de sortie",
+      summary: "Résumé",
+      output: "Sortie",
+      outputHint: "Écouter uniquement la traduction",
+      live: "Partage en direct",
+      keyboard: "Utilisez Tab pour atteindre le micro en bas, puis Entrée pour l’activer ou le couper.",
+    },
     appTitle: "Classe Mondiale",
     subtitle: "Notes d'interprétation AI en temps réel",
     inputLang: "Entrée",
@@ -779,6 +891,22 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Fermer",
   },
   de: {
+    header: {
+      menu: "Dienste",
+      classroom: "Globale Klasse",
+      interview: "Interview",
+      transcribe: "Diktat",
+      uiLanguage: "Anzeigesprache",
+      newChat: "Neues Gespräch",
+      detect: "Sprache erkennen",
+      auto: "Auto",
+      swap: "Eingabe- und Ausgabesprache tauschen",
+      summary: "Zusammenfassung",
+      output: "Ausgabemodus",
+      outputHint: "Nur die Übersetzung hören",
+      live: "Live teilen",
+      keyboard: "Mit Tab zum Mikrofon unten wechseln und es mit der Eingabetaste ein- oder ausschalten.",
+    },
     appTitle: "Globale Klasse",
     subtitle: "Echtzeit-KI-Dolmetschernotizen",
     inputLang: "Eingang",
@@ -880,6 +1008,22 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Schließen",
   },
   ru: {
+    header: {
+      menu: "Сервисы",
+      classroom: "Глобальный класс",
+      interview: "Интервью",
+      transcribe: "Диктовка",
+      uiLanguage: "Язык интерфейса",
+      newChat: "Новый диалог",
+      detect: "Определить язык",
+      auto: "Авто",
+      swap: "Поменять языки ввода и вывода местами",
+      summary: "Сводка",
+      output: "Режим вывода",
+      outputHint: "Слушать только перевод",
+      live: "Трансляция",
+      keyboard: "Перейдите к микрофону внизу с помощью Tab и нажмите Enter, чтобы включить или выключить его.",
+    },
     appTitle: "Глобальный класс",
     subtitle: "Заметки синхронного AI-перевода",
     inputLang: "Ввод",
@@ -981,6 +1125,19 @@ export const TRANSLATIONS: Record<string, TranslationMap> = {
     summaryClose: "Закрыть",
   },
 };
+
+// Build the interface list before adding the English-only speech fallbacks.
+export const UI_LANGUAGES = SUPPORTED_LANGUAGES.filter(language => TRANSLATIONS[language.code]);
+
+export function readUiLanguage(): string {
+  try {
+    const saved = localStorage.getItem(UI_LANG_KEY);
+    if (saved && UI_LANGUAGES.some(language => language.code === saved)) return saved;
+    return saved && SUPPORTED_LANGUAGES.some(language => language.code === saved && saved !== 'auto') ? 'en' : 'ko';
+  } catch {
+    return 'ko';
+  }
+}
 
 const DEFAULT_TRANS = TRANSLATIONS['en'];
 ['th', 'id', 'ar', 'hi', 'tl', 'mn', 'uz'].forEach(code => {

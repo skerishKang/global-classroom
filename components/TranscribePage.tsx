@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { TRANSLATIONS, readUiLanguage } from '../constants';
 import ServiceNav from './ServiceNav';
 import ServiceBrand from './ServiceBrand';
 import { useTranscribeRecorder } from '../hooks/useTranscribeRecorder';
@@ -67,6 +68,7 @@ function download(name: string, content: string, type = 'text/plain') {
 }
 
 export default function TranscribePage() {
+  const [t] = useState(() => TRANSLATIONS[readUiLanguage()]);
   const [account, setAccount] = useState<'1' | '2'>('1');
   const [accountAvailability, setAccountAvailability] = useState({ '1': true, '2': false });
   const [accountsLoading, setAccountsLoading] = useState(true);
@@ -233,19 +235,19 @@ export default function TranscribePage() {
   const secondaryButtonClass = 'inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-full border border-indigo-200 bg-white px-4 text-sm font-bold text-indigo-700 transition-all duration-150 hover:border-indigo-300 hover:bg-indigo-50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-indigo-200 disabled:hover:bg-white';
   const exportButtonClass = 'inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-full border border-indigo-200 bg-white px-4 text-xs font-bold text-indigo-700 transition-all duration-150 hover:border-indigo-300 hover:bg-indigo-50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-indigo-200 disabled:hover:bg-white';
   const segmentPlayButtonClass = 'inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-full bg-indigo-50 px-3 text-xs font-bold text-indigo-800 tabular-nums transition-colors duration-150 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-indigo-50';
-  const accountButtonClass = 'min-h-11 rounded-full border px-3 text-xs font-bold transition-colors sm:min-h-9 focus-visible:ring-2 focus-visible:ring-indigo-500';
+  const accountButtonClass = 'min-h-11 rounded-full border px-3 text-xs font-bold transition-colors lg:min-h-9 focus-visible:ring-2 focus-visible:ring-indigo-500';
 
   return (
     <div className="flex h-screen h-[100dvh] flex-col overflow-hidden bg-slate-50 text-slate-900">
       <header className="bg-white/80 backdrop-blur-md px-3 py-1.5 shadow-sm z-40 border-b border-gray-100 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-          <ServiceBrand title="받아쓰기" subtitle="실시간 AI 음성 기록" />
+          <ServiceBrand title={t.header.transcribe} subtitle={t === TRANSLATIONS.ko ? '실시간 AI 음성 기록' : t.subtitle} />
           <span data-testid="transcribe-status" role="status"
             className={`rounded-full border px-3 py-1.5 text-xs font-bold ${statusTone}`}>
             {statusLabel}
           </span>
         </div>
-        <div className="pb-2"><ServiceNav active="transcribe" /></div>
+        <div className="pb-2"><ServiceNav active="transcribe" labels={t.header} /></div>
         {showAdmin && (
           <>
             <div className="flex flex-wrap items-center gap-2 pb-1" role="group" aria-label="받아쓰기 계정 선택">

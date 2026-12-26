@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Visualizer from './Visualizer';
-import { MicIcon, CopyIcon } from './Icons';
+import { CopyIcon } from './Icons';
 import { ConversationItem, TranslationMap, ConnectionStatus } from '../types';
 import { isAnswerTranslationFresh } from '../utils/interviewAnswer';
 import { useScrollFollow } from '../hooks/useScrollFollow';
@@ -18,7 +18,6 @@ interface ConversationListProps {
     status: ConnectionStatus;
     errorMessage: string;
     connectToGemini: () => void;
-    toggleMic: () => void;
     editingItemId: string | null;
     editingField: 'original' | 'translated' | 'both';
     setEditingItemId: (v: string | null) => void;
@@ -64,7 +63,6 @@ const ConversationList: React.FC<ConversationListProps> = ({
     status,
     errorMessage,
     connectToGemini,
-    toggleMic,
     editingItemId,
     editingField,
     setEditingItemId,
@@ -111,6 +109,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
     // Reserve one inset for the controls and a card notice. Stacking a second
     // spacer here used to scroll the first line of a short conversation away.
     const hasClassroomCards = !interviewMode && history.length > 0;
+    const emptyClassroom = !interviewMode && !history.length && !currentTurnText && !currentTurnTranslation;
+    const guidePadding = extraBottomInset ? 'pb-[calc(16rem+env(safe-area-inset-bottom,0px))]' : 'pb-[calc(11rem+env(safe-area-inset-bottom,0px))]';
     const bottomPadding = hasClassroomCards
         ? (extraBottomInset ? 'pb-[calc(20rem+env(safe-area-inset-bottom,0px))]' : 'pb-[calc(15rem+env(safe-area-inset-bottom,0px))]')
         : (extraBottomInset ? 'pb-[14.5rem]' : 'pb-40 md:pb-24');
@@ -371,38 +371,13 @@ const ConversationList: React.FC<ConversationListProps> = ({
                 onScroll={handleHistoryScroll}
                 onWheelCapture={(event) => handleHistoryWheel(event.deltaY)}
                 data-testid="conversation-scroll"
+                tabIndex={emptyClassroom ? 0 : undefined}
                 data-following-latest={String(isFollowingLatest)}
                 style={{ overflowAnchor: 'none', scrollBehavior: 'auto' }}
-                className={`flex-1 overflow-y-auto p-4 ${bottomPadding} z-10 relative`}
+                className={`flex-1 overflow-y-auto p-4 ${emptyClassroom ? guidePadding : bottomPadding} z-10 relative`}
             >
                 {history.length === 0 && !currentTurnText && !currentTurnTranslation && (
-                    <div className="h-full flex flex-col items-center justify-start text-gray-600 text-center px-4 overflow-y-auto py-0">
-                        {!interviewMode && (
-                        <div className="mt-32 mb-3 flex flex-col items-center gap-1.5" title={t.statusStandby}>
-                            <span className="bg-indigo-600 text-white px-4 py-1.5 rounded-full text-xs font-black shadow-lg animate-bounce duration-1000">
-                                {interviewMode
-                                    ? ((isMicOn || status === ConnectionStatus.CONNECTED)
-                                        ? (uiLangCode === 'ko' ? '인터뷰 · 듣는 중' : 'Interview · Listening')
-                                        : (uiLangCode === 'ko' ? '인터뷰 모드 · 자동 언어 감지' : 'Interview mode · Auto language'))
-                                    : ((isMicOn || status === ConnectionStatus.CONNECTED)
-                                        ? (uiLangCode === 'ko' ? '듣고 있습니다...' : 'Listening...')
-                                        : t.statusStandby)}
-                            </span>
-                            <button
-                                onClick={toggleMic}
-                                className={`w-18 h-18 md:w-20 md:h-20 rounded-full flex items-center justify-center shadow-2xl border-[6px] border-white transition-all transform hover:scale-110 active:scale-90 cursor-pointer ${status === ConnectionStatus.CONNECTED
-                                    ? 'bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-red-200'
-                                    : 'bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-indigo-200'}`}
-                                title={status === ConnectionStatus.CONNECTED ? (uiLangCode === 'ko' ? '마이크 끄기' : 'Turn off mic') : (uiLangCode === 'ko' ? '마이크 켜기' : 'Turn on mic')}
-                            >
-                                <div className="scale-125">
-                                    <MicIcon />
-                                </div>
-                            </button>
-                        </div>
-
-                        )}
-
+                    <div className={`flex flex-col items-center text-gray-600 text-center ${interviewMode ? 'h-full justify-start overflow-y-auto px-4' : 'pt-5 sm:pt-8'}`}>
                         {!(isMicOn || status === ConnectionStatus.CONNECTED) ? (
                             interviewMode ? (
                                 <>
@@ -452,21 +427,21 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                 </>
                             ) : (
                                 <>
-                                    <p className="mb-2 whitespace-pre-wrap text-xs font-semibold leading-relaxed max-w-[280px] text-gray-600">{t.emptyHint}</p>
-                                    <div className="mt-4 w-full max-w-xl text-left space-y-2 text-xs text-gray-600 bg-white/80 border border-gray-200 rounded-2xl p-4 shadow-sm">
+                                    <p className="mb-2 whitespace-pre-wrap text-sm font-semibold leading-relaxed max-w-md text-gray-600">{t.emptyHint}</p>
+                                    <div data-testid="quick-guide" className="mt-4 w-full max-w-xl text-left space-y-2 text-xs text-gray-600 bg-white/80 border border-gray-200 rounded-2xl p-4 shadow-sm">
                                         <div className="font-bold text-gray-700 text-sm">{t.guideTitle}</div>
-                                        <ul className="list-disc list-inside space-y-0.5 mt-1 leading-snug">
+                                        <ul className="list-disc list-outside pl-5 space-y-1 mt-1 leading-relaxed">
                                             <li>{t.guideMic}</li>
                                             <li>{t.guideDrive}</li>
                                             <li>{t.guideVision}</li>
                                             <li>{t.guideAuto}</li>
                                         </ul>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                                            <div className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-2" title={uiLangCode === 'ko' ? '키보드 단축키' : 'Keyboard Shortcuts'}>
+                                        <div className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-2">
+                                            <div className="hidden lg:block">
                                                 <div className="font-bold text-gray-700">{t.shortcutTitle}</div>
-                                                <div className="mt-1 text-gray-600">{t.shortcutSpace}<br />Enter: {uiLangCode === 'ko' ? '최근 번역 듣기' : 'Play recent'}</div>
+                                                <div className="mt-1 text-gray-600">{t.header.keyboard}</div>
                                             </div>
-                                            <div className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-2" title={uiLangCode === 'ko' ? '모바일 사용 팁' : 'Mobile Usage Tips'}>
+                                            <div className="lg:hidden">
                                                 <div className="font-bold text-gray-700">{t.mobileTipTitle}</div>
                                                 <div className="mt-1 text-gray-600">{t.mobileTipDesc}</div>
                                             </div>
@@ -1261,7 +1236,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                         )
                     )}
                 </div>
-                {!hasClassroomCards && <div className={interviewMode ? 'h-48' : 'h-40'} />}
+                {!hasClassroomCards && !emptyClassroom && <div className={interviewMode ? 'h-48' : 'h-40'} />}
             </div>
 
             {interviewMode && !isFollowingLatest && pendingNewRows > 0 && (

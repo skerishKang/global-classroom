@@ -41,7 +41,8 @@ test.describe('Interview mode on the existing Global Classroom UI', () => {
     await expect(page.getByTitle('입력 언어 선택 (내가 말하는 언어)')).toHaveCount(0);
     await expect(page.getByTitle('번역 언어 선택 (듣고 싶은 언어)')).toHaveCount(0);
     await expect(page.getByTitle('입력/출력 언어 서로 바꾸기')).toHaveCount(0);
-    await expect(page.getByTestId('interview-routing-source')).toHaveText('✨ 언어 자동 감지 (Auto)');
+    const detection = (page.viewportSize()?.width ?? 1280) < 1024 ? '자동 감지' : '언어 자동 감지';
+    await expect(page.getByTestId('interview-routing-source')).toHaveText(detection, { useInnerText: true });
     await expect(page.getByTestId('interview-routing-targets')).toHaveText('KO ↔ EN');
     await expect(page.getByText('인터뷰 모드 · 자동 언어 감지')).toHaveCount(0);
     await expect(page.getByText('인터뷰 모드', { exact: true })).toBeVisible();
