@@ -1,7 +1,8 @@
 import React from 'react';
 import ServiceBrand from './ServiceBrand';
 import ServiceNav from './ServiceNav';
-import { ExportIcon, SparklesIcon, SpeakerIcon } from './Icons';
+import { SparklesIcon, SpeakerIcon } from './Icons';
+import ExportMenu, { type ExportMenuControls } from './ExportMenu';
 import { VoiceOption, TranslationMap } from '../types';
 import { VOICE_OPTIONS, UI_LANGUAGES } from '../constants';
 import LanguageChoice from './LanguageChoice';
@@ -26,7 +27,7 @@ interface AppHeaderProps {
     setIsOutputOnly: (v: boolean) => void;
     uiLangCode: string;
     setUiLangCode: (v: string) => void;
-    setIsExportMenuOpen: (v: boolean) => void;
+    exportMenu: ExportMenuControls;
     handleSummarize: () => void;
     setIsLiveModalOpen: (v: boolean) => void;
     roomStatus: 'idle' | 'hosting' | 'joined';
@@ -54,7 +55,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     setIsOutputOnly,
     uiLangCode,
     setUiLangCode,
-    setIsExportMenuOpen,
+    exportMenu,
     handleSummarize,
     setIsLiveModalOpen,
     roomStatus,
@@ -271,15 +272,15 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         <span data-tool-label className={toolLabel}>{h.summary}</span>
                     </button>
 
-                    <button
-                        onClick={() => setIsExportMenuOpen(true)}
-                        className={`${toolClass} border-slate-200 text-slate-700`}
-                        title={t.exportMenu}
-                        aria-label={t.exportMenu}
-                    >
-                        <ExportIcon />
-                        <span data-tool-label className={toolLabel}>{t.exportMenu}</span>
-                    </button>
+                    <ExportMenu
+                        {...exportMenu}
+                        signedIn={Boolean(user)}
+                        connected={Boolean(user && accessToken)}
+                        requestLogin={requestLogin}
+                        buttonClass={toolClass}
+                        labelClass={toolLabel}
+                        t={t}
+                    />
                     <button
                         onClick={() => setIsOutputOnly(!isOutputOnly)}
                         className={`${toolClass} ${isOutputOnly ? 'bg-indigo-600 border-indigo-700 text-white' : 'border-slate-200 text-slate-700'}`}

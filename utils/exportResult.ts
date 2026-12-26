@@ -6,7 +6,7 @@ import type { GooglePermission } from './googleScopes';
 /**
  * Export result surface (#66).
  *
- * The export flow used to report every outcome with a blocking `alert()`, and a
+ * The export flow used to report every outcome with a blocking dialog, and a
  * successful Drive backup additionally popped the destination folder open in a
  * new tab. This module turns each export outcome into a single declarative
  * `ExportResult` value that a non-blocking surface renders, including the

@@ -1,4 +1,5 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page, type Download } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 /**
  * Issue #66 — the export surface reports Drive/Docs/Classroom outcomes in one
@@ -12,6 +13,33 @@ import { test, expect, Page } from '@playwright/test';
 const SESSION_FOLDER_ID = 'e2e-session-folder';
 const DRIVE_FOLDER_URL = `https://drive.google.com/drive/folders/${SESSION_FOLDER_ID}`;
 const DOC_ID = 'e2eDocIdentifier';
+const original = '오늘의 수업 기록입니다.';
+const translated = 'Notes from class.';
+
+test.beforeEach(async ({ page }) => {
+    await page.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, route => route.abort());
+    await page.route('**/api/detect-language', route => route.fulfill({ json: { code: 'ko' } }));
+    await page.route('**/api/translate', route => route.fulfill({ json: { translated } }));
+    await page.route('**/api/tts', route => route.fulfill({ json: { audioBase64: 'AAAAAA==' } }));
+    await page.route('**/api/session-metadata', route => route.fulfill({ json: { title: '수업', summary: '기록' } }));
+});
+
+const addConversation = async (page: Page) => {
+    await page.getByTestId('text-input-toggle').click();
+    const input = page.locator('#translation-input');
+    await input.fill(original);
+    await input.press('Enter');
+    await expect(page.getByText(translated, { exact: true })).toBeVisible();
+};
+
+const checkTranscript = async (download: Download) => {
+    expect(download.suggestedFilename()).toMatch(/^GlobalClassroom_Transcript_.*\.txt$/);
+    const file = await download.path();
+    expect(file).toBeTruthy();
+    const text = await readFile(file!, 'utf8');
+    expect(text).toContain(`Original: ${original}`);
+    expect(text).toContain(`Translated: ${translated}`);
+};
 
 const openExportMenu = async (page: Page) => {
     const trigger = page.locator('header').getByRole('button', { name: /내보내기/ });
@@ -117,6 +145,7 @@ test.describe('export result surface (#66)', () => {
             return route.fulfill({ status: 200, contentType: 'text/html', body: '<title>stub drive folder</title>' });
         });
         await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await addConversation(page);
 
         await chooseExport(page, 'Google Drive 백업');
 
@@ -143,11 +172,18 @@ test.describe('export result surface (#66)', () => {
 
     test('Docs 저장 성공은 생성된 문서를 여는 동작을 노출한다', async ({ page, context }) => {
         const dialogs = watchDialogs(page);
+        const downloads: string[] = [];
+        page.on('download', download => downloads.push(download.suggestedFilename()));
         await signInWithFakeGoogleSession(page);
         await mockDocsExport(page);
         await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await addConversation(page);
 
+        const write = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith(`${DOC_ID}:batchUpdate`));
         await chooseExport(page, 'Google Docs 저장');
+        const content = (await write).postDataJSON().requests[0].insertText.text;
+        expect(content).toContain(original);
+        expect(content).toContain(translated);
 
         const surface = page.getByTestId('export-result-surface');
         await expect(surface).toBeVisible({ timeout: 15000 });
@@ -156,6 +192,7 @@ test.describe('export result surface (#66)', () => {
         const action = page.getByTestId('export-result-action');
         await expect(action).toHaveText('문서 열기');
         await expect(action).toHaveAttribute('href', `https://docs.google.com/document/d/${DOC_ID}/edit`);
+        expect(downloads).toEqual([]);
         expect(dialogs).toEqual([]);
         expect(context.pages()).toHaveLength(1);
     });
@@ -167,6 +204,7 @@ test.describe('export result surface (#66)', () => {
 
         const downloadPromise = page.waitForEvent('download');
         await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await addConversation(page);
         await chooseExport(page, 'Google Docs 저장');
 
         const surface = page.getByTestId('export-result-surface');
@@ -178,25 +216,34 @@ test.describe('export result surface (#66)', () => {
 
         const download = await downloadPromise;
         expect(download.suggestedFilename()).toMatch(/^GlobalClassroom_Transcript_/);
+        await checkTranscript(download);
         expect(dialogs).toEqual([]);
     });
 
-    test('Google 로그인이 없으면 Docs 대신 로컬 파일만 다운로드했다고 알린다', async ({ page }) => {
+    test('로그인 없이 기기에 저장을 선택하면 대화가 담긴 텍스트 파일만 내려받는다', async ({ page }) => {
         const dialogs = watchDialogs(page);
-        await mockDocsExport(page);
+        const requests: string[] = [];
+        await page.route('**/auth/me', route => route.fulfill(json({ authenticated: false }, 401)));
+        await page.route('**/auth/login**', route => route.abort());
         await page.addInitScript(() => { window.sessionStorage.clear(); });
 
-        const downloadPromise = page.waitForEvent('download');
         await page.goto('/', { waitUntil: 'domcontentloaded' });
-        await chooseExport(page, 'Google Docs 저장');
+        await addConversation(page);
+        page.on('request', request => {
+            if (/\/auth\/login|(?:docs|www|classroom)\.googleapis\.com/.test(request.url())) requests.push(request.url());
+        });
+        const downloadPromise = page.waitForEvent('download');
+        await chooseExport(page, '이 기기에 파일로 저장');
 
-        const surface = page.getByTestId('export-result-surface');
+        const surface = page.getByTestId('app-toast');
         await expect(surface).toBeVisible({ timeout: 15000 });
-        await expect(surface).toContainText('Google 로그인 상태가 아니어서');
+        await expect(surface).toContainText('이 기기에');
         await expect(surface).toContainText('텍스트 파일로 다운로드');
+        await expect(page.getByTestId('export-result-surface')).toHaveCount(0);
         await expect(page.getByTestId('export-result-action')).toHaveCount(0);
 
-        await downloadPromise;
+        await checkTranscript(await downloadPromise);
+        expect(requests).toEqual([]);
         expect(dialogs).toEqual([]);
     });
 
@@ -205,6 +252,7 @@ test.describe('export result surface (#66)', () => {
         await signInWithFakeGoogleSession(page);
         await mockClassroom(page);
         await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await addConversation(page);
 
         await chooseExport(page, 'Classroom 제출');
         await page.getByRole('button', { name: /E2E 수업/ }).click();
@@ -221,6 +269,7 @@ test.describe('export result surface (#66)', () => {
         await signInWithFakeGoogleSession(page);
         await mockClassroom(page, { submitFails: true });
         await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await addConversation(page);
 
         await chooseExport(page, 'Classroom 제출');
         await page.getByRole('button', { name: /E2E 수업/ }).click();
@@ -238,6 +287,7 @@ test.describe('export result surface (#66)', () => {
         await signInWithFakeGoogleSession(page);
         await mockDocsExport(page);
         await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await addConversation(page);
 
         await chooseExport(page, 'Google Docs 저장');
         const surface = page.getByTestId('export-result-surface');
@@ -289,6 +339,7 @@ test.describe('부분 허용한 Google 권한', () => {
         });
         await page.goto('/', { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => (window as any).__tokenClientReady === true);
+        await addConversation(page);
 
         await chooseExport(page, 'Google Docs 저장');
         const surface = page.getByTestId('export-result-surface');
@@ -315,6 +366,7 @@ test.describe('저장 이름의 날짜', () => {
         await signInWithFakeGoogleSession(page);
         await mockDocsExport(page);
         await page.goto('/', { waitUntil: 'domcontentloaded' });
+        await addConversation(page);
 
         const createRequest = page.waitForRequest((request) =>
             request.method() === 'POST' && request.url().endsWith('/v1/documents'));

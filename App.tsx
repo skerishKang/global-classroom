@@ -50,7 +50,6 @@ import TranscribePage from './components/TranscribePage';
 import LanguageSelector from './components/LanguageSelector';
 import ConversationList from './components/ConversationList';
 import BottomControls from './components/BottomControls';
-import ExportMenu from './components/ExportMenu';
 import VisionToastSystem from './components/VisionToastSystem';
 import ToastSystem from './components/ToastSystem';
 import LiveSharingModal from './components/LiveSharingModal';
@@ -437,8 +436,8 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   }, [ensureAudioContext]);
 
   const {
-    isExportMenuOpen,
-    setIsExportMenuOpen,
+    exportMenuMode,
+    setExportMenuMode,
     isExporting,
     isClassroomModalOpen,
     setIsClassroomModalOpen,
@@ -446,18 +445,17 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     setIsNotebookLMGuideOpen,
     courses,
     isLoadingCourses,
-    exportMenuRef,
     exportResult,
     setExportResult,
     handleExport,
     handleSubmitCourseWork
   } = useExport({
-    accessToken,
+    accessToken: user ? accessToken : null,
     history,
     selectedVoice,
     uiLangCode,
     t,
-    requestLogin,
+    enqueueToast,
     settings
   });
 
@@ -1060,7 +1058,6 @@ setHistory((prev) => [...prev, newItem]);
     }
   }, []);
 
-  // const exportMenuRef = useRef<HTMLDivElement>(null); // Moved to useExport
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationMenuRef = useRef<HTMLDivElement>(null);
 
@@ -1203,9 +1200,6 @@ setHistory((prev) => [...prev, newItem]);
   // UI Effects
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
-        setIsExportMenuOpen(false);
-      }
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
         setIsProfileMenuOpen(false);
       }
@@ -1215,7 +1209,7 @@ setHistory((prev) => [...prev, newItem]);
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [setIsProfileMenuOpen, setIsExportMenuOpen, setIsNotificationMenuOpen, exportMenuRef, profileMenuRef, notificationMenuRef]);
+  }, [setIsProfileMenuOpen, setIsNotificationMenuOpen, profileMenuRef, notificationMenuRef]);
 
   // Personal API keys are credentials: persist to this browser's localStorage
   // only. Never write or read them via the Firestore user profile (#32).
@@ -1293,7 +1287,7 @@ setHistory((prev) => [...prev, newItem]);
             // The current screen still works when storage is disabled.
           }
         }}
-        setIsExportMenuOpen={setIsExportMenuOpen}
+        exportMenu={{ mode: exportMenuMode, setMode: setExportMenuMode, onExport: handleExport }}
         handleSummarize={handleSummarize}
         onNewConversation={handleNewConversationAction}
         interviewMode={interviewMode}
@@ -1308,12 +1302,6 @@ setHistory((prev) => [...prev, newItem]);
       />
       )}
 
-      <ExportMenu
-        isOpen={isExportMenuOpen}
-        menuRef={exportMenuRef}
-        onExport={handleExport}
-        t={t}
-      />
 
       <VisionToastSystem
         toastIds={visionToastIds}

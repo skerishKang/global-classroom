@@ -134,15 +134,20 @@ interface ExportHarness {
     act: (fn: () => Promise<void> | void) => Promise<void>;
 }
 
-const renderExport = (accessToken: string | null, langCode = 'ko'): ExportHarness => {
+const conversation = [{ id: 'lesson', original: 'Hello', translated: '안녕하세요', timestamp: 1, isTranslating: false }];
+const notify = vi.fn();
+const renderExport = (accessToken: string | null, langCode = 'ko', history = conversation): ExportHarness => {
     reactRuntime.reset();
+    notify.mockReset();
     const component = () => useExport({
         accessToken,
-        history: [],
+        history,
         selectedVoice: { name: 'Kore', label: 'Kore', gender: 'Female', style: 'Calm' },
         uiLangCode: langCode,
-        t: { exportSuccess: 'Localized done', offlineMode: 'Localized offline download' } as any,
-        requestLogin: () => {},
+        t: { exportSuccess: 'Localized done', offlineMode: 'Localized offline download', dialogs: {
+            exportDownloaded: 'Saved', exportEmpty: 'Empty', exportDownloadFailed: 'Failed',
+        } } as any,
+        enqueueToast: notify,
         settings: {} as any,
     });
 
@@ -402,16 +407,49 @@ describe('useExport surfaces every outcome without alert() (#66)', () => {
         expect(h.current.exportResult?.action).toBeUndefined();
     });
 
-    test('a docs export without a Google session downloads locally without claiming Docs success', async () => {
+    test('a failed local fallback must not report a download', async () => {
+        workspace.exportToDocs.mockRejectedValueOnce(new Error('request failed'));
+        fileExport.downloadTranscriptLocally.mockImplementationOnce(() => { throw new Error('save failed'); });
+        const h = renderExport('token');
+        await h.act(() => h.current.handleExport('docs'));
+        expect(fileExport.downloadTranscriptLocally).toHaveBeenCalledTimes(1);
+        expect(notify).toHaveBeenCalledWith('Failed', 'error');
+        expect(h.current.exportResult?.tone).toBe('error');
+    });
+
+    test('a docs export without a Google session asks before any side effect', async () => {
         const h = renderExport(null);
 
         await h.act(() => h.current.handleExport('docs'));
 
         expect(alertSpy).not.toHaveBeenCalled();
         expect(workspace.exportToDocs).not.toHaveBeenCalled();
+        expect(fileExport.downloadTranscriptLocally).not.toHaveBeenCalled();
+        expect(h.current.exportMenuMode).toBe('access');
+        expect(h.current.exportResult).toBeNull();
+        expect(openSpy).not.toHaveBeenCalled();
+    });
+
+    test('explicit local save without Google downloads the selected conversation once', async () => {
+        const h = renderExport(null);
+        await h.act(() => h.current.handleExport('local'));
+        expect(alertSpy).not.toHaveBeenCalled();
+        expect(workspace.exportToDocs).not.toHaveBeenCalled();
         expect(fileExport.downloadTranscriptLocally).toHaveBeenCalledTimes(1);
-        expect(h.current.exportResult?.tone).toBe('fallback');
-        expect(h.current.exportResult?.message).toContain('Google 로그인 상태가 아니어서');
+        expect(fileExport.downloadTranscriptLocally).toHaveBeenCalledWith(conversation);
+        expect(notify).toHaveBeenCalledWith('Saved', 'success');
+        expect(h.current.exportResult).toBeNull();
+    });
+
+    test.each(['docs', 'drive', 'notebooklm', 'classroom', 'local'] as const)('empty %s export has no side effects', async type => {
+        const h = renderExport('token', 'ko', []);
+        await h.act(() => h.current.handleExport(type));
+        expect(notify).toHaveBeenCalledWith('Empty', 'info');
+        expect(workspace.exportToDocs).not.toHaveBeenCalled();
+        expect(workspace.backupToDrive).not.toHaveBeenCalled();
+        expect(workspace.listCourses).not.toHaveBeenCalled();
+        expect(fileExport.downloadTranscriptLocally).not.toHaveBeenCalled();
+        expect(h.current.exportResult).toBeNull();
     });
 
     test('a classroom submission reports success and failure without alert()', async () => {
@@ -441,7 +479,7 @@ describe('useExport surfaces every outcome without alert() (#66)', () => {
 
         expect(workspace.backupToDrive).toHaveBeenCalledWith(
             'token',
-            [],
+            conversation,
             expect.objectContaining({ notebookLMMode: true }),
         );
         expect(openSpy).toHaveBeenCalledWith(driveFolderUrl, '_blank');
