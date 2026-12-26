@@ -49,7 +49,7 @@ export default function VisionToastSystem({
                 return (
                     <div key={id} className="bg-white border border-gray-200 shadow-lg rounded-xl p-3">
                         <div className="flex items-start justify-between gap-2">
-                            <button onClick={() => onOpen(id)} className="flex-1 text-left">
+                            <button onClick={() => onOpen(id)} className="min-h-11 flex-1 text-left lg:min-h-9">
                                 <div className="text-xs font-bold text-gray-800">{title}</div>
                                 <div className={`text-xs mt-1 whitespace-pre-wrap break-words line-clamp-3 ${statusClass}`}>
                                     {String(message).trim().slice(0, 160)}
@@ -57,8 +57,8 @@ export default function VisionToastSystem({
                             </button>
                             <button
                                 onClick={() => onDismiss(id)}
-                                className="text-gray-400 hover:text-gray-600 p-1"
-                                aria-label="닫기"
+                                className="grid size-11 shrink-0 place-items-center text-gray-500 hover:text-gray-700 lg:size-9"
+                                aria-label={t.summaryClose}
                             >
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

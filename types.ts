@@ -106,6 +106,22 @@ export interface VoiceOption {
 }
 
 export interface TranslationMap {
+  header: {
+    menu: string;
+    classroom: string;
+    interview: string;
+    transcribe: string;
+    uiLanguage: string;
+    newChat: string;
+    detect: string;
+    auto: string;
+    swap: string;
+    summary: string;
+    output: string;
+    outputHint: string;
+    live: string;
+    keyboard: string;
+  };
   appTitle: string;
   subtitle: string;
   inputLang: string;

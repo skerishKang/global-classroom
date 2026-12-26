@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 
 type LiveSharingModalProps = {
+    title: string;
     isOpen: boolean;
     onClose: () => void;
     roomId: string;
@@ -24,6 +25,7 @@ type LiveSharingModalProps = {
 };
 
 const LiveSharingModal = ({
+    title,
     isOpen,
     onClose,
     roomId,
@@ -84,7 +86,7 @@ const LiveSharingModal = ({
                 <div className="p-6">
                     <div className="flex justify-between items-center mb-6">
                         <h2 className="text-xl font-black text-gray-900 flex items-center gap-2">
-                            <span className="text-2xl">📡</span> 실시간 강의 공유
+                            <span className="text-2xl">📡</span> {title}
                         </h2>
                         <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1">
                             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">

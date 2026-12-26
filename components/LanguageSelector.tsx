@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRightIcon } from './Icons';
+import LanguageChoice from './LanguageChoice';
 import { Language, TranslationMap } from '../types';
 import { SUPPORTED_LANGUAGES } from '../constants';
 
@@ -28,91 +28,69 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
     interviewMode = false,
     interviewTargetBadge = '',
 }) => {
+    const h = t.header;
+    const change = (setLanguage: (language: Language) => void) => (language: Language) => {
+        onLanguageManualSelect();
+        setLanguage(language);
+    };
+    const swapIcon = (
+        <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+        </svg>
+    );
     return (
-        <div className="bg-white px-3 py-1 shadow-sm z-10 flex flex-col shrink-0">
-            <div className="flex items-center justify-between gap-2 bg-gray-50 p-1.5 rounded-2xl border border-gray-200">
-                <div
-                    className="flex-1 flex flex-col items-center min-w-0 hover:bg-white hover:shadow-sm rounded-xl transition-all cursor-pointer group py-1"
-                >
-                    <span className="text-xs text-gray-800 font-bold mb-1 whitespace-nowrap group-hover:text-indigo-600 transition-colors">{t.inputLang}</span>
-                    <div className="w-full relative px-2 py-1">
-                        {!interviewMode && (
-                            <select
-                                value={langInput.code}
-                                onChange={(e) => {
-                                    onLanguageManualSelect();
-                                    const l = SUPPORTED_LANGUAGES.find(l => l.code === e.target.value);
-                                    if (l) setLangInput(l);
-                                }}
-                                className="opacity-0 absolute inset-0 w-full h-full z-10 cursor-pointer"
-                                title={uiLangCode === 'ko' ? '입력 언어 선택 (내가 말하는 언어)' : 'Select Input Language (The language you speak)'}
+        <div data-testid="language-bar" className="shrink-0 bg-white px-2 py-1 shadow-sm sm:px-3">
+            <div className="flex items-center gap-1 rounded-2xl border border-gray-200 bg-gray-50 p-1.5 lg:p-1 text-center text-xs font-bold text-slate-700">
+                {interviewMode ? (
+                    <>
+                        <div className="min-w-0 flex-1">
+                            {t.inputLang}
+                            <div className="text-sm text-slate-900" data-testid="interview-routing-source">
+                                <span className="lg:hidden">{h.auto}</span>
+                                <span className="hidden lg:inline">{h.detect}</span>
+                            </div>
+                        </div>
+                        <span className="text-indigo-600">{swapIcon}</span>
+                        <div className="min-w-0 flex-1">
+                            {t.outputLang}
+                            <div
+                                className="text-sm text-slate-900"
+                                data-testid="interview-routing-targets"
+                                title={uiLangCode === 'ko' ? '인터뷰 번역 언어는 설정에서 변경합니다' : 'Change interview target languages in Settings'}
                             >
-                                {SUPPORTED_LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.flag} {l.name}</option>)}
-                            </select>
-                        )}
-                        <div
-                            className="text-sm font-bold text-gray-900 truncate max-w-[120px] sm:max-w-xs text-center group-hover:scale-105 transition-transform"
-                            data-testid={interviewMode ? 'interview-routing-source' : undefined}
-                        >
-                            {interviewMode ? '✨ 언어 자동 감지 (Auto)' : `${langInput.flag} ${langInput.name}`}
+                                {interviewTargetBadge}
+                            </div>
                         </div>
-                    </div>
-                </div>
-
-                <div className="relative group/swap">
-                    {interviewMode ? (
-                        <div
-                            className="p-1.5 bg-white rounded-full border border-gray-200 text-indigo-500 z-20 relative shadow-sm"
-                            title={uiLangCode === 'ko' ? '인터뷰 양방향 자동 라우팅' : 'Automatic bidirectional interview routing'}
-                            aria-hidden="true"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-                            </svg>
-                        </div>
-                    ) : (
+                    </>
+                ) : (
+                    <>
+                        <LanguageChoice
+                            label={t.inputLang}
+                            title={uiLangCode === 'ko' ? '입력 언어 선택 (내가 말하는 언어)' : t.inputLang}
+                            caption={t.inputLang}
+                            value={langInput.code}
+                            options={SUPPORTED_LANGUAGES}
+                            detect={h.detect}
+                            mobileName={langInput.code === 'auto' ? h.auto : undefined}
+                            onChange={change(setLangInput)}
+                        />
                         <button
                             onClick={onSwapLanguages}
-                            className="p-1.5 bg-white rounded-full border border-gray-200 text-gray-400 hover:text-indigo-600 hover:border-indigo-200 hover:shadow-md transition-all active:scale-90 z-20 relative shadow-sm"
-                            title={uiLangCode === 'ko' ? '입력/출력 언어 서로 바꾸기' : 'Swap Input/Output Languages'}
+                            className="grid size-11 shrink-0 place-items-center rounded-full border border-gray-200 bg-white text-indigo-700 shadow-sm hover:bg-indigo-50 lg:size-9"
+                            title={h.swap}
                         >
-                            <svg className="w-4 h-4 transition-transform group-hover/swap:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-                            </svg>
+                            {swapIcon}
                         </button>
-                    )}
-                    {/* Visual drag indicator hint */}
-                    <div className="absolute -inset-1 bg-indigo-50/0 group-hover/swap:bg-indigo-50/50 rounded-lg -z-10 transition-all pointer-events-none"></div>
-                </div>
-
-                <div
-                    className="flex-1 flex flex-col items-center min-w-0 hover:bg-white hover:shadow-sm rounded-xl transition-all cursor-pointer group py-1"
-                >
-                    <span className="text-xs text-gray-800 font-bold mb-1 whitespace-nowrap group-hover:text-indigo-600 transition-colors">{t.outputLang}</span>
-                    <div className="w-full relative px-2 py-1">
-                        {!interviewMode && (
-                            <select
-                                value={langOutput.code}
-                                onChange={(e) => {
-                                    onLanguageManualSelect();
-                                    const l = SUPPORTED_LANGUAGES.find(l => l.code === e.target.value);
-                                    if (l) setLangOutput(l);
-                                }}
-                                className="opacity-0 absolute inset-0 w-full h-full z-10 cursor-pointer"
-                                title={uiLangCode === 'ko' ? '번역 언어 선택 (듣고 싶은 언어)' : 'Select Output Language (The language you want to hear)'}
-                            >
-                                {SUPPORTED_LANGUAGES.filter(l => l.code !== 'auto').map(l => <option key={l.code} value={l.code}>{l.flag} {l.name}</option>)}
-                            </select>
-                        )}
-                        <div
-                            className="text-sm font-bold text-gray-900 truncate max-w-[120px] sm:max-w-xs text-center group-hover:scale-105 transition-transform"
-                            data-testid={interviewMode ? 'interview-routing-targets' : undefined}
-                            title={interviewMode ? (uiLangCode === 'ko' ? '인터뷰 번역 언어는 설정에서 변경합니다' : 'Change interview target languages in Settings') : undefined}
-                        >
-                            {interviewMode ? interviewTargetBadge : `${langOutput.flag} ${langOutput.name}`}
-                        </div>
-                    </div>
-                </div>
+                        <LanguageChoice
+                            label={t.outputLang}
+                            title={uiLangCode === 'ko' ? '번역 언어 선택 (듣고 싶은 언어)' : t.outputLang}
+                            caption={t.outputLang}
+                            value={langOutput.code}
+                            options={SUPPORTED_LANGUAGES.filter(language => language.code !== 'auto')}
+                            onChange={change(setLangOutput)}
+                        />
+                    </>
+                )}
             </div>
         </div>
     );
