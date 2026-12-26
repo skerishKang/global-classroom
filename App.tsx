@@ -56,7 +56,7 @@ import LiveSharingModal from './components/LiveSharingModal';
 
 
 import { useAuth } from './hooks/useAuth';
-import { useConversationHistory } from './hooks/useConversationHistory';
+import { useConversationHistory, type MergeUndo } from './hooks/useConversationHistory';
 import { useGeminiLive } from './hooks/useGeminiLive';
 import { useInterviewLive, type LiveTranslationUpdate } from './hooks/useInterviewLive';
 import { useExport } from './hooks/useExport';
@@ -169,6 +169,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     setIsOutputOnly,
     handleMergeWithAbove,
     handleMergeWithBelow,
+    handleUndoMerge,
     handleSplitItem,
     handleSaveEdit,
     handleClearSessions,
@@ -994,12 +995,53 @@ setHistory((prev) => [...prev, newItem]);
     setEditingField('both');
   }, [editOriginalText, editTranslatedText, handleSaveEdit]);
 
+  // #154: copy announces success/failure in the app's own toast, and a merge offers
+  // an inline "되돌리기" that only ever touches the conversation it happened in.
   const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text).then(() => {
-    }).catch(err => {
-      console.error('Failed to copy text: ', err);
-    });
+    const done = () => {
+      if (!interviewMode) enqueueToast(t.cardCopyDone, 'success');
+    };
+    const failed = (err?: unknown) => {
+      if (err) console.error('Failed to copy text: ', err);
+      if (!interviewMode) enqueueToast(t.cardCopyFailed, 'error');
+    };
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+        failed();
+        return;
+      }
+      navigator.clipboard.writeText(text).then(done).catch(failed);
+    } catch (err) {
+      failed(err);
+    }
   };
+
+  const liveForUndoRef = useRef({ sessionId: currentSessionId, history, editingItemId });
+  liveForUndoRef.current = { sessionId: currentSessionId, history, editingItemId };
+  const notifyMerged = useCallback((undo: MergeUndo | null) => {
+    if (!undo) return;
+    enqueueToast(t.cardMerged || '문장을 합쳤습니다.', 'success', 8000, {
+      label: t.cardUndo || '되돌리기',
+      onClick: () => {
+        const live = liveForUndoRef.current;
+        if (live.sessionId !== undo.sessionId) {
+          enqueueToast(t.cardUndoUnavailable || '다른 대화로 바뀌어 되돌릴 수 없습니다.', 'info');
+          return;
+        }
+        if (live.editingItemId === undo.merged.id || !live.history.includes(undo.merged)) {
+          enqueueToast(t.cardUndoChanged, 'info');
+          return;
+        }
+        handleUndoMerge(undo);
+      },
+    });
+  }, [enqueueToast, handleUndoMerge, t]);
+  const mergeWithAboveAndNotify = useCallback((id: string) => {
+    notifyMerged(handleMergeWithAbove(id));
+  }, [handleMergeWithAbove, notifyMerged]);
+  const mergeWithBelowAndNotify = useCallback((id: string) => {
+    notifyMerged(handleMergeWithBelow(id));
+  }, [handleMergeWithBelow, notifyMerged]);
 
   const handleSwapLanguages = useCallback(() => {
     const prevInput = langInputRef.current;
@@ -1305,8 +1347,8 @@ setHistory((prev) => [...prev, newItem]);
         setEditTranslatedText={setEditTranslatedText}
         startEditing={startEditing}
         handleSaveEdit={handleSaveEditAction}
-        handleMergeWithAbove={handleMergeWithAbove}
-        handleMergeWithBelow={handleMergeWithBelow}
+        handleMergeWithAbove={interviewMode ? handleMergeWithAbove : mergeWithAboveAndNotify}
+        handleMergeWithBelow={interviewMode ? handleMergeWithBelow : mergeWithBelowAndNotify}
         handleSplitItem={handleSplitItem}
         copyToClipboard={copyToClipboard}
         playTTS={playTTS}
@@ -1504,7 +1546,11 @@ setHistory((prev) => [...prev, newItem]);
         onDenyHandRaise={denyHandRaise}
       />
 
-      <ToastSystem toasts={toasts} onDismiss={dismissToast} />
+      <ToastSystem
+        toasts={toasts}
+        onDismiss={dismissToast}
+        cardInset={interviewMode || !history.length ? undefined : isTextInputOpen ? 'input' : 'controls'}
+      />
 
     </div >
   );

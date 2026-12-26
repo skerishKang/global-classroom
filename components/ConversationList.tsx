@@ -108,6 +108,12 @@ const ConversationList: React.FC<ConversationListProps> = ({
         : history.length;
     const visibleStart = interviewMode ? Math.max(0, visibleEnd - INTERVIEW_PAGE_SIZE - olderRowCount) : 0;
     const visibleHistory = interviewMode ? history.slice(visibleStart, visibleEnd) : history;
+    // Reserve one inset for the controls and a card notice. Stacking a second
+    // spacer here used to scroll the first line of a short conversation away.
+    const hasClassroomCards = !interviewMode && history.length > 0;
+    const bottomPadding = hasClassroomCards
+        ? (extraBottomInset ? 'pb-[calc(20rem+env(safe-area-inset-bottom,0px))]' : 'pb-[calc(15rem+env(safe-area-inset-bottom,0px))]')
+        : (extraBottomInset ? 'pb-[14.5rem]' : 'pb-40 md:pb-24');
 
     // Scroll-follow shared by both modes (#126): general mode reuses the
     // interview pause-on-scroll-up / resume-near-bottom behaviour instead of
@@ -199,6 +205,109 @@ const ConversationList: React.FC<ConversationListProps> = ({
         setFollowingLatest(true);
     }, [followEnabled, interviewMode, setFollowingLatest]);
 
+    // #154: one "더보기" menu open at a time. Placement is measured against the pane
+    // and the fixed footer so bottom cards open upward instead of being covered.
+    const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+    const [menuPlacement, setMenuPlacement] = useState<'down' | 'up'>('down');
+    const menuRef = useRef<HTMLDivElement | null>(null);
+    const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+    const menuRowRef = useRef<HTMLDivElement | null>(null);
+    const closeMenu = () => {
+        setOpenMenuId(null);
+        setMenuPlacement('down');
+    };
+
+    useEffect(() => {
+        if (!openMenuId) return;
+        const onPointerDown = (event: Event) => {
+            const target = event.target as Node | null;
+            if (!target) return;
+            if (menuRef.current?.contains(target) || menuButtonRef.current?.contains(target)) return;
+            setOpenMenuId(null);
+            setMenuPlacement('down');
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            setOpenMenuId(null);
+            setMenuPlacement('down');
+            menuButtonRef.current?.focus();
+        };
+        document.addEventListener('mousedown', onPointerDown, true);
+        document.addEventListener('touchstart', onPointerDown, true);
+        document.addEventListener('keydown', onKeyDown, true);
+        return () => {
+            document.removeEventListener('mousedown', onPointerDown, true);
+            document.removeEventListener('touchstart', onPointerDown, true);
+            document.removeEventListener('keydown', onKeyDown, true);
+        };
+    }, [openMenuId]);
+
+    useLayoutEffect(() => {
+        if (!openMenuId) return;
+        const menu = menuRef.current;
+        const button = menuButtonRef.current;
+        const row = menuRowRef.current;
+        const pane = historyRef.current;
+        if (!menu || !button || !row || !pane) return;
+        const paneRect = pane.getBoundingClientRect();
+        const footer = document.querySelector('div.fixed.bottom-0');
+        const footerTop = footer ? footer.getBoundingClientRect().top : window.innerHeight;
+        // The microphone rises above the bar when the input row is closed.
+        const limitBottom = Math.min(footerTop - (extraBottomInset ? 0 : 40), paneRect.bottom);
+        const buttonRect = button.getBoundingClientRect();
+        const menuHeight = menu.getBoundingClientRect().height;
+        const spaceBelow = limitBottom - buttonRect.bottom;
+        const spaceAbove = buttonRect.top - paneRect.top;
+        const next = spaceBelow < menuHeight + 8 && spaceAbove >= menuHeight + 8 ? 'up' : 'down';
+        if (next !== menuPlacement) {
+            setMenuPlacement(next);
+            return;
+        }
+        // Reserve the measured space so the menu never masks either sentence.
+        // When opening upward, keep the button under the user's finger.
+        const gap = menuHeight + 8;
+        const padding = next === 'up' ? 'paddingTop' : 'paddingBottom';
+        const oldTop = pane.scrollTop;
+        const card = row.closest('[data-testid="conversation-card"]');
+        const sibling = card?.nextElementSibling;
+        const keepNextVisible = sibling && sibling.getBoundingClientRect().bottom <= limitBottom;
+        row.style[padding] = `${gap}px`;
+        if (next === 'up') {
+            pane.scrollTop += gap;
+        } else if (card && keepNextVisible) {
+            // Keep the next visible card's buttons clear of the microphone.
+            const spare = card.getBoundingClientRect().top - paneRect.top - 4;
+            const overflow = sibling.getBoundingClientRect().bottom - limitBottom;
+            pane.scrollTop += Math.max(0, Math.min(spare, overflow));
+        }
+        const menuTop = pane.scrollTop;
+        const first = menu.querySelector<HTMLElement>('[role="menuitem"]');
+        if (first && !menu.contains(document.activeElement)) first.focus({ preventScroll: true });
+        return () => {
+            // A merge may already have clamped the scroll position. Subtracting
+            // the menu offset again would look like an intentional scroll up.
+            const stayedAtMenu = pane.scrollTop === menuTop;
+            row.style[padding] = '';
+            if (stayedAtMenu && menuTop !== oldTop) pane.scrollTop = oldTop;
+        };
+    }, [openMenuId, menuPlacement, historyRef, extraBottomInset, uiLangCode]);
+
+    const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+        const items: HTMLElement[] = Array.from(event.currentTarget.querySelectorAll('[role="menuitem"]'));
+        if (!items.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const current = items.indexOf(document.activeElement as HTMLElement);
+        let nextIndex = current;
+        if (event.key === 'ArrowDown') nextIndex = (current + 1) % items.length;
+        else if (event.key === 'ArrowUp') nextIndex = (current - 1 + items.length) % items.length;
+        else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = items.length - 1;
+        items[nextIndex < 0 ? 0 : nextIndex].focus();
+    };
+
     const toggleAnswerRow = (itemId: string) => {
         // With auto-expand on, rows start expanded and the toggle records a
         // manual collapse instead (#126); per-row toggling works either way.
@@ -264,7 +373,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                 data-testid="conversation-scroll"
                 data-following-latest={String(isFollowingLatest)}
                 style={{ overflowAnchor: 'none', scrollBehavior: 'auto' }}
-                className={`flex-1 overflow-y-auto p-4 ${extraBottomInset ? 'pb-[14.5rem]' : 'pb-40 md:pb-24'} z-10 relative`}
+                className={`flex-1 overflow-y-auto p-4 ${bottomPadding} z-10 relative`}
             >
                 {history.length === 0 && !currentTurnText && !currentTurnTranslation && (
                     <div className="h-full flex flex-col items-center justify-start text-gray-600 text-center px-4 overflow-y-auto py-0">
@@ -423,11 +532,230 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                 : `Show ${Math.min(INTERVIEW_PAGE_SIZE, visibleStart)} earlier turns`}
                         </button>
                     )}
-                    {visibleHistory.map((item) => {
+                    {visibleHistory.map((item, itemIndex) => {
                         const isEditing = editingItemId === item.id;
                         const isEditingOriginal = isEditing && editingField === 'original';
                         const isEditingTranslated = isEditing && editingField === 'translated';
                         const translationTargets = Object.keys(item.translations || {});
+
+                        if (!interviewMode) {
+                            // #154: general classroom card. Actions live in one row at the bottom
+                            // of the translation box (never floating over the text).
+                            const isFirstCard = itemIndex === 0;
+                            const isLastCard = itemIndex === visibleHistory.length - 1;
+                            const hasTranslation = Boolean(item.translated?.trim());
+                            const menuOpen = openMenuId === item.id;
+                            const hasMenu = hasTranslation || !isFirstCard || !isLastCard;
+                            const actionButton = 'inline-flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center gap-1 rounded-full px-1.5 sm:px-2 text-xs font-bold transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1';
+                            const quietAction = `${actionButton} text-gray-600 hover:bg-indigo-50 hover:text-indigo-700`;
+                            const menuItemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-gray-700 transition-colors hover:bg-indigo-50 hover:text-indigo-700 focus-visible:bg-indigo-50 focus-visible:text-indigo-700 focus-visible:outline-none sm:min-h-9';
+                            return (
+                                <div key={item.id} data-testid="conversation-card" className="relative">
+                                    {isEditing ? (
+                                        <div className="relative z-30 rounded-xl border-2 border-indigo-500 bg-white p-3 shadow-xl animate-in fade-in zoom-in duration-200">
+                                            <div className="space-y-3">
+                                                <div className="space-y-1.5">
+                                                    <label className="block text-xs font-black text-indigo-700">{t.cardEditOriginal}</label>
+                                                    <textarea
+                                                        value={editOriginalText}
+                                                        onChange={(e) => setEditOriginalText(e.target.value)}
+                                                        aria-label={t.cardEditOriginal}
+                                                        className="min-h-[80px] w-full resize-none rounded-lg border-none bg-gray-50 p-3 text-sm focus:ring-2 focus:ring-indigo-500"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1.5">
+                                                    <label className="block text-xs font-black text-indigo-700">{t.cardEditTranslation}</label>
+                                                    <textarea
+                                                        value={editTranslatedText}
+                                                        onChange={(e) => setEditTranslatedText(e.target.value)}
+                                                        aria-label={t.cardEditTranslation}
+                                                        className="min-h-[80px] w-full resize-none rounded-lg border-none bg-gray-50 p-3 text-sm font-medium text-indigo-900 focus:ring-2 focus:ring-indigo-500"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const words = editOriginalText.trim().split(/\s+/);
+                                                        if (words.length > 1) handleSplitItem(item.id, Math.floor(words.length / 2));
+                                                    }}
+                                                    className="inline-flex min-h-11 sm:min-h-9 items-center rounded-full border border-orange-100 bg-orange-50 px-3 text-xs font-black text-orange-700 transition-all hover:bg-orange-100"
+                                                >
+                                                    {t.cardSplitHere}
+                                                </button>
+                                                <div className="flex gap-2">
+                                                    <button type="button" onClick={() => setEditingItemId(null)} className="inline-flex min-h-11 sm:min-h-9 items-center rounded-full bg-gray-100 px-4 text-xs font-bold text-gray-700 transition-all hover:bg-gray-200 active:scale-95">{t.cardCancel}</button>
+                                                    <button type="button" onClick={() => handleSaveEdit(item.id)} className="inline-flex min-h-11 sm:min-h-9 items-center rounded-full bg-indigo-600 px-4 text-xs font-bold text-white transition-all hover:bg-indigo-700 hover:shadow-md active:scale-95">{t.cardSave}</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <>
+                                            {!isOutputOnly && (
+                                                <div data-testid="card-original" className="wrap-anywhere rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed text-gray-800 shadow-sm md:px-4 md:py-2.5 md:text-base">
+                                                    {item.original}
+                                                </div>
+                                            )}
+                                            <div
+                                                data-testid="card-translation"
+                                                className={`${isOutputOnly ? '' : 'mt-1'} rounded-xl border px-3 py-2 text-sm leading-relaxed transition-all md:px-4 md:py-2.5 md:text-base ${item.isTranslating ? 'border-gray-100 bg-gray-50' : 'border-indigo-100 bg-indigo-50/50 shadow-sm'}`}
+                                            >
+                                                {item.isTranslating ? (
+                                                    <div className="flex h-6 items-center gap-1" data-testid="card-translating">
+                                                        <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400"></div>
+                                                        <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400 delay-75"></div>
+                                                        <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400 delay-150"></div>
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        {item.translationStale && (
+                                                            <span className="mb-1.5 inline-block w-fit rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
+                                                                {uiLangCode === 'ko' ? '원문이 수정됨 · 다시 번역 권장' : 'Source edited · retranslation recommended'}
+                                                            </span>
+                                                        )}
+                                                        {hasTranslation && (
+                                                            <span data-testid="card-translated-text" className="block wrap-anywhere whitespace-pre-wrap font-medium text-indigo-900">
+                                                                {item.translated}
+                                                            </span>
+                                                        )}
+                                                        <div ref={menuOpen ? menuRowRef : undefined} className={`${hasTranslation ? 'mt-1.5' : ''} flex items-center justify-end gap-0.5 sm:gap-1`} data-testid="card-actions">
+                                                            {hasTranslation && (
+                                                                <button
+                                                                    type="button"
+                                                                    data-testid="card-play"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        if (item.ttsStatus === 'playing') stopTTS();
+                                                                        else playTTS(item.translated, item.id);
+                                                                    }}
+                                                                    className={`${actionButton} border border-indigo-500 bg-white text-indigo-700 hover:bg-indigo-50`}
+                                                                    aria-label={item.ttsStatus === 'playing' ? t.cardStop : t.cardPlay}
+                                                                >
+                                                                    {item.ttsStatus === 'loading' ? (
+                                                                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-indigo-300 border-t-indigo-600" aria-hidden="true" />
+                                                                    ) : item.ttsStatus === 'playing' ? (
+                                                                        <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" /></svg>
+                                                                    ) : item.ttsStatus === 'error' ? (
+                                                                        <svg className="h-4 w-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                                                    ) : (
+                                                                        <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                                                                    )}
+                                                                    <span>{item.ttsStatus === 'playing' ? t.cardStop : t.cardPlay}</span>
+                                                                </button>
+                                                            )}
+                                                            {hasTranslation && (
+                                                                <button
+                                                                    type="button"
+                                                                    data-testid="card-copy"
+                                                                    onClick={(e) => { e.stopPropagation(); copyToClipboard(item.translated); }}
+                                                                    className={quietAction}
+                                                                >
+                                                                    <CopyIcon />
+                                                                    <span>{t.cardCopy}</span>
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                data-testid="card-edit"
+                                                                onClick={(e) => { e.stopPropagation(); startEditing(item); }}
+                                                                className={quietAction}
+                                                            >
+                                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                                                                <span>{t.cardEdit}</span>
+                                                            </button>
+                                                            {hasMenu && (
+                                                                <div className="relative">
+                                                                    <button
+                                                                        type="button"
+                                                                        data-testid="card-more"
+                                                                        ref={menuOpen ? menuButtonRef : undefined}
+                                                                        aria-haspopup="menu"
+                                                                        aria-expanded={menuOpen}
+                                                                        aria-controls={menuOpen ? `card-menu-${item.id}` : undefined}
+                                                                        aria-label={t.cardMore}
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            if (menuOpen) {
+                                                                                closeMenu();
+                                                                            } else {
+                                                                                setMenuPlacement('down');
+                                                                                setOpenMenuId(item.id);
+                                                                            }
+                                                                        }}
+                                                                        className={quietAction}
+                                                                    >
+                                                                        <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+                                                                        <span className="hidden sm:inline">{t.cardMore}</span>
+                                                                    </button>
+                                                                    {menuOpen && (
+                                                                        <div
+                                                                            ref={menuRef}
+                                                                            id={`card-menu-${item.id}`}
+                                                                            role="menu"
+                                                                            aria-label={t.cardMore}
+                                                                            data-testid="card-menu"
+                                                                            data-placement={menuPlacement}
+                                                                            onKeyDown={handleMenuKeyDown}
+                                                                            onBlur={(event) => {
+                                                                                const next = event.relatedTarget;
+                                                                                if (next !== menuButtonRef.current && !event.currentTarget.contains(next)) closeMenu();
+                                                                            }}
+                                                                            className={`absolute right-0 z-40 w-max min-w-[10.5rem] max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white p-1 shadow-xl ${menuPlacement === 'up' ? 'bottom-full mb-1' : 'top-full mt-1'}`}
+                                                                        >
+                                                                            {hasTranslation && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    role="menuitem"
+                                                                                    data-testid="menu-copy-both"
+                                                                                    onClick={() => {
+                                                                                        menuButtonRef.current?.focus();
+                                                                                        closeMenu();
+                                                                                        copyToClipboard(`${item.original}\n${item.translated}`);
+                                                                                    }}
+                                                                                    className={menuItemClass}
+                                                                                >
+                                                                                    <CopyIcon />
+                                                                                    <span className="break-keep">{t.cardCopyBoth}</span>
+                                                                                </button>
+                                                                            )}
+                                                                            {!isFirstCard && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    role="menuitem"
+                                                                                    data-testid="menu-merge-above"
+                                                                                    onClick={() => { closeMenu(); handleMergeWithAbove(item.id); }}
+                                                                                    className={menuItemClass}
+                                                                                >
+                                                                                    <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
+                                                                                    <span className="break-keep">{t.cardMergeAbove}</span>
+                                                                                </button>
+                                                                            )}
+                                                                            {!isLastCard && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    role="menuitem"
+                                                                                    data-testid="menu-merge-below"
+                                                                                    onClick={() => { closeMenu(); handleMergeWithBelow(item.id); }}
+                                                                                    className={menuItemClass}
+                                                                                >
+                                                                                    <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                                                                                    <span className="break-keep">{t.cardMergeBelow}</span>
+                                                                                </button>
+                                                                            )}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            );
+                        }
 
                         if (interviewMode && !isOutputOnly) {
                             const sourceEditLabel = item.sourceKind === 'voice'
@@ -933,7 +1261,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                         )
                     )}
                 </div>
-                <div className={interviewMode ? "h-48" : "h-40"}></div> {/* Spacer for fixed interview composer + bottom bar */}
+                {!hasClassroomCards && <div className={interviewMode ? 'h-48' : 'h-40'} />}
             </div>
 
             {interviewMode && !isFollowingLatest && pendingNewRows > 0 && (

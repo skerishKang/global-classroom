@@ -16,11 +16,20 @@ interface UseConversationHistoryProps {
     onSaveFailure?: (reason: SaveSessionsFailureReason) => void;
 }
 
+/** #154: what one merge replaced, so the "되돌리기" action can put both cards back. */
+export interface MergeUndo {
+    sessionId: string;
+    merged: ConversationItem;
+    items: [ConversationItem, ConversationItem];
+}
+
 export function useConversationHistory({ onSaveFailure }: UseConversationHistoryProps = {}) {
     const [history, setHistory] = useState<ConversationItem[]>([]);
     const [historyRenderLimit, setHistoryRenderLimit] = useState<number>(HISTORY_RENDER_STEP);
     const [sessions, setSessions] = useState<ConversationSession[]>([]);
     const [currentSessionId, setCurrentSessionId] = useState<string>('');
+    const currentSessionIdRef = useRef(currentSessionId);
+    currentSessionIdRef.current = currentSessionId;
     const [isSessionsReady, setIsSessionsReady] = useState(false);
     const [isOutputOnly, setIsOutputOnly] = useState(false);
     const isHydratingHistoryRef = useRef(false);
@@ -216,38 +225,43 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
         setHistoryRenderLimit(HISTORY_RENDER_STEP);
     }, []);
 
-    const handleMergeWithAbove = useCallback((id: string) => {
+    const mergePair = useCallback((firstIndex: number): MergeUndo | null => {
+        const first = history[firstIndex];
+        const second = history[firstIndex + 1];
+        if (!first || !second) return null;
+        const merged: ConversationItem = {
+            ...first,
+            original: (first.original + ' ' + second.original).trim(),
+            translated: ((first.translated || '') + ' ' + (second.translated || '')).trim(),
+            updatedAt: Date.now(),
+        };
         setHistory(prev => {
-            const idx = prev.findIndex(item => item.id === id);
-            if (idx <= 0) return prev;
-            const current = prev[idx];
-            const above = prev[idx - 1];
-            const merged: ConversationItem = {
-                ...above,
-                original: (above.original + ' ' + current.original).trim(),
-                translated: ((above.translated || '') + ' ' + (current.translated || '')).trim(),
-                updatedAt: Date.now(),
-            };
-            const next = [...prev];
-            next.splice(idx - 1, 2, merged);
-            return next;
-        });
-    }, []);
-
-    const handleMergeWithBelow = useCallback((id: string) => {
-        setHistory(prev => {
-            const idx = prev.findIndex(item => item.id === id);
-            if (idx === -1 || idx === prev.length - 1) return prev;
-            const current = prev[idx];
-            const below = prev[idx + 1];
-            const merged: ConversationItem = {
-                ...current,
-                original: (current.original + ' ' + below.original).trim(),
-                translated: ((current.translated || '') + ' ' + (below.translated || '')).trim(),
-                updatedAt: Date.now(),
-            };
+            const idx = prev.indexOf(first);
+            if (idx < 0 || prev[idx + 1] !== second) return prev;
             const next = [...prev];
             next.splice(idx, 2, merged);
+            return next;
+        });
+        return { sessionId: currentSessionId, merged, items: [first, second] };
+    }, [history, currentSessionId]);
+
+    const handleMergeWithAbove = useCallback((id: string) => {
+        return mergePair(history.findIndex(item => item.id === id) - 1);
+    }, [history, mergePair]);
+
+    const handleMergeWithBelow = useCallback((id: string) => {
+        return mergePair(history.findIndex(item => item.id === id));
+    }, [history, mergePair]);
+
+    const handleUndoMerge = useCallback((undo: MergeUndo) => {
+        if (undo.sessionId !== currentSessionIdRef.current) return;
+        setHistory(prev => {
+            // Recheck the exact merged row in the updater. An edit or another
+            // merge can reuse its id, but must never be replaced by this undo.
+            const idx = prev.indexOf(undo.merged);
+            if (idx === -1) return prev;
+            const next = [...prev];
+            next.splice(idx, 1, ...undo.items);
             return next;
         });
     }, []);
@@ -378,6 +392,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
         handleNewConversation,
         handleMergeWithAbove,
         handleMergeWithBelow,
+        handleUndoMerge,
         handleSplitItem,
         handleSaveEdit,
         handleClearSessions,

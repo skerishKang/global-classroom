@@ -164,6 +164,26 @@ export interface TranslationMap {
   textInputClose: string;
   sendButton: string;
   textPlaceholder: string;
+  // #154 general conversation card action row, more menu, edit box, undo toast
+  cardEditOriginal: string;
+  cardEditTranslation: string;
+  cardSplitHere: string;
+  cardCancel: string;
+  cardSave: string;
+  cardPlay: string;
+  cardStop: string;
+  cardCopy: string;
+  cardEdit: string;
+  cardMore: string;
+  cardCopyBoth: string;
+  cardMergeAbove: string;
+  cardMergeBelow: string;
+  cardUndo: string;
+  cardCopyDone: string;
+  cardCopyFailed: string;
+  cardMerged: string;
+  cardUndoUnavailable: string;
+  cardUndoChanged: string;
   answerAutoExpand: string;
   answerAutoExpandHint: string;
   guideTitle: string;
