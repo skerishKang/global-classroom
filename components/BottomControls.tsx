@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { SpeakerIcon, PlayAllIcon, CameraIcon, MicOffIcon, MicIcon } from './Icons';
 import { TranslationMap, ConnectionStatus } from '../types';
 
@@ -85,7 +85,8 @@ const BottomControls: React.FC<BottomControlsProps> = ({
 
     const isMicDisabled = !isHost && micRestricted && handRaiseStatus !== 'approved';
 
-    useEffect(() => {
+    // Move notifications clear of the text row before the first paint.
+    useLayoutEffect(() => {
         onTextInputOpenChange?.(isTextInputOpen);
     }, [isTextInputOpen, onTextInputOpenChange]);
 

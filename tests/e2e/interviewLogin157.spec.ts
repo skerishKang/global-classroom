@@ -95,8 +95,8 @@ for (const width of [360, 390, 1024]) {
         await page.setViewportSize({ width, height: width === 360 ? 720 : width === 390 ? 844 : 768 });
         await page.goto('/interview');
         await expect(page.getByTestId('transcript-cell')).toContainText('받아쓴 글');
-        page.once('dialog', dialog => dialog.accept());
         await page.getByTestId('new-conversation').click();
+        await page.getByRole('alertdialog').getByRole('button', { name: '새 대화', exact: true }).click();
         const toast = page.getByTestId('app-toast');
         await expect(toast).toContainText('새 대화가 시작되었습니다.');
         const pane = page.getByTestId('interview-empty-scroll');
@@ -223,13 +223,13 @@ test('인터뷰 프로필 메뉴의 설정·기록·새 대화·로그아웃은 
         await page.goto('/interview');
         await profile.click();
         await expect(menu).toContainText('가상 회원');
-        if (label === '새 대화') page.once('dialog', dialog => dialog.accept());
         if (label === '로그아웃') await page.route('**/auth/logout', route => route.fulfill({ json: { ok: true, revoked: true } }));
         await menu.getByRole('button', { name: label, exact: true }).click();
         await expect(menu).toHaveCount(0);
         if (label === '설정') await expect(page.getByText('인터뷰 통역 · 용어집')).toBeVisible();
         if (label === '대화 기록') await expect(page.getByRole('heading', { name: label })).toBeVisible();
         if (label === '새 대화') {
+            await page.getByRole('alertdialog').getByRole('button', { name: '새 대화', exact: true }).click();
             await expect(page.getByTestId('interview-row')).toHaveCount(0);
             await expect(page.getByTestId('interview-empty-visual')).toBeVisible();
             expect(await page.evaluate(() => localStorage.getItem('global_classroom_sessions'))).toContain('First sentence.');

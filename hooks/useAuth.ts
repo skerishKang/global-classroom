@@ -41,7 +41,7 @@ const dropGoogleToken = () => {
  * just asks who is signed in. Google is a separate connector (Drive/Docs/Classroom access
  * token) for the signed-in member; it never decides who the member is.
  */
-export function useAuth() {
+export function useAuth(onGooglePending: () => void) {
     const [user, setUser] = useState<AppUser | null>(null);
     const [accessToken, setAccessToken] = useState<string | null>(() => readStored(ACCESS_TOKEN_STORAGE_KEY));
     const [isAuthReady, setIsAuthReady] = useState(false);
@@ -149,7 +149,7 @@ export function useAuth() {
     const connectGoogle = () => {
         if (!user) return; // Google connects to a signed-in member only
         if (!tokenClientRef.current) {
-            alert("Google Auth 초기화 중입니다. 잠시 후 쇼하세요.");
+            onGooglePending();
             return;
         }
         tokenClientRef.current.requestAccessToken();

@@ -6,9 +6,10 @@ interface CameraViewProps {
   onClose: () => void;
   onCaptured: (payload: { blob: Blob }) => void;
   t: TranslationMap;
+  onError: (message: string) => void;
 }
 
-const CameraView: React.FC<CameraViewProps> = ({ isOpen, onClose, onCaptured, t }) => {
+const CameraView: React.FC<CameraViewProps> = ({ isOpen, onClose, onCaptured, t, onError }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -119,7 +120,7 @@ const CameraView: React.FC<CameraViewProps> = ({ isOpen, onClose, onCaptured, t 
       onCaptured({ blob });
     } catch (error) {
       console.error('Capture Error:', error);
-      alert(t.visionError);
+      onError(t.visionError);
     } finally {
       if (mountedRef.current) {
         setIsProcessing(false);

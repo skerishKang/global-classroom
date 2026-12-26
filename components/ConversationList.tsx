@@ -514,7 +514,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                     </span>
                                 </div>
                                 {status === ConnectionStatus.ERROR && !!errorMessage && (
-                                    <div className="mt-1 text-xs text-red-700 break-words">{errorMessage}</div>
+                                    <div className="mt-1 text-xs text-red-700 break-keep wrap-anywhere">{errorMessage}</div>
                                 )}
                             </div>
                             {status === ConnectionStatus.ERROR && (
