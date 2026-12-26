@@ -297,12 +297,12 @@ function screenConfigs(baseURL: string): Record<string, ScreenConfig> {
       signedIn: false,
       prepare: async (page) => {
         await page.goto(baseURL + '/transcribe', { waitUntil: 'domcontentloaded' });
-        await page.getByRole('heading', { name: '정밀 음성 전사' }).waitFor({ state: 'visible' });
+        await page.getByRole('heading', { name: 'AI 받아쓰기' }).waitFor({ state: 'visible' });
         await page.locator('input[type="file"]').setInputFiles({
           name: 'sample.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from([0x49, 0x44, 0x33]),
         });
-        await page.getByRole('button', { name: '정밀 전사 시작' }).click();
-        await page.getByRole('textbox', { name: '전사 구간 1' }).waitFor({ state: 'visible' });
+        await page.getByRole('button', { name: '받아쓰기 시작' }).click();
+        await page.getByRole('textbox', { name: '받아쓰기 구간 1' }).waitFor({ state: 'visible' });
       },
     },
     settings: {
