@@ -16,11 +16,20 @@ interface UseConversationHistoryProps {
     onSaveFailure?: (reason: SaveSessionsFailureReason) => void;
 }
 
+/** #154: what one merge replaced, so the "되돌리기" action can put both cards back. */
+export interface MergeUndo {
+    sessionId: string;
+    mergedId: string;
+    items: ConversationItem[];
+}
+
 export function useConversationHistory({ onSaveFailure }: UseConversationHistoryProps = {}) {
     const [history, setHistory] = useState<ConversationItem[]>([]);
     const [historyRenderLimit, setHistoryRenderLimit] = useState<number>(HISTORY_RENDER_STEP);
     const [sessions, setSessions] = useState<ConversationSession[]>([]);
     const [currentSessionId, setCurrentSessionId] = useState<string>('');
+    const currentSessionIdRef = useRef(currentSessionId);
+    currentSessionIdRef.current = currentSessionId;
     const [isSessionsReady, setIsSessionsReady] = useState(false);
     const [isOutputOnly, setIsOutputOnly] = useState(false);
     const isHydratingHistoryRef = useRef(false);
@@ -216,7 +225,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
         setHistoryRenderLimit(HISTORY_RENDER_STEP);
     }, []);
 
-    const handleMergeWithAbove = useCallback((id: string) => {
+    const handleMergeWithAbove = useCallback((id: string): MergeUndo | null => {
         setHistory(prev => {
             const idx = prev.findIndex(item => item.id === id);
             if (idx <= 0) return prev;
@@ -232,9 +241,14 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
             next.splice(idx - 1, 2, merged);
             return next;
         });
-    }, []);
+        const idxNow = history.findIndex(item => item.id === id);
+        if (idxNow <= 0) return null;
+        const above = history[idxNow - 1];
+        const current = history[idxNow];
+        return { sessionId: currentSessionId, mergedId: above.id, items: [above, current] };
+    }, [history, currentSessionId]);
 
-    const handleMergeWithBelow = useCallback((id: string) => {
+    const handleMergeWithBelow = useCallback((id: string): MergeUndo | null => {
         setHistory(prev => {
             const idx = prev.findIndex(item => item.id === id);
             if (idx === -1 || idx === prev.length - 1) return prev;
@@ -248,6 +262,24 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
             };
             const next = [...prev];
             next.splice(idx, 2, merged);
+            return next;
+        });
+        const idxNow = history.findIndex(item => item.id === id);
+        if (idxNow === -1 || idxNow >= history.length - 1) return null;
+        const current = history[idxNow];
+        const below = history[idxNow + 1];
+        return { sessionId: currentSessionId, mergedId: current.id, items: [current, below] };
+    }, [history, currentSessionId]);
+
+    /** #154: put the two merged cards back exactly where the merged one is now. */
+    const handleUndoMerge = useCallback((undo: MergeUndo) => {
+        if (undo.sessionId !== currentSessionIdRef.current) return;
+        setHistory(prev => {
+            const idx = prev.findIndex(item => item.id === undo.mergedId);
+            if (idx === -1) return prev;
+            const next = [...prev];
+            // Sentences that arrived after the merge stay in place after the two restored cards.
+            next.splice(idx, 1, ...undo.items);
             return next;
         });
     }, []);
@@ -378,6 +410,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
         handleNewConversation,
         handleMergeWithAbove,
         handleMergeWithBelow,
+        handleUndoMerge,
         handleSplitItem,
         handleSaveEdit,
         handleClearSessions,
