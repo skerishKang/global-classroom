@@ -26,6 +26,7 @@ import {
   GOOGLE_SCOPES,
   UI_LANG_KEY,
   readUiLanguage,
+  applyUiLanguage,
   HISTORY_RENDER_STEP
 } from './constants';
 import { decodeAudioData, base64ToUint8Array, arrayBufferToBase64 } from './utils/audioUtils';
@@ -44,7 +45,8 @@ import ClassroomModal from './components/ClassroomModal';
 import ExportResultSurface from './components/ExportResultSurface';
 import VisionNotificationModal from './components/VisionNotificationModal';
 import SummaryModal, { type SummaryModalStatus } from './components/SummaryModal';
-import { parseSummaryApiError, summaryConversationKey } from './utils/summaryFormat';
+import { apiUsageLimit } from './utils/speechIssue';
+import { summaryConversationKey } from './utils/summaryFormat';
 import { useSessionMetadata } from './hooks/useSessionMetadata';
 import AppHeader from './components/AppHeader';
 import TranscribePage from './components/TranscribePage';
@@ -184,14 +186,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     // The callback only runs after a failed save, by which point `uiLangCode`
     // (declared below) is initialized.
     onSaveFailure: (reason) => {
-      const isKo = uiLangCode === 'ko';
-      const message = reason === 'quota'
-        ? (isKo
-            ? '브라우저 저장 공간이 부족해 일부 대화 기록을 저장하지 못했습니다.'
-            : 'Not enough browser storage space — some conversation history was not saved.')
-        : (isKo
-            ? '일부 대화 기록을 저장하지 못했습니다. 브라우저 저장 설정을 확인해 주세요.'
-            : 'Some conversation history could not be saved. Check your browser storage settings.');
+      const message = reason === 'quota' ? t.screen.storageFull : t.screen.storageFailed;
       enqueueToast(message, 'error');
     },
   });
@@ -200,6 +195,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
 
   const [uiLangCode, setUiLangCode] = useState<string>(readUiLanguage);
+  useLayoutEffect(() => applyUiLanguage(uiLangCode), [uiLangCode]);
 
 
   const [interviewGlossaryText, setInterviewGlossaryText] = useState<string>(() => {
@@ -304,17 +300,8 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     isAutoPlay,
     playTTS: (text, id) => playTTS(text, id),
     MODEL_TRANSLATE: settings.translationModel || DEFAULT_TRANSLATION_MODEL,
-    onQuotaExhausted: (detail?: string) => {
-      enqueueToast(
-        uiLangCode === 'ko'
-          ? '기본 번역 키의 무료 쿼터를 모두 사용했습니다. 개인 키 설정 또는 로그인 후 다시 시도해 주세요.'
-          : 'Free quota for default translation key is exhausted. Please set your own API key or sign in, then try again.',
-        'warning',
-        6000
-      );
-      if (detail) {
-        console.warn('Quota exhausted detail:', detail);
-      }
+    onQuotaExhausted: limit => {
+      enqueueToast(limit === 'trial' ? t.screen.speechTranslationTrialLimit : t.screen.speechUsageLimit, 'warning', 6000);
     }
   });
 
@@ -403,6 +390,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     ensureAudioContext,
     setErrorMessage
   } = useGeminiLive({
+    t,
     langInput,
     onTranscriptReceived,
     onAudioReceived,
@@ -492,7 +480,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     setSelectedLocalSessionId,
     handleOpenHistory,
     handleRestoreFromDrive
-  } = useStorage({ accessToken, setHistory, setCurrentSessionId, enqueueToast });
+  } = useStorage({ t, accessToken, setHistory, setCurrentSessionId, enqueueToast });
 
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [isNotificationMenuOpen, setIsNotificationMenuOpen] = useState(false);
@@ -1027,12 +1015,12 @@ setHistory((prev) => [...prev, newItem]);
   liveForUndoRef.current = { sessionId: currentSessionId, history, editingItemId };
   const notifyMerged = useCallback((undo: MergeUndo | null) => {
     if (!undo) return;
-    enqueueToast(t.cardMerged || '문장을 합쳤습니다.', 'success', 8000, {
-      label: t.cardUndo || '되돌리기',
+    enqueueToast(t.cardMerged, 'success', 8000, {
+      label: t.cardUndo,
       onClick: () => {
         const live = liveForUndoRef.current;
         if (live.sessionId !== undo.sessionId) {
-          enqueueToast(t.cardUndoUnavailable || '다른 대화로 바뀌어 되돌릴 수 없습니다.', 'info');
+          enqueueToast(t.cardUndoUnavailable, 'info');
           return;
         }
         if (live.editingItemId === undo.merged.id || !live.history.includes(undo.merged)) {
@@ -1161,9 +1149,11 @@ setHistory((prev) => [...prev, newItem]);
           : prev));
       } catch (e) {
         if (summarySeqRef.current !== seq) return;
-        const failure = parseSummaryApiError(e);
+        const limit = apiUsageLimit(e);
+        const errorMessage = limit === 'trial' ? t.dialogs.interviewTrialLimit
+          : limit === 'rate' ? t.screen.speechUsageLimit : '';
         setSummaryView((prev) => (prev && prev.key === key
-          ? { key, status: 'error', text: '', errorMessage: failure.status === 429 ? failure.serverMessage : '' }
+          ? { key, status: 'error', text: '', errorMessage }
           : prev));
       } finally {
         if (summaryInFlightRef.current?.seq === seq) summaryInFlightRef.current = null;
@@ -1529,6 +1519,7 @@ setHistory((prev) => [...prev, newItem]);
       />
 
       <NotebookLMGuide
+        t={t}
         isOpen={isNotebookLMGuideOpen}
         onClose={() => setIsNotebookLMGuideOpen(false)}
       />
@@ -1540,10 +1531,12 @@ setHistory((prev) => [...prev, newItem]);
           setExportResult(null);
           connectGoogle();
         }}
-        langCode={uiLangCode}
+        t={t}
       />
 
       <LiveSharingModal
+        t={t}
+        uiLangCode={uiLangCode}
         signedIn={Boolean(user?.uid)}
         requestLogin={requestLogin}
         loginLabel={t.loginModalTitle}

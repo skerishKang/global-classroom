@@ -2,6 +2,7 @@ import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react
 import Visualizer from './Visualizer';
 import { CopyIcon } from './Icons';
 import { ConversationItem, TranslationMap, ConnectionStatus } from '../types';
+import { displayTranslation } from '../utils/speechIssue';
 import { isAnswerTranslationFresh } from '../utils/interviewAnswer';
 import { interviewState } from '../utils/interviewStatus';
 import { useScrollFollow } from '../hooks/useScrollFollow';
@@ -213,7 +214,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
         setFollowingLatest(true);
     }, [followEnabled, interviewMode, setFollowingLatest]);
 
-    // #154: one "더보기" menu open at a time. Placement is measured against the pane
+    // #154: one card menu open at a time. Placement is measured against the pane
     // and the fixed footer so bottom cards open upward instead of being covered.
     const [openMenuId, setOpenMenuId] = useState<string | null>(null);
     const [menuPlacement, setMenuPlacement] = useState<'down' | 'up'>('down');
@@ -345,11 +346,16 @@ const ConversationList: React.FC<ConversationListProps> = ({
         setInterviewDraft('');
     };
 
+    const focusLabel = focusMode ? t.screen.cardExitFocus : t.screen.cardEnterFocus;
+    const latestLabel = pendingNewRows > 0
+        ? t.screen.cardNewLatest.replace('{count}', String(pendingNewRows))
+        : t.screen.cardLatest;
+
     return (
-        <div className="flex-1 overflow-hidden relative bg-slate-50 flex flex-col">
-            {/* Visualizer Background: 마이크 켜졌을 때만 표시 */}
+        <div lang={uiLangCode} dir={uiLangCode === 'ar' ? 'rtl' : 'ltr'} className="flex-1 min-w-0 overflow-hidden relative bg-slate-50 flex flex-col">
+            {/* Show the visualizer only while the microphone is on. */}
             {analyser && isMicOn && (
-                <div className="absolute top-0 left-0 right-0 h-32 opacity-30 pointer-events-none z-0">
+                <div className="absolute top-0 inset-x-0 h-32 opacity-30 pointer-events-none z-0">
                     <Visualizer analyser={analyser} isActive={isMicOn} color="#6366f1" />
                 </div>
             )}
@@ -372,8 +378,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
                     >
                         {labels[phase]}
                     </span>
-                    <span className="min-w-0 flex-1 text-right text-xs font-bold text-indigo-900 [overflow-wrap:anywhere]">
-                        {t.answerAutoExpand || '추천 답변 자동 펼침'}
+                    <span className="min-w-0 flex-1 text-end text-xs font-bold text-indigo-900 [overflow-wrap:anywhere]">
+                        {t.answerAutoExpand}
                     </span>
                     <button
                         type="button"
@@ -381,11 +387,11 @@ const ConversationList: React.FC<ConversationListProps> = ({
                         aria-label={t.answerAutoExpand}
                         aria-pressed={answerAutoExpand}
                         onClick={() => onAnswerAutoExpandChange(!answerAutoExpand)}
-                        className={`inline-flex min-h-10 min-w-16 shrink-0 items-center justify-center rounded-full border px-3 py-1.5 text-xs font-black shadow-sm transition-all active:scale-95 ${answerAutoExpand
+                        className={`inline-flex min-h-10 min-w-16 max-w-[34%] wrap-anywhere shrink-0 items-center justify-center rounded-full border px-3 py-1.5 text-xs font-black uppercase shadow-sm transition-all active:scale-95 ${answerAutoExpand
                             ? 'border-indigo-600 bg-indigo-600 text-white'
                             : 'border-indigo-200 bg-white text-indigo-700'}`}
                     >
-                        {answerAutoExpand ? 'ON' : 'OFF'}
+                        {answerAutoExpand ? t.dialogs.settingsOn : t.dialogs.settingsOff}
                     </button>
                 </div>
             )}
@@ -399,7 +405,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                 tabIndex={emptyClassroom ? 0 : undefined}
                 data-following-latest={String(isFollowingLatest)}
                 style={{ overflowAnchor: 'none', scrollBehavior: 'auto' }}
-                className={`flex-1 overflow-y-auto z-10 relative ${emptyInterview ? 'px-3 py-2' : `p-4 ${emptyClassroom ? guidePadding : bottomPadding}`}`}
+                className={`flex-1 overflow-y-auto wrap-anywhere z-10 relative ${emptyInterview ? 'px-3 py-2' : `p-4 ${emptyClassroom ? guidePadding : bottomPadding}`}`}
             >
                 {!showEmptyState && interviewNotice}
                 {showEmptyState && (
@@ -409,19 +415,17 @@ const ConversationList: React.FC<ConversationListProps> = ({
                         data-testid={interviewMode ? 'interview-empty-scroll' : undefined}
                         tabIndex={interviewMode ? 0 : undefined}
                         className={`flex flex-col items-center text-gray-600 text-center ${interviewMode
-                            ? 'absolute inset-x-0 top-0 bottom-64 overflow-y-auto px-3 py-2 [&>*]:shrink-0'
-                            : 'pt-5 sm:pt-8'}`}
+                            ? 'absolute inset-x-0 top-0 bottom-64 overflow-y-auto px-3 py-1 [&>*]:shrink-0'
+                            : 'pt-1 min-[390px]:pt-3 sm:pt-8'}`}
                     >
                         {interviewNotice}
                         {!(isMicOn || status === ConnectionStatus.CONNECTED) ? (
                             interviewMode ? (
                                 <>
                                     <div
-                                        data-testid="interview-empty-visual"
-                                        aria-hidden="true"
                                         className="pointer-events-none select-none mb-1 min-[390px]:mb-2 flex flex-col items-center"
                                     >
-                                        <div className="relative flex items-center gap-5 md:gap-7 rounded-[28px] border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 px-5 py-1 min-[390px]:py-2 shadow-sm">
+                                        <div data-testid="interview-empty-visual" aria-hidden="true" className="relative flex items-center gap-5 md:gap-7 rounded-[28px] border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 px-5 py-1 min-[390px]:py-2 shadow-sm">
                                             <div className="flex size-10 min-[390px]:size-12 sm:size-14 items-center justify-center rounded-full bg-white text-indigo-500 shadow-sm ring-1 ring-indigo-100">
                                                 <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="1.8">
                                                     <circle cx="12" cy="8" r="3.2" />
@@ -448,9 +452,9 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                             {labels.description}
                                         </p>
                                     </div>
-                                    <div data-testid="interview-guide" className="w-full max-w-xl space-y-2 rounded-2xl border border-indigo-100 bg-white/90 p-3 text-left text-xs text-gray-600 shadow-sm">
+                                    <div data-testid="interview-guide" className="w-full max-w-xl space-y-2 rounded-2xl border border-indigo-100 bg-white/90 p-3 text-start text-xs text-gray-600 shadow-sm">
                                         <div className="text-sm font-bold text-indigo-700">{labels.guideTitle}</div>
-                                        <ul className="list-disc space-y-1 pl-4 leading-snug">
+                                        <ul className="list-disc space-y-1 ps-4 leading-snug">
                                             <li>{labels.auto}</li>
                                             <li>{labels.mixed}</li>
                                             <li>{labels.live}</li>
@@ -460,10 +464,10 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                 </>
                             ) : (
                                 <>
-                                    <p className="mb-2 whitespace-pre-wrap text-sm font-semibold leading-relaxed max-w-md text-gray-600">{t.emptyHint}</p>
-                                    <div data-testid="quick-guide" className="mt-4 w-full max-w-xl text-left space-y-2 text-xs text-gray-600 bg-white/80 border border-gray-200 rounded-2xl p-4 shadow-sm">
+                                    <p className="mb-1 sm:mb-2 whitespace-pre-wrap text-sm font-semibold leading-snug sm:leading-relaxed max-w-md text-gray-600">{t.emptyHint}</p>
+                                    <div data-testid="quick-guide" className="mt-2 sm:mt-4 w-full max-w-xl text-start space-y-2 text-xs text-gray-600 bg-white/80 border border-gray-200 rounded-2xl p-4 shadow-sm">
                                         <div className="font-bold text-gray-700 text-sm">{t.guideTitle}</div>
-                                        <ul className="list-disc list-outside pl-5 space-y-1 mt-1 leading-relaxed">
+                                        <ul className="list-disc list-outside ps-5 space-y-1 mt-1 leading-snug sm:leading-relaxed">
                                             <li>{t.guideMic}</li>
                                             <li>{t.guideDrive}</li>
                                             <li>{t.guideVision}</li>
@@ -486,8 +490,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
                             <p className="mt-8 text-sm font-bold text-indigo-700">{labels.speak}</p>
                         ) : (
                             <div className="mt-8 animate-pulse flex flex-col items-center">
-                                <p className="text-sm font-bold text-indigo-600">{uiLangCode === 'ko' ? '실시간으로 통역을 준비하고 있습니다.' : 'Ready to translate in real-time.'}</p>
-                                <p className="text-xs text-gray-600 mt-2">{uiLangCode === 'ko' ? '지금 바로 말씀해 주세요!' : 'Please start speaking now!'}</p>
+                                <p className="text-sm font-bold text-indigo-600">{t.screen.cardReady}</p>
+                                <p className="text-xs text-gray-600 mt-2">{t.screen.cardSpeakNow}</p>
                             </div>
                         )}
                     </div>
@@ -496,6 +500,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                 <div className="flex flex-col gap-4">
                     {(status === ConnectionStatus.CONNECTING || status === ConnectionStatus.ERROR) && (
                         <div
+                            role={status === ConnectionStatus.ERROR ? 'alert' : 'status'}
                             className={`px-4 py-3 rounded-xl border shadow-sm flex items-start justify-between gap-3 ${status === ConnectionStatus.ERROR
                                 ? 'bg-red-50 border-red-200'
                                 : 'bg-indigo-50 border-indigo-100'
@@ -524,7 +529,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                     }}
                                     className="shrink-0 px-3 py-1.5 rounded-full bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors"
                                 >
-                                    {t.retry || '재시도'}
+                                    {t.retry}
                                 </button>
                             )}
                         </div>
@@ -537,9 +542,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                             onClick={showEarlierRows}
                             className="self-center rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
                         >
-                            {uiLangCode === 'ko'
-                                ? `이전 대화 ${Math.min(INTERVIEW_PAGE_SIZE, visibleStart)}개 더 보기`
-                                : `Show ${Math.min(INTERVIEW_PAGE_SIZE, visibleStart)} earlier turns`}
+                            {t.screen.cardEarlier.replace('{count}', String(Math.min(INTERVIEW_PAGE_SIZE, visibleStart)))}
                         </button>
                     )}
                     {visibleHistory.map((item, itemIndex) => {
@@ -556,9 +559,9 @@ const ConversationList: React.FC<ConversationListProps> = ({
                             const hasTranslation = Boolean(item.translated?.trim());
                             const menuOpen = openMenuId === item.id;
                             const hasMenu = hasTranslation || !isFirstCard || !isLastCard;
-                            const actionButton = 'inline-flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center gap-1 rounded-full px-1.5 sm:px-2 text-xs font-bold transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1';
+                            const actionButton = 'inline-flex wrap-anywhere [&>svg]:shrink-0 min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center gap-1 rounded-full px-1.5 sm:px-2 text-xs font-bold transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1';
                             const quietAction = `${actionButton} text-gray-600 hover:bg-indigo-50 hover:text-indigo-700`;
-                            const menuItemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-gray-700 transition-colors hover:bg-indigo-50 hover:text-indigo-700 focus-visible:bg-indigo-50 focus-visible:text-indigo-700 focus-visible:outline-none sm:min-h-9';
+                            const menuItemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-start wrap-anywhere text-xs font-bold text-gray-700 transition-colors hover:bg-indigo-50 hover:text-indigo-700 focus-visible:bg-indigo-50 focus-visible:text-indigo-700 focus-visible:outline-none sm:min-h-9';
                             return (
                                 <div key={item.id} data-testid="conversation-card" className="relative">
                                     {isEditing ? (
@@ -567,6 +570,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 <div className="space-y-1.5">
                                                     <label className="block text-xs font-black text-indigo-700">{t.cardEditOriginal}</label>
                                                     <textarea
+                                                        dir="auto"
                                                         value={editOriginalText}
                                                         onChange={(e) => setEditOriginalText(e.target.value)}
                                                         aria-label={t.cardEditOriginal}
@@ -576,6 +580,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 <div className="space-y-1.5">
                                                     <label className="block text-xs font-black text-indigo-700">{t.cardEditTranslation}</label>
                                                     <textarea
+                                                        dir="auto"
                                                         value={editTranslatedText}
                                                         onChange={(e) => setEditTranslatedText(e.target.value)}
                                                         aria-label={t.cardEditTranslation}
@@ -603,7 +608,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                     ) : (
                                         <>
                                             {!isOutputOnly && (
-                                                <div data-testid="card-original" className="wrap-anywhere rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed text-gray-800 shadow-sm md:px-4 md:py-2.5 md:text-base">
+                                                <div data-testid="card-original" dir="auto" className="wrap-anywhere rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed text-gray-800 shadow-sm md:px-4 md:py-2.5 md:text-base">
                                                     {item.original}
                                                 </div>
                                             )}
@@ -612,7 +617,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 className={`${isOutputOnly ? '' : 'mt-1'} rounded-xl border px-3 py-2 text-sm leading-relaxed transition-all md:px-4 md:py-2.5 md:text-base ${item.isTranslating ? 'border-gray-100 bg-gray-50' : 'border-indigo-100 bg-indigo-50/50 shadow-sm'}`}
                                             >
                                                 {item.isTranslating ? (
-                                                    <div className="flex h-6 items-center gap-1" data-testid="card-translating">
+                                                    <div role="status" aria-label={t.screen.cardTranslating} className="flex h-6 items-center gap-1" data-testid="card-translating">
                                                         <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400"></div>
                                                         <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400 delay-75"></div>
                                                         <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400 delay-150"></div>
@@ -621,12 +626,12 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                     <>
                                                         {item.translationStale && (
                                                             <span className="mb-1.5 inline-block w-fit rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
-                                                                {uiLangCode === 'ko' ? '원문이 수정됨 · 다시 번역 권장' : 'Source edited · retranslation recommended'}
+                                                                {t.screen.cardSourceEdited}
                                                             </span>
                                                         )}
                                                         {hasTranslation && (
-                                                            <span data-testid="card-translated-text" className="block wrap-anywhere whitespace-pre-wrap font-medium text-indigo-900">
-                                                                {item.translated}
+                                                            <span data-testid="card-translated-text" dir="auto" className="block wrap-anywhere whitespace-pre-wrap font-medium text-indigo-900">
+                                                                {displayTranslation(item.translated, t)}
                                                             </span>
                                                         )}
                                                         <div ref={menuOpen ? menuRowRef : undefined} className={`${hasTranslation ? 'mt-1.5' : ''} flex items-center justify-end gap-0.5 sm:gap-1`} data-testid="card-actions">
@@ -641,6 +646,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                     }}
                                                                     className={`${actionButton} border border-indigo-500 bg-white text-indigo-700 hover:bg-indigo-50`}
                                                                     aria-label={item.ttsStatus === 'playing' ? t.cardStop : t.cardPlay}
+                                                                    aria-busy={item.ttsStatus === 'loading'}
                                                                 >
                                                                     {item.ttsStatus === 'loading' ? (
                                                                         <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-indigo-300 border-t-indigo-600" aria-hidden="true" />
@@ -715,7 +721,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                                 const next = event.relatedTarget;
                                                                                 if (next !== menuButtonRef.current && !event.currentTarget.contains(next)) closeMenu();
                                                                             }}
-                                                                            className={`absolute right-0 z-40 w-max min-w-[10.5rem] max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white p-1 shadow-xl ${menuPlacement === 'up' ? 'bottom-full mb-1' : 'top-full mt-1'}`}
+                                                                            className={`absolute end-0 z-40 w-max min-w-[10.5rem] max-w-[calc(100vw-4rem)] rounded-xl border border-gray-200 bg-white p-1 shadow-xl ${menuPlacement === 'up' ? 'bottom-full mb-1' : 'top-full mt-1'}`}
                                                                         >
                                                                             {hasTranslation && (
                                                                                 <button
@@ -730,7 +736,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                                     className={menuItemClass}
                                                                                 >
                                                                                     <CopyIcon />
-                                                                                    <span className="break-keep">{t.cardCopyBoth}</span>
+                                                                                    <span className="min-w-0 break-keep wrap-anywhere">{t.cardCopyBoth}</span>
                                                                                 </button>
                                                                             )}
                                                                             {!isFirstCard && (
@@ -742,7 +748,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                                     className={menuItemClass}
                                                                                 >
                                                                                     <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
-                                                                                    <span className="break-keep">{t.cardMergeAbove}</span>
+                                                                                    <span className="min-w-0 break-keep wrap-anywhere">{t.cardMergeAbove}</span>
                                                                                 </button>
                                                                             )}
                                                                             {!isLastCard && (
@@ -754,7 +760,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                                     className={menuItemClass}
                                                                                 >
                                                                                     <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-                                                                                    <span className="break-keep">{t.cardMergeBelow}</span>
+                                                                                    <span className="min-w-0 break-keep wrap-anywhere">{t.cardMergeBelow}</span>
                                                                                 </button>
                                                                             )}
                                                                         </div>
@@ -774,10 +780,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
                         if (interviewMode && !isOutputOnly) {
                             const sourceEditLabel = item.sourceKind === 'voice'
                                 ? labels.editTranscript
-                                : (uiLangCode === 'ko' ? '원문 수정' : 'Edit source');
-                            const translationEditLabel = uiLangCode === 'ko' ? '번역 수정' : 'Edit translation';
-                            const cancelLabel = uiLangCode === 'ko' ? '취소' : 'Cancel';
-                            const saveLabel = uiLangCode === 'ko' ? '저장' : 'Save';
+                                : t.screen.cardEditSource;
+                            const translationEditLabel = t.screen.cardEditTranslated;
                             const answerTranslationFresh = isAnswerTranslationFresh(
                                 item,
                                 item.suggestedAnswer,
@@ -791,10 +795,10 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                 : expandedAnswerIds.has(item.id);
                             const showAnswerRow = answerExpanded && hasAnswerAssist;
                             const answerToggleLabel = item.answerStatus === 'loading'
-                                ? (uiLangCode === 'ko' ? '답변 준비 중…' : 'Preparing answer…')
+                                ? t.screen.cardPreparingAnswer
                                 : answerExpanded
-                                    ? (uiLangCode === 'ko' ? '답변 접기' : 'Hide answer')
-                                    : (uiLangCode === 'ko' ? '답변 보기' : 'Show answer');
+                                    ? t.screen.cardHideAnswer
+                                    : t.screen.cardShowAnswer;
 
                             return (
                                 <div key={item.id} data-testid="interview-row" data-source-kind={item.sourceKind || ''} data-speaker={item.speakerHint || ''} className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 items-stretch">
@@ -802,12 +806,12 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                         data-testid="transcript-cell"
                                         className="relative min-w-0 rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-sm leading-relaxed text-slate-900 shadow-sm md:text-base"
                                     >
-                                        <div className="mb-2 flex items-center gap-2 text-xs font-black uppercase tracking-wide text-slate-600">
+                                        <div className="mb-2 flex flex-wrap items-center gap-2 pe-9 text-xs font-black uppercase tracking-wide text-slate-600">
                                             <span>
                                                 {item.sourceKind === 'image'
-                                                    ? (uiLangCode === 'ko' ? '이미지에서 읽음' : 'From image')
+                                                    ? t.screen.cardFromImage
                                                     : labels.transcript}
-                                                {item.sourceLanguage ? ' · ' + item.sourceLanguage : ''}
+                                                {item.sourceLanguage && <> · <bdi dir="auto">{item.sourceLanguage}</bdi></>}
                                             </span>
                                             {item.speakerHint && (
                                                 <span
@@ -819,14 +823,15 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                     }`}
                                                 >
                                                     {item.speakerHint === 'me'
-                                                        ? (uiLangCode === 'ko' ? '나' : 'Me')
-                                                        : (uiLangCode === 'ko' ? '상대' : 'Counterpart')}
+                                                        ? t.screen.cardMe
+                                                        : t.screen.cardCounterpart}
                                                 </span>
                                             )}
                                         </div>
                                         {isEditingOriginal ? (
-                                            <div className="flex h-full flex-col gap-3">
+                                            <div className="flex flex-col gap-3">
                                                 <textarea
+                                                    dir="auto"
                                                     autoFocus
                                                     value={editOriginalText}
                                                     onChange={(event) => setEditOriginalText(event.target.value)}
@@ -834,18 +839,18 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                     aria-label={sourceEditLabel}
                                                 />
                                                 <div className="flex justify-end gap-2">
-                                                    <button type="button" onClick={() => setEditingItemId(null)} className="rounded-full bg-gray-100 px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-200">{cancelLabel}</button>
-                                                    <button type="button" onClick={() => handleSaveEdit(item.id)} className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700">{saveLabel}</button>
+                                                    <button type="button" onClick={() => setEditingItemId(null)} className="rounded-full bg-gray-100 px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-200">{t.cardCancel}</button>
+                                                    <button type="button" onClick={() => handleSaveEdit(item.id)} className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700">{t.cardSave}</button>
                                                 </div>
                                             </div>
                                         ) : (
                                             <>
-                                                <div className="pr-9 whitespace-pre-wrap">{item.original}</div>
+                                                <div dir="auto" className="whitespace-pre-wrap">{item.original}</div>
                                                 {!item.isTranslating && (
                                                     <button
                                                         type="button"
                                                         onClick={(event) => { event.stopPropagation(); startEditing(item, 'original'); }}
-                                                        className="absolute right-2 top-2 rounded-lg border border-slate-200 bg-white/95 p-1.5 text-slate-500 shadow-sm transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white"
+                                                        className="absolute end-2 top-2 rounded-lg border border-slate-200 bg-white/95 p-1.5 text-slate-500 shadow-sm transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white"
                                                         title={sourceEditLabel}
                                                         aria-label={sourceEditLabel}
                                                     >
@@ -860,12 +865,12 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                         data-testid="question-translation-cell"
                                         className={'relative min-w-0 rounded-xl border p-4 text-sm leading-relaxed text-sky-950 shadow-sm transition-all md:text-base ' + (item.isTranslating ? 'border-sky-100 bg-sky-50/45' : 'border-sky-100 bg-sky-50/75')}
                                     >
-                                        <div className="mb-2 text-xs font-black uppercase tracking-wide text-sky-700">
-                                            {uiLangCode === 'ko' ? '번역' : 'Translation'}
-                                            {item.activeTarget ? ' · ' + item.activeTarget : ''}
+                                        <div className={`mb-2 text-xs font-black uppercase tracking-wide text-sky-700 ${!item.isTranslating && !isEditingTranslated ? 'min-h-8 pe-32' : ''}`}>
+                                            {t.screen.cardTranslation}
+                                            {item.activeTarget && <> · <bdi dir="auto">{item.activeTarget}</bdi></>}
                                         </div>
                                         {item.isTranslating ? (
-                                            <div className="flex h-8 items-center gap-1" data-testid="question-translation-loading">
+                                            <div role="status" aria-label={t.screen.cardTranslating} className="flex h-8 items-center gap-1" data-testid="question-translation-loading">
                                                 <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-400" />
                                                 <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-400 delay-75" />
                                                 <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-400 delay-150" />
@@ -873,6 +878,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                         ) : isEditingTranslated ? (
                                             <div className="flex flex-1 flex-col gap-3">
                                                 <textarea
+                                                    dir="auto"
                                                     autoFocus
                                                     value={editTranslatedText}
                                                     onChange={(event) => setEditTranslatedText(event.target.value)}
@@ -880,14 +886,14 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                     aria-label={translationEditLabel}
                                                 />
                                                 <div className="flex justify-end gap-2">
-                                                    <button type="button" onClick={() => setEditingItemId(null)} className="rounded-full bg-gray-100 px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-200">{cancelLabel}</button>
-                                                    <button type="button" onClick={() => handleSaveEdit(item.id)} className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700">{saveLabel}</button>
+                                                    <button type="button" onClick={() => setEditingItemId(null)} className="rounded-full bg-gray-100 px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-200">{t.cardCancel}</button>
+                                                    <button type="button" onClick={() => handleSaveEdit(item.id)} className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700">{t.cardSave}</button>
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="flex flex-col gap-3 pt-8 sm:pt-0 sm:pr-28">
+                                            <div className="flex flex-col gap-3">
                                                 {translationTargets.length > 1 && (
-                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                    <div role="group" aria-label={t.screen.cardSwitchLanguage} className="flex flex-wrap items-center gap-1.5">
                                                         {translationTargets.map((target) => (
                                                             <button
                                                                 key={target}
@@ -897,25 +903,25 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                     onSelectTranslationTarget?.(item.id, target);
                                                                 }}
                                                                 aria-pressed={item.activeTarget === target}
-                                                                title={uiLangCode === 'ko' ? '번역 언어 전환' : 'Switch translation language'}
+                                                                title={t.screen.cardSwitchLanguage}
                                                                 className={'rounded-full border px-2 py-0.5 text-xs font-black uppercase tracking-wide transition-all ' + (item.activeTarget === target
                                                                     ? 'border-sky-700 bg-sky-700 text-white shadow-sm'
                                                                     : 'border-sky-200 bg-white text-sky-700 hover:bg-sky-50')}
                                                             >
-                                                                {target}
+                                                                <bdi dir="auto">{target}</bdi>
                                                             </button>
                                                         ))}
                                                     </div>
                                                 )}
                                                 {item.translationStale && (
                                                     <span className="w-fit rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
-                                                        {uiLangCode === 'ko' ? '원문이 수정됨 · 다시 번역 권장' : 'Source edited · retranslation recommended'}
+                                                        {t.screen.cardSourceEdited}
                                                     </span>
                                                 )}
-                                                <span className="block whitespace-pre-wrap font-medium text-sky-950">
-                                                    {item.translated || (uiLangCode === 'ko' ? '번역 없음' : 'No translation yet')}
+                                                <span dir="auto" className="block whitespace-pre-wrap font-medium text-sky-950">
+                                                    {displayTranslation(item.translated, t) || t.screen.cardNoTranslation}
                                                 </span>
-                                                <div className="absolute right-2 top-2 z-10 flex items-center gap-1" data-testid="translation-row-actions">
+                                                <div className="absolute end-2 top-2 z-10 flex items-center gap-1" data-testid="translation-row-actions">
                                                     <button
                                                         type="button"
                                                         onClick={(event) => { event.stopPropagation(); startEditing(item, 'translated'); }}
@@ -934,8 +940,9 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                 else playTTS(item.translated, item.id);
                                                             }}
                                                             className="flex h-10 w-10 items-center justify-center rounded-lg border border-sky-100 bg-white/95 text-sky-700 shadow-sm transition hover:bg-sky-50 active:scale-95 sm:h-9 sm:w-9"
-                                                            title={item.ttsStatus === 'playing' ? (uiLangCode === 'ko' ? '정지' : 'Stop') : (uiLangCode === 'ko' ? '재생' : 'Play')}
-                                                            aria-label={item.ttsStatus === 'playing' ? (uiLangCode === 'ko' ? '정지' : 'Stop') : (uiLangCode === 'ko' ? '재생' : 'Play')}
+                                                            title={item.ttsStatus === 'playing' ? t.cardStop : t.cardPlay}
+                                                            aria-label={item.ttsStatus === 'playing' ? t.cardStop : t.cardPlay}
+                                                            aria-busy={item.ttsStatus === 'loading'}
                                                         >
                                                             {item.ttsStatus === 'loading' ? (
                                                                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-sky-300 border-t-sky-600" aria-hidden="true" />
@@ -953,8 +960,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                             type="button"
                                                             onClick={(event) => { event.stopPropagation(); onRetranslate(item); }}
                                                             className="flex h-10 w-10 items-center justify-center rounded-lg border border-sky-200 bg-white/95 text-sky-700 shadow-sm transition hover:bg-sky-50 active:scale-95 sm:h-9 sm:w-9"
-                                                            title={uiLangCode === 'ko' ? '다시 번역' : 'Retranslate'}
-                                                            aria-label={uiLangCode === 'ko' ? '다시 번역' : 'Retranslate'}
+                                                            title={t.screen.cardRetranslate}
+                                                            aria-label={t.screen.cardRetranslate}
                                                         >
                                                             <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0011.8 2.6L20 14M4 10l2.7-3.6A7 7 0 0118.5 9" />
@@ -973,7 +980,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 data-testid="answer-row-toggle"
                                                 aria-expanded={answerExpanded}
                                                 onClick={() => toggleAnswerRow(item.id)}
-                                                className="flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white/90 px-4 py-2.5 text-left text-sm font-bold text-gray-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50/40 active:scale-[0.995]"
+                                                className="flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white/90 px-4 py-2.5 text-start text-sm font-bold text-gray-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50/40 active:scale-[0.995]"
                                             >
                                                 <span className="flex min-w-0 items-center gap-2">
                                                     <span className={`h-2 w-2 shrink-0 rounded-full ${item.answerStatus === 'ready' ? 'bg-emerald-400' : item.answerStatus === 'error' ? 'bg-rose-400' : 'bg-amber-300'}`} aria-hidden="true" />
@@ -1000,22 +1007,22 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 className="min-w-0 rounded-xl border border-emerald-100 bg-emerald-50/70 p-4 text-emerald-950 shadow-sm"
                                             >
                                                 <div className="mb-2 text-xs font-black uppercase tracking-wide text-emerald-700">
-                                                    {uiLangCode === 'ko' ? '추천 답변' : 'Suggested answer'}
-                                                    {item.answerLanguage ? ' · ' + item.answerLanguage : ''}
+                                                    {t.screen.cardSuggestedAnswer}
+                                                    {item.answerLanguage && <> · <bdi dir="auto">{item.answerLanguage}</bdi></>}
                                                 </div>
                                                 {item.answerStatus === 'loading' && (
-                                                    <div className="flex min-h-10 items-center gap-2 text-sm font-bold text-emerald-600" data-testid="answer-assist-loading">
+                                                    <div role="status" className="flex min-h-10 items-center gap-2 text-sm font-bold text-emerald-600" data-testid="answer-assist-loading">
                                                         <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-emerald-600" aria-hidden="true" />
-                                                        {uiLangCode === 'ko' ? '답변 준비 중…' : 'Drafting a suggested answer…'}
+                                                        {t.screen.cardDraftingAnswer}
                                                     </div>
                                                 )}
                                                 {item.answerStatus === 'error' && (
-                                                    <div className="text-sm font-bold text-rose-600" data-testid="answer-assist-error">
-                                                        {uiLangCode === 'ko' ? '답변 생성에 실패했습니다.' : 'Suggested answer failed.'}
+                                                    <div role="alert" className="text-sm font-bold text-rose-600" data-testid="answer-assist-error">
+                                                        {t.screen.cardAnswerFailed}
                                                     </div>
                                                 )}
                                                 {item.answerStatus === 'ready' && item.suggestedAnswer && (
-                                                    <div className="whitespace-pre-wrap text-base font-medium leading-7 text-emerald-950 md:text-lg md:leading-8" data-testid="suggested-answer-text">
+                                                    <div dir="auto" className="whitespace-pre-wrap text-base font-medium leading-7 text-emerald-950 md:text-lg md:leading-8" data-testid="suggested-answer-text">
                                                         {item.suggestedAnswer}
                                                     </div>
                                                 )}
@@ -1026,25 +1033,25 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 className="min-w-0 rounded-xl border border-amber-100 bg-amber-50/65 p-4 text-amber-950 shadow-sm"
                                             >
                                                 <div className="mb-2 text-xs font-black uppercase tracking-wide text-amber-700">
-                                                    {uiLangCode === 'ko' ? '답변 번역' : 'Answer translation'}
-                                                    {(item.answerTranslationLanguage || item.activeTarget) ? ' · ' + (item.answerTranslationLanguage || item.activeTarget) : ''}
+                                                    {t.screen.cardAnswerTranslation}
+                                                    {(item.answerTranslationLanguage || item.activeTarget) && <> · <bdi dir="auto">{item.answerTranslationLanguage || item.activeTarget}</bdi></>}
                                                 </div>
                                                 {item.answerStatus === 'loading' || item.answerTranslationStatus === 'loading' ? (
-                                                    <div className="flex min-h-10 items-center gap-2 text-sm font-bold text-amber-700" data-testid="answer-translation-loading">
+                                                    <div role="status" className="flex min-h-10 items-center gap-2 text-sm font-bold text-amber-700" data-testid="answer-translation-loading">
                                                         <span className="h-4 w-4 animate-spin rounded-full border-2 border-amber-200 border-t-amber-600" aria-hidden="true" />
-                                                        {uiLangCode === 'ko' ? '답변 번역 중…' : 'Translating answer…'}
+                                                        {t.screen.cardTranslatingAnswer}
                                                     </div>
                                                 ) : item.answerTranslationStatus === 'error' ? (
-                                                    <div className="text-sm font-bold text-rose-600" data-testid="answer-translation-error">
-                                                        {uiLangCode === 'ko' ? '답변 번역에 실패했습니다.' : 'Answer translation failed.'}
+                                                    <div role="alert" className="text-sm font-bold text-rose-600" data-testid="answer-translation-error">
+                                                        {t.screen.cardAnswerTranslationFailed}
                                                     </div>
                                                 ) : answerTranslationFresh && item.answerTranslation ? (
-                                                    <div className="whitespace-pre-wrap text-base leading-7 text-amber-950 md:text-lg md:leading-8" data-testid="answer-translation">
+                                                    <div dir="auto" className="whitespace-pre-wrap text-base leading-7 text-amber-950 md:text-lg md:leading-8" data-testid="answer-translation">
                                                         {item.answerTranslation}
                                                     </div>
                                                 ) : (
                                                     <div className="text-sm text-amber-800">
-                                                        {uiLangCode === 'ko' ? '답변이 생성되면 자동으로 번역됩니다.' : 'The answer will be translated automatically.'}
+                                                        {t.screen.cardAnswerTranslationHint}
                                                     </div>
                                                 )}
                                             </div>
@@ -1060,8 +1067,10 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                     <div className="bg-white border-2 border-indigo-500 p-4 rounded-xl shadow-xl animate-in fade-in zoom-in duration-200 z-30 relative">
                                         <div className="space-y-4">
                                             <div className="space-y-1.5">
-                                                <label className="text-xs uppercase font-black text-indigo-600 tracking-wider">원본 텍스트</label>
+                                                <label className="text-xs uppercase font-black text-indigo-600 tracking-wider">{t.cardEditOriginal}</label>
                                                 <textarea
+                                                    dir="auto"
+                                                    aria-label={t.cardEditOriginal}
                                                     value={editOriginalText}
                                                     onChange={(e) => {
                                                         const val = e.target.value;
@@ -1074,15 +1083,17 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label className="text-xs uppercase font-black text-indigo-600 tracking-wider">번역 결과</label>
+                                                <label className="text-xs uppercase font-black text-indigo-600 tracking-wider">{t.cardEditTranslation}</label>
                                                 <textarea
+                                                    dir="auto"
+                                                    aria-label={t.cardEditTranslation}
                                                     value={editTranslatedText}
                                                     onChange={(e) => setEditTranslatedText(e.target.value)}
                                                     className="w-full bg-gray-50 border-none rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 min-h-[80px] resize-none font-medium text-indigo-900"
                                                 />
                                             </div>
                                         </div>
-                                        <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-100">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-4 border-t border-gray-100">
                                             <div className="flex gap-1">
                                                 <button
                                                     onClick={() => {
@@ -1093,7 +1104,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                     }}
                                                     className="px-3 py-2 rounded-full bg-orange-50 text-orange-700 text-xs font-black hover:bg-orange-100 transition-all border border-orange-100"
                                                 >
-                                                    여기서 나누기
+                                                    {t.cardSplitHere}
                                                 </button>
                                             </div>
                                             <div className="flex gap-2">
@@ -1101,13 +1112,13 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                     onClick={() => setEditingItemId(null)}
                                                     className="px-4 py-2 rounded-full bg-gray-100 text-gray-600 text-xs font-bold hover:bg-gray-200 transition-all active:scale-95"
                                                 >
-                                                    취소
+                                                    {t.cardCancel}
                                                 </button>
                                                 <button
                                                     onClick={() => handleSaveEdit(item.id)}
                                                     className="px-4 py-2 rounded-full bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 hover:shadow-md transition-all active:scale-95"
                                                 >
-                                                    저장
+                                                    {t.cardSave}
                                                 </button>
                                             </div>
                                         </div>
@@ -1116,7 +1127,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                     <>
                                         {/* Always visible 3-dot menu for mobile + hover buttons for desktop */}
                                         {!item.isTranslating && (
-                                            <div className="absolute top-2 right-2 z-20 flex items-center gap-1">
+                                            <div className="absolute top-2 end-2 z-20 flex items-center gap-1">
                                                 {/* 3-dot menu button (always visible) */}
                                                 <div className="relative">
                                                     <button
@@ -1124,8 +1135,9 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                             e.stopPropagation();
                                                             startEditing(item);
                                                         }}
-                                                        className="p-1.5 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-lg shadow-sm text-gray-500 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all active:scale-95 md:opacity-0 md:group-hover:opacity-100"
-                                                        title={uiLangCode === 'ko' ? '수정' : 'Edit'}
+                                                        className="p-1.5 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-lg shadow-sm text-gray-500 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all active:scale-95 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                                                        title={t.cardEdit}
+                                                        aria-label={t.cardEdit}
                                                     >
                                                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
@@ -1134,14 +1146,15 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 </div>
 
                                                 {/* Desktop-only hover buttons */}
-                                                <div className="hidden md:flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <div className="hidden md:flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                                                     <button
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             handleMergeWithAbove(item.id);
                                                         }}
                                                         className="p-1.5 bg-white border border-gray-100 rounded-lg shadow-sm hover:bg-indigo-600 hover:text-white transition-all text-gray-400"
-                                                        title={uiLangCode === 'ko' ? '위 항목과 병합' : 'Merge with above'}
+                                                        title={t.screen.cardMergeItemAbove}
+                                                        aria-label={t.screen.cardMergeItemAbove}
                                                     >
                                                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
                                                     </button>
@@ -1151,7 +1164,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                             handleMergeWithBelow(item.id);
                                                         }}
                                                         className="p-1.5 bg-white border border-gray-100 rounded-lg shadow-sm hover:bg-indigo-600 hover:text-white transition-all text-gray-400"
-                                                        title={uiLangCode === 'ko' ? '아래 항목과 병합' : 'Merge with below'}
+                                                        title={t.screen.cardMergeItemBelow}
+                                                        aria-label={t.screen.cardMergeItemBelow}
                                                     >
                                                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                                                     </button>
@@ -1161,7 +1175,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                             copyToClipboard(`${item.original}\n${item.translated}`);
                                                         }}
                                                         className="p-1.5 bg-white border border-gray-100 rounded-lg shadow-sm hover:bg-indigo-600 hover:text-white transition-all text-gray-400"
-                                                        title={uiLangCode === 'ko' ? '복사' : 'Copy'}
+                                                        title={t.cardCopy}
+                                                        aria-label={t.cardCopyBoth}
                                                     >
                                                         <CopyIcon />
                                                     </button>
@@ -1172,7 +1187,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
 
                                         <div className={interviewMode && !isOutputOnly ? 'grid grid-cols-2 gap-4 items-stretch' : ''}>
                                         {!isOutputOnly && (
-                                            <div className="bg-white border border-gray-200 p-4 rounded-xl shadow-sm text-gray-800 leading-relaxed text-sm md:text-base">
+                                            <div dir="auto" className="bg-white border border-gray-200 p-4 rounded-xl shadow-sm text-gray-800 leading-relaxed text-sm md:text-base">
                                                 {item.original}
                                             </div>
                                         )}
@@ -1184,20 +1199,20 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 }`}
                                         >
                                             {item.isTranslating ? (
-                                                <div className="flex gap-1 h-6 items-center">
+                                                <div role="status" aria-label={t.screen.cardTranslating} className="flex gap-1 h-6 items-center">
                                                     <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce"></div>
                                                     <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce delay-75"></div>
                                                     <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce delay-150"></div>
                                                 </div>
                                             ) : (
-                                                <div className="flex flex-col gap-3">
+                                                <div className="flex flex-col gap-3 pe-9 md:pe-36">
                                                     {item.translationStale && (
                                                         <span className="w-fit rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
-                                                            {uiLangCode === 'ko' ? '원문이 수정됨 · 다시 번역 권장' : 'Source edited · retranslation recommended'}
+                                                            {t.screen.cardSourceEdited}
                                                         </span>
                                                     )}
-                                                    <span className="text-indigo-900 font-medium leading-relaxed text-sm md:text-base block">
-                                                        {item.translated || (interviewMode ? (uiLangCode === 'ko' ? '번역 없음' : 'No translation yet') : '')}
+                                                    <span dir="auto" className="text-indigo-900 font-medium leading-relaxed text-sm md:text-base block">
+                                                        {displayTranslation(item.translated, t) || (interviewMode ? t.screen.cardNoTranslation : '')}
                                                     </span>
                                                     {item.translated && (
                                                         <div className="flex items-center gap-2">
@@ -1211,7 +1226,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                     }
                                                                 }}
                                                                 className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-indigo-100 shadow-sm text-indigo-600 hover:bg-indigo-50 active:scale-95 transition text-xs font-bold"
-                                                                aria-label={item.ttsStatus === 'playing' ? '정지' : '재생'}
+                                                                aria-label={item.ttsStatus === 'playing' ? t.cardStop : t.cardPlay}
+                                                                aria-busy={item.ttsStatus === 'loading'}
                                                             >
                                                                 {item.ttsStatus === 'loading' ? (
                                                                     <div className="w-4 h-4 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin" />
@@ -1222,7 +1238,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                                 ) : (
                                                                     <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
                                                                 )}
-                                                                <span className="hidden sm:inline">{item.ttsStatus === 'playing' ? '정지' : '재생'}</span>
+                                                                <span className="hidden sm:inline">{item.ttsStatus === 'playing' ? t.cardStop : t.cardPlay}</span>
                                                             </button>
                                                         </div>
                                                     )}
@@ -1235,7 +1251,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                             }}
                                                             className="w-fit rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-50"
                                                         >
-                                                            {uiLangCode === 'ko' ? '다시 번역' : 'Retranslate'}
+                                                            {t.screen.cardRetranslate}
                                                         </button>
                                                     )}
                                                 </div>
@@ -1252,23 +1268,23 @@ const ConversationList: React.FC<ConversationListProps> = ({
                     {(currentTurnText || currentTurnTranslation) && (
                         isOutputOnly ? (
                             <div className="opacity-80">
-                                <div className="border border-indigo-100 bg-indigo-50/60 p-4 rounded-xl text-indigo-900 font-medium">
-                                    {currentTurnTranslation || '...'}
+                                <div dir="auto" className="border border-indigo-100 bg-indigo-50/60 p-4 rounded-xl text-indigo-900 font-medium">
+                                    {currentTurnTranslation || <span role="status" aria-label={t.screen.cardTranslating}>...</span>}
                                 </div>
                             </div>
                         ) : (
                             <div className="grid grid-cols-2 gap-4 opacity-80">
-                                <div className="bg-gray-50 border border-gray-300 border-dashed p-4 rounded-xl text-gray-700 italic animate-pulse">
-                                    {currentTurnText || (uiLangCode === 'ko' ? '듣는 중...' : 'Listening...')}
+                                <div dir="auto" className="bg-gray-50 border border-gray-300 border-dashed p-4 rounded-xl text-gray-700 italic animate-pulse">
+                                    {currentTurnText || t.statusListening}
                                 </div>
                                 <div className="border border-indigo-200 border-dashed bg-indigo-50/60 p-4 rounded-xl text-indigo-900">
                                     {!interviewMode && (
                                         <div className="mb-1 flex items-center justify-between gap-2 text-xs font-black uppercase tracking-wide text-indigo-700">
-                                            <span>{uiLangCode === 'ko' ? '번역 대기' : 'Translation'}</span>
+                                            <span>{t.screen.cardPendingTranslation}</span>
                                         </div>
                                     )}
-                                    <div className={currentTurnTranslation ? 'font-medium' : 'text-gray-300 italic'}>
-                                        {currentTurnTranslation || '...'}
+                                    <div dir="auto" className={currentTurnTranslation ? 'font-medium' : 'text-gray-300 italic'}>
+                                        {currentTurnTranslation || <span role="status" aria-label={t.screen.cardTranslating}>...</span>}
                                     </div>
                                 </div>
                             </div>
@@ -1283,12 +1299,10 @@ const ConversationList: React.FC<ConversationListProps> = ({
                     type="button"
                     data-testid="interview-latest-button"
                     onClick={scrollToLatest}
-                    className="absolute bottom-40 right-4 z-50 inline-flex min-h-10 items-center gap-2 rounded-full border border-indigo-200 bg-white/95 px-4 py-2 text-xs font-black text-indigo-700 shadow-lg backdrop-blur-md transition hover:bg-indigo-50 active:scale-95 sm:bottom-28"
+                    className="absolute bottom-52 end-4 max-w-[calc(100%-5rem)] wrap-anywhere z-50 inline-flex min-h-10 items-center gap-2 rounded-full border border-indigo-200 bg-white/95 px-4 py-2 text-xs font-black text-indigo-700 shadow-lg backdrop-blur-md transition hover:bg-indigo-50 active:scale-95 sm:bottom-28 sm:max-w-[calc(50%-2rem)]"
                 >
                     <span aria-hidden="true">↓</span>
-                    {uiLangCode === 'ko'
-                        ? `새 내용 ${pendingNewRows}개 · 최신으로`
-                        : `${pendingNewRows} new · Latest`}
+                    {latestLabel}
                 </button>
             )}
 
@@ -1297,32 +1311,23 @@ const ConversationList: React.FC<ConversationListProps> = ({
                     type="button"
                     data-testid="scroll-latest-button"
                     onClick={scrollToLatest}
-                    className="absolute bottom-52 right-4 z-50 inline-flex min-h-10 items-center gap-2 rounded-full border border-indigo-200 bg-white/95 px-4 py-2 text-xs font-black text-indigo-700 shadow-lg backdrop-blur-md transition hover:bg-indigo-50 active:scale-95"
+                    className="absolute bottom-52 end-4 max-w-[calc(100%-2rem)] wrap-anywhere z-50 inline-flex min-h-10 items-center gap-2 rounded-full border border-indigo-200 bg-white/95 px-4 py-2 text-xs font-black text-indigo-700 shadow-lg backdrop-blur-md transition hover:bg-indigo-50 active:scale-95"
                 >
                     <span aria-hidden="true">↓</span>
-                    {pendingNewRows > 0
-                        ? (uiLangCode === 'ko' ? `새 내용 ${pendingNewRows}개 · 최신으로` : `${pendingNewRows} new · Latest`)
-                        : (uiLangCode === 'ko' ? '최신으로' : 'Latest')}
+                    {latestLabel}
                 </button>
             )}
 
-            {/* Focus-mode toggle (#130): floating at the conversation's
-                bottom-left corner, always visible and tappable in both states.
-                Bottom-left (above the composer) stays clear of the per-row
-                actions in the top-right and of the Latest button. */}
+            {/* Keep the focus toggle above the composer, opposite the Latest button. */}
             {interviewMode && onToggleFocusMode && (
                 <button
                     type="button"
                     data-testid="interview-focus-toggle"
                     aria-pressed={focusMode}
-                    aria-label={focusMode
-                        ? (uiLangCode === 'ko' ? '집중 모드 끄기' : 'Exit focus mode')
-                        : (uiLangCode === 'ko' ? '집중 모드 켜기' : 'Enter focus mode')}
-                    title={focusMode
-                        ? (uiLangCode === 'ko' ? '집중 모드 끄기' : 'Exit focus mode')
-                        : (uiLangCode === 'ko' ? '집중 모드 켜기' : 'Enter focus mode')}
+                    aria-label={focusLabel}
+                    title={focusLabel}
                     onClick={onToggleFocusMode}
-                    className={`absolute bottom-52 left-3 z-50 flex min-h-10 min-w-10 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition active:scale-95 ${focusMode
+                    className={`absolute bottom-52 start-3 z-50 flex min-h-10 min-w-10 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition active:scale-95 ${focusMode
                         ? 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700'
                         : 'border-indigo-200 bg-white/95 text-indigo-700 hover:bg-indigo-50'}`}
                 >
@@ -1339,9 +1344,10 @@ const ConversationList: React.FC<ConversationListProps> = ({
             )}
 
             {interviewMode && !isOutputOnly && onSubmitText && (
-                <div className="fixed bottom-[104px] left-3 right-3 z-40 sm:left-4 sm:right-[calc(50%+8px)]">
+                <div className="fixed bottom-[104px] start-3 end-3 z-40 sm:start-4 sm:end-[calc(50%+8px)]">
                     <div className="flex items-end gap-2 rounded-2xl border border-gray-200 bg-white/95 p-2 shadow-lg backdrop-blur-md focus-within:border-indigo-300 focus-within:ring-2 focus-within:ring-indigo-100">
                             <textarea
+                                dir="auto"
                                 value={interviewDraft}
                                 onChange={(event) => setInterviewDraft(event.target.value)}
                                 onKeyDown={(event) => {
@@ -1351,25 +1357,26 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                     }
                                 }}
                                 rows={1}
-                                aria-label={uiLangCode === 'ko' ? '인터뷰 텍스트 입력' : 'Interview text input'}
-                                placeholder={uiLangCode === 'ko' ? '직접 입력하거나 붙여넣기…' : 'Type or paste here…'}
-                                className="max-h-28 min-h-10 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-2 text-sm leading-relaxed text-gray-900 outline-none placeholder:text-gray-400"
+                                aria-label={t.screen.cardInterviewInput}
+                                aria-describedby="interview-keyboard-hint"
+                                placeholder={t.screen.cardInterviewPlaceholder}
+                                className="max-h-28 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-2 text-sm leading-relaxed text-gray-900 outline-none placeholder:text-gray-400"
                             />
                             <button
                                 type="button"
                                 onClick={submitInterviewDraft}
                                 disabled={!interviewDraft.trim()}
                                 className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm transition hover:bg-indigo-700 disabled:bg-gray-300"
-                                title={uiLangCode === 'ko' ? '번역하기 (Enter)' : 'Translate (Enter)'}
-                                aria-label={uiLangCode === 'ko' ? '입력한 텍스트 번역' : 'Translate typed text'}
+                                title={t.screen.cardTranslateEnter}
+                                aria-label={t.screen.cardTranslateTyped}
                             >
-                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <svg className="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 12h14m-6-6 6 6-6 6" />
                                 </svg>
                             </button>
                     </div>
-                    <div className="mt-1 max-w-[140px] pl-2 text-xs font-medium leading-tight text-gray-600 sm:max-w-none">
-                        {uiLangCode === 'ko' ? 'Enter 번역 · Shift+Enter 줄바꿈' : 'Enter to translate · Shift+Enter for newline'}
+                    <div id="interview-keyboard-hint" className="mt-1 max-w-[calc(50%-2rem)] wrap-anywhere ps-2 text-xs font-medium leading-tight text-gray-600 sm:max-w-none">
+                        {t.screen.cardKeyboardHint}
                     </div>
                 </div>
             )}

@@ -26,7 +26,7 @@ const LoginModal: React.FC<LoginModalProps> = ({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden flex flex-col p-6" role="dialog" aria-label={user ? t.loginGoogle : '로그인'}>
+            <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden flex flex-col p-6" role="dialog" aria-label={user ? t.loginGoogle : t.loginModalTitle}>
                 <div className="text-center mb-6">
                     <div className="w-12 h-12 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-3 text-indigo-600">
                         <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -76,7 +76,7 @@ const LoginModal: React.FC<LoginModalProps> = ({
                     onClick={onClose}
                     className="mt-6 text-sm text-gray-600 hover:text-indigo-600 transition-colors underline font-bold"
                 >
-                    Cancel
+                    {t.cardCancel}
                 </button>
             </div>
         </div>

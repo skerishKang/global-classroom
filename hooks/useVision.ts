@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
 import { VisionNotification, VisionResult, Language } from '../types';
+import { imageFailureCode, type ImageFailure } from '../utils/interviewImage';
 
 interface UseVisionProps {
     postApi: <T>(endpoint: string, body: any) => Promise<T>;
@@ -52,18 +53,28 @@ export function useVision({ postApi, langInput, langOutput, MODEL_VISION, interv
         const updateStatus = (s: VisionNotification['status']) => {
             setVisionNotifications(prev => prev.map(n => n.id === id ? { ...n, status: s } : n));
         };
+        const fail = (error: ImageFailure) => {
+            setVisionNotifications(prev => prev.map(n => n.id === id ? { ...n, status: 'error', error } : n));
+            enqueueVisionToast(id);
+        };
+        let failure: ImageFailure = 'read';
         try {
             const base64Image = await new Promise<string>((resolve, reject) => {
                 const reader = new FileReader();
-                reader.onloadend = () => resolve((reader.result as string).split(',')[1] || '');
+                reader.onloadend = () => {
+                    if (typeof reader.result !== 'string') return reject();
+                    resolve(reader.result.split(',')[1] || '');
+                };
                 reader.onerror = reject;
                 reader.readAsDataURL(payload.blob);
             });
             updateStatus('analyzing');
+            failure = 'analysis';
             const result = await postApi<VisionResult>('vision', { base64Image, langA, langB, model: MODEL_VISION, extractOnly: interviewMode });
             if (interviewMode) {
-                if (sessionAtCapture !== latestSessionRef.current) throw new Error('대화가 변경되어 이전 이미지 결과를 추가하지 않았습니다.');
-                if (!result.originalText?.trim()) throw new Error('이미지에서 읽을 수 있는 질문이나 내용이 없습니다.');
+                if (sessionAtCapture !== latestSessionRef.current) return fail('sessionChanged');
+                if (!result.originalText?.trim()) return fail('noContent');
+                failure = 'import';
                 onExtractedText?.(result.originalText);
             }
             updateStatus('translating');
@@ -71,10 +82,8 @@ export function useVision({ postApi, langInput, langOutput, MODEL_VISION, interv
             // but usually it's one call. Let's just go to done after success since the API is 'vision' (transcribe + translate)
             setVisionNotifications(prev => prev.map(n => n.id === id ? { ...n, status: 'done', result, interviewImported: interviewMode } : n));
             enqueueVisionToast(id);
-        } catch (e) {
-            updateStatus('error');
-            setVisionNotifications(prev => prev.map(n => n.id === id ? { ...n, error: String(e) } : n));
-            enqueueVisionToast(id);
+        } catch (error) {
+            fail(imageFailureCode(error, failure));
         }
     };
 

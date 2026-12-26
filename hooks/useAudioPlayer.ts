@@ -174,7 +174,7 @@ export function useAudioPlayer({
         try {
             const audioItems = sessionItems.filter(item => item.audioBase64);
             if (audioItems.length === 0) {
-                notify(t.noAudioToExport, 'info');
+                notify(t.screen.noPlayableAudio, 'info');
                 return;
             }
 

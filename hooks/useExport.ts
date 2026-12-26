@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { backupToDrive, exportToDocs, listCourses, createCourseWork } from '../utils/googleWorkspace';
 import { downloadTranscriptLocally } from '../utils/fileExport';
 import {
-    ExportResult,
+    type ExportFailureTarget,
+    type ExportResult,
+    type ExportResultMessages,
     type ExportTarget,
     buildClassroomExportResult,
     buildDocsExportResult,
@@ -10,14 +12,35 @@ import {
     buildDriveExportResult,
     buildExportFailureResult,
     buildMissingPermissionResult,
+    exportErrorStatus,
     getExportResultMessages,
 } from '../utils/exportResult';
-import { missingPermissions, readGrantedScopes } from '../utils/googleScopes';
+import { type GooglePermission, missingPermissions, readGrantedScopes } from '../utils/googleScopes';
 import { AppSettings, ConversationItem, TranslationMap, VoiceOption } from '../types';
 import { MODEL_TTS } from '../constants';
 
 export type ExportChoice = 'local' | ExportTarget;
 export type ExportMenuMode = 'closed' | 'options' | 'access';
+
+// Keep the outcome, not the old UI language or the underlying error, in state.
+type ExportOutcome =
+    | { kind: 'drive'; data: Parameters<typeof buildDriveExportResult>[0] }
+    | { kind: 'docs'; data: Parameters<typeof buildDocsExportResult>[0] }
+    | { kind: 'classroom' }
+    | { kind: 'permission'; target: ExportTarget; missing: GooglePermission[] }
+    | { kind: 'failure'; target: ExportFailureTarget; status?: number }
+    | { kind: 'fallback'; status?: number };
+
+function localizeResult(outcome: ExportOutcome, messages: ExportResultMessages): ExportResult {
+    switch (outcome.kind) {
+        case 'drive': return buildDriveExportResult(outcome.data, messages);
+        case 'docs': return buildDocsExportResult(outcome.data, messages);
+        case 'classroom': return buildClassroomExportResult(messages);
+        case 'permission': return buildMissingPermissionResult(outcome.target, outcome.missing, messages);
+        case 'failure': return buildExportFailureResult(outcome.target, outcome.status, messages);
+        case 'fallback': return buildDocsLocalFallbackResult({ kind: 'failed', error: outcome.status }, messages);
+    }
+}
 
 interface UseExportProps {
     accessToken: string | null;
@@ -39,7 +62,8 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
     const [isLoadingCourses, setIsLoadingCourses] = useState(false);
     // #66: export outcomes go to one actionable surface instead of a blocking
     // alert, so the destination stays openable without hijacking a tab.
-    const [exportResult, setExportResult] = useState<ExportResult | null>(null);
+    const [outcome, setExportResult] = useState<ExportOutcome | null>(null);
+    const exportResult = outcome && localizeResult(outcome, getExportResultMessages(uiLangCode, t));
 
     const ensureContent = () => {
         if (history.some(item => item.original?.trim() || item.translated?.trim())) return true;
@@ -54,8 +78,7 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
             const list = await listCourses(accessToken);
             setCourses(list);
         } catch (e) {
-            console.error("Failed to fetch courses", e);
-            setExportResult(buildExportFailureResult('classroom', e, getExportResultMessages(uiLangCode, t)));
+            setExportResult({ kind: 'failure', target: 'classroomCourses', status: exportErrorStatus(e) });
             setIsClassroomModalOpen(false);
         } finally {
             setIsLoadingCourses(false);
@@ -86,12 +109,11 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
         }
 
         setExportMenuMode('closed');
-        const messages = getExportResultMessages(uiLangCode, t);
 
         // The user may have ticked only some boxes on Google's permission screen.
         const missing = missingPermissions(type, readGrantedScopes());
         if (missing.length > 0) {
-            setExportResult(buildMissingPermissionResult(type, missing, messages));
+            setExportResult({ kind: 'permission', target: type, missing });
             return;
         }
 
@@ -107,7 +129,15 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
                 });
                 // No automatic popup: the result surface offers the folder as an
                 // explicit action the user chooses to follow (#66).
-                setExportResult(buildDriveExportResult(result, messages));
+                setExportResult(result?.success ? {
+                    kind: 'drive',
+                    data: {
+                        success: result.success,
+                        folderUrl: result.folderUrl,
+                        audioUploadedCount: result.audioUploadedCount,
+                        audioFailedCount: result.audioFailedCount,
+                    },
+                } : { kind: 'failure', target: type });
             } else if (type === 'notebooklm') {
                 const result = await backupToDrive(accessToken, history, {
                     includeAudio: false,
@@ -119,23 +149,25 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
                 setIsNotebookLMGuideOpen(true);
             } else if (type === 'docs') {
                 const result = await exportToDocs(accessToken, history);
-                setExportResult(buildDocsExportResult(result, messages));
+                setExportResult(result?.success
+                    ? { kind: 'docs', data: { success: result.success, docId: result.docId } }
+                    : { kind: 'failure', target: type });
             } else if (type === 'classroom') {
                 setIsClassroomModalOpen(true);
                 fetchCourses();
             }
         } catch (e) {
-            console.error("Export failed", e);
+            const status = exportErrorStatus(e);
             if (type === 'docs') {
                 try {
                     downloadTranscriptLocally(history);
-                    setExportResult(buildDocsLocalFallbackResult({ kind: 'failed', error: e }, messages));
+                    setExportResult({ kind: 'fallback', status });
                 } catch {
-                    setExportResult(buildExportFailureResult(type, e, messages));
+                    setExportResult({ kind: 'failure', target: type, status });
                     enqueueToast(t.dialogs.exportDownloadFailed, 'error');
                 }
             } else {
-                setExportResult(buildExportFailureResult(type, e, messages));
+                setExportResult({ kind: 'failure', target: type, status });
             }
         } finally {
             setIsExporting(false);
@@ -152,10 +184,9 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
         try {
             await createCourseWork(accessToken, courseId, history);
             setIsClassroomModalOpen(false);
-            setExportResult(buildClassroomExportResult(getExportResultMessages(uiLangCode, t)));
+            setExportResult({ kind: 'classroom' });
         } catch (e) {
-            console.error(e);
-            setExportResult(buildExportFailureResult('classroom', e, getExportResultMessages(uiLangCode, t)));
+            setExportResult({ kind: 'failure', target: 'classroom', status: exportErrorStatus(e) });
         } finally {
             setIsExporting(false);
         }

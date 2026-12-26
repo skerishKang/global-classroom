@@ -107,6 +107,7 @@ export interface VoiceOption {
 
 export interface TranslationMap {
   dialogs: import('./dialogLabels').DialogLabels;
+  screen: import('./dialogLabels').ScreenLabels;
   interviewUi: {
     ready: string;
     connecting: string;

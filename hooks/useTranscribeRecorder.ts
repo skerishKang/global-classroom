@@ -6,11 +6,31 @@ export type LiveLine = { id: string; text: string; receivedAt: number };
 const MODEL = 'gemini-3.5-transcribe-live';
 const ROTATE_AFTER_MS = 9 * 60_000 + 20_000;
 
+// Only fixed issue codes enter UI state, never a response body or an exception message.
+export function transcribeRequestIssue({ status, headers }: Response, source: 'file' | 'live') {
+  if (status === 429) {
+    // A session can reach its trial limit while the device still has uses left.
+    if (headers.has('x-trial-remaining')) return 'trial';
+    return headers.has('retry-after') ? 'rate' : 'limit';
+  }
+  if (status === 401 || status === 403) return 'access';
+  if (status === 408 || status === 504) return 'timeout';
+  if (status === 503) return headers.has('retry-after') ? 'busy' : 'unavailable';
+  if (source === 'live') return 'liveStart';
+  if (status === 413) return 'tooLarge';
+  if (status === 415) return 'format';
+  if (status === 400 || status === 422) return 'unreadable';
+  return 'fileFailed';
+}
+
+export type TranscribeIssue = ReturnType<typeof transcribeRequestIssue>
+  | 'notAudio' | 'empty' | 'connection' | 'interrupted' | 'micDenied' | 'micMissing' | 'micFailed';
+
 export function useTranscribeRecorder(account: '1' | '2') {
   const [status, setStatus] = useState<'idle' | 'connecting' | 'recording' | 'error'>('idle');
   const [lines, setLines] = useState<LiveLine[]>([]);
   const [interim, setInterim] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<TranscribeIssue | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [sessionElapsed, setSessionElapsed] = useState(0);
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
@@ -48,8 +68,12 @@ export function useTranscribeRecorder(account: '1' | '2') {
         body: JSON.stringify({ model: MODEL, account }),
       });
       const tokenData = await tokenResponse.json().catch(() => ({}));
-      if (!tokenResponse.ok || !tokenData.token) throw new Error(tokenData.error || tokenData.detail || '임시 인증 토큰을 발급하지 못했습니다.');
       if (!desired.current || sequence.current !== seq) return;
+      if (!tokenResponse.ok || !tokenData?.token) {
+        setError(transcribeRequestIssue(tokenResponse, 'live'));
+        setStatus('error');
+        return;
+      }
       const ai = new GoogleGenAI({ apiKey: tokenData.token, httpOptions: { apiVersion: 'v1alpha' } });
       const live = await ai.live.connect({
         model: MODEL,
@@ -71,8 +95,13 @@ export function useTranscribeRecorder(account: '1' | '2') {
               setInterim('');
             }
           },
-          onerror: () => { if (desired.current && sequence.current === seq) setError('실시간 연결 오류가 발생했습니다. 재연결을 시도해 주세요.'); },
-          onclose: () => { if (desired.current && sequence.current === seq) setStatus('error'); },
+          onerror: () => { if (desired.current && sequence.current === seq) setError('interrupted'); },
+          onclose: () => {
+            if (desired.current && sequence.current === seq) {
+              setError('interrupted');
+              setStatus('error');
+            }
+          },
         },
       } as any);
       if (!desired.current || sequence.current !== seq) {
@@ -84,11 +113,12 @@ export function useTranscribeRecorder(account: '1' | '2') {
       setSessionElapsed(0);
       setSessionCount((n) => n + 1);
       setStatus('recording');
-      setError('');
+      setError(null);
       rotate.current = setTimeout(() => { void connect(); }, ROTATE_AFTER_MS);
     } catch (err) {
       if (desired.current && sequence.current === seq) {
-        setError(err instanceof Error ? err.message : '실시간 연결에 실패했습니다.');
+        const failure = err as { status?: unknown; code?: unknown } | null;
+        setError(failure?.status === 429 || failure?.code === 429 ? 'limit' : 'connection');
         setStatus('error');
       }
     }
@@ -114,7 +144,7 @@ export function useTranscribeRecorder(account: '1' | '2') {
   const start = useCallback(async () => {
     if (desired.current) return;
     desired.current = true;
-    setError('');
+    setError(null);
     setInterim('');
     setLines([]);
     setElapsed(0);
@@ -157,7 +187,9 @@ export function useTranscribeRecorder(account: '1' | '2') {
       }, 1000);
       await connect();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '마이크를 시작할 수 없습니다.');
+      const name = (err as { name?: unknown } | null)?.name;
+      setError(name === 'NotAllowedError' || name === 'SecurityError' ? 'micDenied'
+        : name === 'NotFoundError' ? 'micMissing' : 'micFailed');
       stop();
       setStatus('error');
     }

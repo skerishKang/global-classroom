@@ -123,7 +123,7 @@ for (const width of [360, 390, 1024]) {
 }
 
 for (const signedIn of [false, true]) {
-    test(`인터뷰 머리줄·자동 펼침 줄 9개 언어에서 잘리지 않는다: ${signedIn ? '회원' : '손님'}`, async ({ page }) => {
+    test(`인터뷰 머리줄·자동 펼침 줄 16개 언어에서 잘리지 않는다: ${signedIn ? '회원' : '손님'}`, async ({ page }) => {
         await mockSession(page, signedIn);
         await page.goto('/interview');
         const header = page.locator('header');
@@ -131,7 +131,7 @@ for (const signedIn of [false, true]) {
         await expect(account).toBeVisible();
         for (const width of [360, 390, 1024]) {
             await page.setViewportSize({ width, height: width === 360 ? 800 : width === 390 ? 844 : 768 });
-            for (const code of ['ko', 'en', 'ja', 'zh', 'vi', 'es', 'fr', 'de', 'ru']) {
+            for (const code of ['ko', 'en', 'ja', 'zh', 'vi', 'es', 'fr', 'de', 'ru', 'th', 'id', 'ar', 'hi', 'tl', 'mn', 'uz']) {
                 await header.locator('select').first().selectOption(code);
                 await expect(header.locator('select').first()).toHaveValue(code);
                 await page.evaluate(() => document.fonts.ready);

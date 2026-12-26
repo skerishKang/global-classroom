@@ -12,6 +12,7 @@ import {
     resolveAnswerTranslationTarget,
 } from '../utils/interviewAnswer';
 import { buildAiHeaders, bumpTrialCount, isTrialCall, rememberTrialRemaining } from '../utils/apiKey';
+import { apiRequestError, apiUsageLimit, TRANSLATION_ERROR, type UsageLimit } from '../utils/speechIssue';
 
 interface UseTranslationServiceProps {
     settings: AppSettings;
@@ -20,7 +21,7 @@ interface UseTranslationServiceProps {
     isAutoPlay: boolean;
     playTTS: (text: string, id: string) => void;
     MODEL_TRANSLATE: string;
-    onQuotaExhausted?: (detail?: string) => void;
+    onQuotaExhausted?: (limit: UsageLimit) => void;
 }
 
 export function useTranslationService({
@@ -33,6 +34,9 @@ export function useTranslationService({
     onQuotaExhausted
 }: UseTranslationServiceProps) {
     const pendingIdsRef = useRef<Set<string>>(new Set());
+    // A live session may outlast the UI language that started it.
+    const quotaNoticeRef = useRef(onQuotaExhausted);
+    quotaNoticeRef.current = onQuotaExhausted;
 
     // Latest conversation state, readable from callbacks that only receive an
     // utterance id (the on-demand answer translation resolves its target
@@ -59,18 +63,16 @@ export function useTranslationService({
         // The server's remaining count is authoritative when present; the
         // local bump above only covers the window before the response.
         rememberTrialRemaining(resp.headers);
-        const text = await resp.text();
         if (!resp.ok) {
-            // 서버가 반환한 에러 메시지와 status를 포함해 디버그
-            let detail = '';
+            let failure: unknown;
             try {
-                const json = JSON.parse(text || '{}');
-                detail = json?.detail || json?.error || '';
+                failure = JSON.parse(await resp.text());
             } catch {
-                detail = text;
+                // Even a missing or unreadable body has an HTTP status and headers.
             }
-            throw new Error(`API Error ${resp.status} ${resp.statusText}${detail ? `: ${detail}` : ''}`);
+            throw apiRequestError(endpoint, resp, failure);
         }
+        const text = await resp.text();
         return text ? JSON.parse(text) : ({} as T);
     }, [settings.userApiKey]);
 
@@ -150,21 +152,12 @@ export function useTranslationService({
             if (isAutoPlay && translated) {
                 playTTS(translated, id);
             }
-        } catch (err: any) {
-            console.error("Translation failed:", err);
-            const msg = typeof err?.message === 'string' ? err.message : '';
-            const detail = typeof err?.detail === 'string' ? err.detail : '';
-            const combined = `${msg} ${detail}`.trim();
-            const isQuota =
-                msg.includes('429') ||
-                msg.includes('RESOURCE_EXHAUSTED') ||
-                detail.includes('429') ||
-                detail.includes('RESOURCE_EXHAUSTED');
-            if (isQuota && onQuotaExhausted) {
-                onQuotaExhausted(combined);
-            }
+        } catch (err) {
+            const limit = apiUsageLimit(err);
+            console.error('Translation failed:', limit ?? 'other');
+            if (limit) quotaNoticeRef.current?.(limit);
             setHistory(prev => prev.map(item =>
-                item.id === id ? { ...item, translated: "번역 오류", isTranslating: false } : item
+                item.id === id ? { ...item, translated: TRANSLATION_ERROR, isTranslating: false } : item
             ));
         } finally {
             pendingIdsRef.current.delete(id);
@@ -233,19 +226,16 @@ export function useTranslationService({
                 }
             }));
 
-            let quotaDetail = '';
+            // React may defer or replay the state updater. Derive the single
+            // notice from the settled requests, preferring a known trial limit.
+            const limits = results.map(result => apiUsageLimit(result?.error));
             setHistory(prev => prev.map(item => {
                 if (item.id !== id) return item;
                 const translations: Record<string, TranslationVariant> = { ...(item.translations || {}) };
                 for (const result of results) {
                     if (!result) continue;
                     if (result.error) {
-                        const msg = typeof result.error?.message === 'string' ? result.error.message : '';
-                        const detail = typeof result.error?.detail === 'string' ? result.error.detail : '';
-                        if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || detail.includes('429') || detail.includes('RESOURCE_EXHAUSTED')) {
-                            quotaDetail = `${msg} ${detail}`.trim();
-                        }
-                        translations[result.targetCode] = { text: '번역 오류', kind: 'manual', stale: false, updatedAt: Date.now() };
+                        translations[result.targetCode] = { text: TRANSLATION_ERROR, kind: 'manual', stale: false, updatedAt: Date.now() };
                         continue;
                     }
                     translations[result.targetCode] = { text: result.translated, kind: 'manual', stale: false, updatedAt: Date.now() };
@@ -271,9 +261,8 @@ export function useTranslationService({
                 };
             }));
 
-            if (quotaDetail && onQuotaExhausted) {
-                onQuotaExhausted(quotaDetail);
-            }
+            if (limits.includes('trial')) quotaNoticeRef.current?.('trial');
+            else if (limits.includes('rate')) quotaNoticeRef.current?.('rate');
             if (isAutoPlay) {
                 const primary = results.find(result => result && !result.error);
                 if (primary?.translated) {

@@ -215,7 +215,7 @@ async function menuGeometry(page: Page): Promise<MenuGeo> {
     });
 }
 
-const NINE_LANGS = ['ko', 'en', 'ja', 'zh', 'vi', 'es', 'fr', 'de', 'ru'];
+const UI_CODES = ['ko', 'en', 'ja', 'zh', 'vi', 'es', 'fr', 'de', 'ru', 'th', 'id', 'ar', 'hi', 'tl', 'mn', 'uz'];
 
 function outsideViewport(geo: MenuGeo, width: number): string[] {
     const out: string[] = [];
@@ -410,7 +410,7 @@ for (const width of [390, 1024]) {
     });
 }
 
-for (const lang of NINE_LANGS) {
+for (const lang of UI_CODES) {
     test(`폭 390·360 ${lang}: 메뉴 단추·글자가 화면 안에 있고 겹치지 않으며 글자가 낱말 가운데서 끊기지 않는다`, async ({ browser }) => {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
         const page = await context.newPage();

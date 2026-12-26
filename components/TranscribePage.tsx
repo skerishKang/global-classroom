@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { TRANSLATIONS, readUiLanguage } from '../constants';
+import { TRANSLATIONS, UI_LANGUAGES, UI_LANG_KEY, applyUiLanguage, readUiLanguage } from '../constants';
+import LanguageChoice from './LanguageChoice';
 import ServiceNav from './ServiceNav';
 import ServiceBrand from './ServiceBrand';
-import { useTranscribeRecorder } from '../hooks/useTranscribeRecorder';
+import { transcribeRequestIssue, useTranscribeRecorder, type TranscribeIssue } from '../hooks/useTranscribeRecorder';
 import { fetchPadiemUser } from '../utils/padiemSession';
 
 type TranscriptLine = { speaker: string; text: string; start: number | null; end: number | null };
@@ -10,7 +11,9 @@ type ApiWord = TranscriptLine;
 const DAILY_LIMIT_REFERENCE = 25;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const AUDIO_EXTENSIONS = /\.(mp3|wav|webm|m4a)$/i;
+// Speaker labels in downloads must not change with the display language.
 const UNKNOWN_SPEAKER = '말한 사람 모름';
+const UNIDENTIFIED_SPEAKER = '미확인';
 const LIVE_SPEAKER = '실시간';
 
 const fmt = (seconds: number | null) => {
@@ -26,11 +29,11 @@ const fmtSize = (bytes: number) => (
 const isAudioFile = (file: File) => file.type.startsWith('audio/') || AUDIO_EXTENSIONS.test(file.name);
 
 /** #153: checked as soon as a file is chosen or dropped, before anything is sent. */
-function fileProblem(file: File): string {
-  if (!isAudioFile(file)) return '소리 파일이 아닙니다. MP3, WAV, WebM, M4A 파일을 골라 주세요.';
-  if (!file.size) return '파일이 비어 있습니다. 소리가 담긴 파일을 골라 주세요.';
-  if (file.size > MAX_FILE_BYTES) return '파일이 너무 큽니다. 4MB 이하의 소리 파일을 골라 주세요.';
-  return '';
+function fileProblem(file: File): TranscribeIssue | null {
+  if (!isAudioFile(file)) return 'notAudio';
+  if (!file.size) return 'empty';
+  if (file.size > MAX_FILE_BYTES) return 'tooLarge';
+  return null;
 }
 
 const quotaDay = () => new Intl.DateTimeFormat('en-CA', {
@@ -68,7 +71,15 @@ function download(name: string, content: string, type = 'text/plain') {
 }
 
 export default function TranscribePage() {
-  const [t] = useState(() => TRANSLATIONS[readUiLanguage()]);
+  const [uiLangCode, setUiLangCode] = useState(readUiLanguage);
+  const t = TRANSLATIONS[uiLangCode];
+  useEffect(() => { applyUiLanguage(uiLangCode); }, [uiLangCode]);
+
+  function changeLanguage(code: string) {
+    setUiLangCode(code);
+    try { localStorage.setItem(UI_LANG_KEY, code); } catch { /* Keep the in-memory choice. */ }
+  }
+
   const [account, setAccount] = useState<'1' | '2'>('1');
   const [accountAvailability, setAccountAvailability] = useState({ '1': true, '2': false });
   const [accountsLoading, setAccountsLoading] = useState(true);
@@ -84,7 +95,8 @@ export default function TranscribePage() {
   const [sourceUrl, setSourceUrl] = useState('');
   const [processing, setProcessing] = useState(false);
   const [requestFailed, setRequestFailed] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<TranscribeIssue | null>(null);
+  const [editedSpeakers, setEditedSpeakers] = useState<ReadonlySet<number>>(() => new Set());
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [fullText, setFullText] = useState('');
   const [rawWords, setRawWords] = useState<ApiWord[]>([]);
@@ -93,6 +105,34 @@ export default function TranscribePage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const showAdmin = adminChecked && isAdmin;
+  const issueText: Record<TranscribeIssue, string> = {
+    notAudio: t.screen.dictNotAudio,
+    empty: t.screen.dictEmptyFile,
+    tooLarge: t.screen.dictTooLarge,
+    format: t.screen.dictFormat,
+    unreadable: t.screen.dictUnreadable,
+    fileFailed: t.screen.dictFileFailed,
+    trial: t.screen.dictTrial,
+    rate: t.screen.dictRate,
+    limit: t.screen.dictLimit,
+    access: t.screen.dictAccess,
+    timeout: t.screen.dictTimeout,
+    busy: t.screen.dictBusy,
+    unavailable: t.screen.dictUnavailable,
+    connection: t.screen.dictConnection,
+    liveStart: t.screen.dictLiveStartFailed,
+    interrupted: t.screen.dictInterrupted,
+    micDenied: t.screen.dictMicDenied,
+    micMissing: t.screen.dictMicMissing,
+    micFailed: t.screen.dictMicFailed,
+  };
+
+  function speakerLabel(speaker: string, index: number) {
+    if (editedSpeakers.has(index)) return speaker;
+    if (speaker === UNKNOWN_SPEAKER) return t.screen.dictUnknown;
+    if (speaker === UNIDENTIFIED_SPEAKER) return t.screen.dictUnidentified;
+    return speaker;
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -155,14 +195,18 @@ export default function TranscribePage() {
   const remaining = Math.max(0, DAILY_LIMIT_REFERENCE - attempts);
 
   // #153: one plain status word in the header for what the page is actually doing.
-  const statusLabel = processing ? '처리 중'
-    : live.status === 'connecting' ? '연결 중'
-      : live.status === 'recording' ? '녹음 중'
-        : live.status === 'error' || (tab === 'file' && requestFailed) ? '오류'
-          : '준비됨';
-  const statusTone = statusLabel === '오류'
+  const status = processing ? 'processing' : live.status !== 'idle' ? live.status
+    : tab === 'file' && requestFailed ? 'error' : 'ready';
+  const statusLabel = {
+    processing: t.screen.dictProcessing,
+    connecting: t.screen.dictConnecting,
+    recording: t.screen.dictRecording,
+    error: t.screen.dictError,
+    ready: t.screen.dictReady,
+  }[status];
+  const statusTone = status === 'error'
     ? 'border-red-200 bg-red-50 text-red-700'
-    : statusLabel === '녹음 중'
+    : status === 'recording'
       ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
       : 'border-indigo-100 bg-indigo-50 text-indigo-700';
 
@@ -177,7 +221,7 @@ export default function TranscribePage() {
     }
     setFile(candidate);
     setRequestFailed(false);
-    setError('');
+    setError(null);
   }
 
   function openFilePicker() {
@@ -187,13 +231,14 @@ export default function TranscribePage() {
 
   async function transcribeFile(audio: File | Blob) {
     if (!audio.size || audio.size > MAX_FILE_BYTES) {
-      setError(!audio.size ? '파일이 비어 있습니다. 소리가 담긴 파일을 골라 주세요.' : '파일이 너무 큽니다. 4MB 이하의 소리 파일을 골라 주세요.');
+      setError(!audio.size ? 'empty' : 'tooLarge');
       return;
     }
     setProcessing(true);
     setRequestFailed(false);
-    setError('');
+    setError(null);
     setLines([]);
+    setEditedSpeakers(new Set());
     setRawWords([]);
     setFullText('');
     const form = new FormData();
@@ -206,16 +251,25 @@ export default function TranscribePage() {
     try {
       const response = await fetch('/api/transcribe-file', { method: 'POST', body: form });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || `받아쓰기 요청 실패 (HTTP ${response.status})`);
-      const text = String(result.text || '').trim();
-      const words = Array.isArray(result.words) ? result.words as ApiWord[] : [];
+      if (!response.ok) {
+        setRequestFailed(true);
+        setError(transcribeRequestIssue(response, 'file'));
+        return;
+      }
+      const text = String(result?.text || '').trim();
+      const words = Array.isArray(result?.words) ? result.words as ApiWord[] : [];
+      if (!text && !words.length) {
+        setRequestFailed(true);
+        setError('fileFailed');
+        return;
+      }
       setFullText(text);
       setRawWords(words);
       setLines(words.length ? groupWords(words) : text ? [{ speaker: UNKNOWN_SPEAKER, text, start: null, end: null }] : []);
       setTab('file');
-    } catch (e) {
+    } catch {
       setRequestFailed(true);
-      setError(e instanceof Error ? e.message : '파일 받아쓰기에 실패했습니다.');
+      setError('connection');
     } finally {
       setProcessing(false);
     }
@@ -241,16 +295,20 @@ export default function TranscribePage() {
     <div className="flex h-screen h-[100dvh] flex-col overflow-hidden bg-slate-50 text-slate-900">
       <header className="bg-white/80 backdrop-blur-md px-3 py-1.5 shadow-sm z-40 border-b border-gray-100 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-          <ServiceBrand title={t.header.transcribe} subtitle={t === TRANSLATIONS.ko ? '실시간 AI 음성 기록' : t.subtitle} />
-          <span data-testid="transcribe-status" role="status"
-            className={`rounded-full border px-3 py-1.5 text-xs font-bold ${statusTone}`}>
-            {statusLabel}
-          </span>
+          <ServiceBrand title={t.header.transcribe} subtitle={t.screen.dictSubtitle} />
+          <div className="flex items-center gap-2">
+            <LanguageChoice label={t.header.uiLanguage} value={uiLangCode} options={UI_LANGUAGES}
+              mobileName={uiLangCode.toUpperCase()} onChange={language => changeLanguage(language.code)} />
+            <span data-testid="transcribe-status" role="status"
+              className={`rounded-full border px-3 py-1.5 text-xs font-bold ${statusTone}`}>
+              {statusLabel}
+            </span>
+          </div>
         </div>
         <div className="pb-2 lg:w-fit"><ServiceNav active="transcribe" labels={t.header} /></div>
         {showAdmin && (
           <>
-            <div className="flex flex-wrap items-center gap-2 pb-1" role="group" aria-label="받아쓰기 계정 선택">
+            <div lang="ko" dir="ltr" className="flex flex-wrap items-center gap-2 pb-1" role="group" aria-label="받아쓰기 계정 선택">
               <span className="text-xs font-bold text-gray-600">받아쓰기 계정</span>
               {(['1', '2'] as const).map((id) => (
                 <button key={id} type="button" aria-pressed={account === id}
@@ -271,24 +329,24 @@ export default function TranscribePage() {
                 {!accountAvailability['2'] ? '계정 2는 키를 등록한 후 사용할 수 있습니다.' : '키 등록 확인됨 · 실제 사용 가능 여부는 요청 시 확인'}
               </span>
             </div>
-            {accountStatusError && <p role="status" className="text-xs text-amber-700">{accountStatusError}</p>}
+            {accountStatusError && <p lang="ko" dir="ltr" role="status" className="text-xs text-amber-700">{accountStatusError}</p>}
           </>
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 overflow-y-auto px-4 py-6 [overflow-wrap:anywhere] sm:px-6">
         <div className="mb-5">
-          <h1 className="break-keep text-2xl font-bold">AI 받아쓰기</h1>
-          <p className="mt-1 break-keep text-sm text-slate-600">실시간 받아쓰기 또는 MP3 파일 받아쓰기 · 내용 고치기 · 결과 저장</p>
+          <h1 className="break-keep text-2xl font-bold">{t.screen.dictTitle}</h1>
+          <p className="mt-1 break-keep text-sm text-slate-600">{t.screen.dictIntro}</p>
         </div>
         <div className={`mb-5 grid grid-cols-1 gap-3 ${showAdmin ? 'sm:grid-cols-2' : ''}`}>
           <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="text-xs font-semibold text-slate-600">녹음 시간</div>
-            <div className="mt-1 text-xl font-bold tabular-nums">{fmt(live.sessionElapsed)} / 10:00</div>
-            <div className="mt-1 text-xs text-slate-600">누적 녹음 {fmt(live.elapsed)}</div>
+            <div className="text-xs font-semibold text-slate-600">{t.screen.dictDuration}</div>
+            <div dir="ltr" className="mt-1 text-xl font-bold tabular-nums">{fmt(live.sessionElapsed)} / 10:00</div>
+            <div className="mt-1 text-xs text-slate-600">{t.screen.dictElapsed.replace('{time}', fmt(live.elapsed))}</div>
           </div>
           {showAdmin && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div lang="ko" dir="ltr" className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="text-xs font-semibold text-slate-600">오늘 파일 받아쓰기 시도 · 이 브라우저 기록</div>
               <div className="mt-1 text-xl font-bold tabular-nums">{attempts} / {DAILY_LIMIT_REFERENCE}회</div>
               <div className="mt-1 text-xs text-slate-600">{remaining}회 참고 잔여 · 실제 한도가 아닌 이 브라우저 기록</div>
@@ -296,11 +354,11 @@ export default function TranscribePage() {
           )}
         </div>
 
-        <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="받아쓰기 입력 방식">
+        <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label={t.screen.dictInput}>
           <button type="button" role="tab" aria-selected={tab === 'live'} onClick={() => setTab('live')}
-            className={`inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-full px-5 text-sm font-bold shadow-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${tab === 'live' ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-white text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'}`}>실시간 받아쓰기</button>
+            className={`inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-full px-5 text-sm font-bold shadow-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${tab === 'live' ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-white text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'}`}>{t.screen.dictLiveTab}</button>
           <button type="button" role="tab" aria-selected={tab === 'file'} onClick={() => setTab('file')}
-            className={`inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-full px-5 text-sm font-bold shadow-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${tab === 'file' ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-white text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'}`}>파일 받아쓰기</button>
+            className={`inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-full px-5 text-sm font-bold shadow-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${tab === 'file' ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-white text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'}`}>{t.screen.dictFileTab}</button>
         </div>
 
         <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -310,14 +368,14 @@ export default function TranscribePage() {
                 <button type="button" onClick={() => live.status === 'idle' ? void live.start() : live.stop()}
                   disabled={live.status === 'connecting' || !accountAvailability[account]}
                   className={primaryButtonClass}>
-                  {live.status === 'recording' || live.status === 'error' ? '녹음 종료 및 저장' : live.status === 'connecting' ? '연결 중…' : '받아쓰기 시작'}
+                  {live.status === 'recording' || live.status === 'error' ? t.screen.dictStop : live.status === 'connecting' ? `${t.screen.dictConnecting}…` : t.screen.dictStart}
                 </button>
-                {live.recordedBlob && <button type="button" className={secondaryButtonClass} onClick={() => { const url = URL.createObjectURL(live.recordedBlob!); const a = document.createElement('a'); a.href = url; a.download = 'transcribe-recording.webm'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}>녹음 파일 저장</button>}
-                {live.recordedBlob && <button type="button" className={secondaryButtonClass} onClick={() => void transcribeFile(live.recordedBlob!)} disabled={processing}>말한 사람·시간까지 나누기</button>}
+                {live.recordedBlob && <button type="button" className={secondaryButtonClass} onClick={() => { const url = URL.createObjectURL(live.recordedBlob!); const a = document.createElement('a'); a.href = url; a.download = 'transcribe-recording.webm'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}>{t.screen.dictSaveRecording}</button>}
+                {live.recordedBlob && <button type="button" className={secondaryButtonClass} onClick={() => void transcribeFile(live.recordedBlob!)} disabled={processing}>{t.screen.dictSplit}</button>}
               </div>
-              <p className="mt-3 break-keep text-xs text-slate-600">실시간 받아쓰기에는 말한 사람과 시간이 표시되지 않습니다. 녹음을 저장한 뒤 "말한 사람·시간까지 나누기"를 누르면 함께 표시됩니다.</p>
-              {live.error && <p className="mt-2 text-sm text-red-700" role="alert">{live.error}</p>}
-              {live.interim && <p className="mt-3 rounded-lg bg-indigo-50 p-3 text-sm text-indigo-800">{live.interim}</p>}
+              <p className="mt-3 break-keep text-xs text-slate-600">{t.screen.dictLiveHint.replace('{action}', t.screen.dictSplit)}</p>
+              {live.error && <p className="mt-2 break-keep text-sm text-red-700" role="alert">{issueText[live.error]}</p>}
+              {live.interim && <p dir="auto" className="mt-3 rounded-lg bg-indigo-50 p-3 text-sm text-indigo-800">{live.interim}</p>}
             </div>
           ) : (
             <div data-testid="transcribe-file-panel"
@@ -325,34 +383,34 @@ export default function TranscribePage() {
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false); }}
               onDrop={(e) => { e.preventDefault(); setDragOver(false); if (processing) return; pickFile(e.dataTransfer?.files?.[0] || null); }}>
               <input ref={fileInputRef} type="file" accept=".mp3,.wav,.webm,.m4a,audio/*"
-                aria-label="받아쓰기할 소리 파일 고르기" disabled={processing}
+                aria-label={t.screen.dictChooseAudio} disabled={processing}
                 onChange={(e) => { pickFile(e.target.files?.[0] || null); e.target.value = ''; }}
                 className="sr-only" data-testid="transcribe-file-input" />
               {!file ? (
                 <button type="button" data-testid="transcribe-dropzone" onClick={openFilePicker} disabled={processing}
                   className={`block w-full rounded-2xl border-2 border-dashed px-4 py-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${dragOver ? 'border-indigo-500 bg-indigo-50' : 'border-slate-300 bg-slate-50 hover:border-indigo-400 hover:bg-indigo-50'}`}>
-                  <span className="block break-keep text-sm font-bold text-slate-800">여기를 눌러 소리 파일을 고르거나, 파일을 여기로 끌어다 놓으세요</span>
-                  <span className="mt-1 block break-keep text-xs text-slate-600">MP3, WAV, WebM, M4A · 4MB 이하</span>
-                  <span className={`${secondaryButtonClass} mt-3`}>파일 고르기</span>
+                  <span className="block break-keep text-sm font-bold text-slate-800">{t.screen.dictDrop}</span>
+                  <span className="mt-1 block break-keep text-xs text-slate-600">{t.screen.dictFormats}</span>
+                  <span className={`${secondaryButtonClass} mt-3`}>{t.screen.dictChoose}</span>
                 </button>
               ) : (
                 <div data-testid="selected-file" className={`flex flex-wrap items-center gap-3 rounded-2xl border p-4 ${dragOver ? 'border-indigo-400 bg-indigo-50' : 'border-indigo-200 bg-indigo-50/60'}`}>
                   <div className="min-w-0 flex-1">
-                    <p className="break-words text-sm font-bold text-slate-900" data-testid="selected-file-name" title={file.name}>{file.name}</p>
+                    <p className="break-words text-sm font-bold text-slate-900" data-testid="selected-file-name" dir="auto" title={file.name}>{file.name}</p>
                     <p className="mt-0.5 text-xs text-slate-600">{fmtSize(file.size)}</p>
                   </div>
-                  <button type="button" onClick={openFilePicker} disabled={processing} className={secondaryButtonClass}>다른 파일 고르기</button>
+                  <button type="button" onClick={openFilePicker} disabled={processing} className={secondaryButtonClass}>{t.screen.dictReplace}</button>
                 </div>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <button type="button" disabled={!file || processing || !accountAvailability[account]} onClick={() => file && void transcribeFile(file)}
                   className={primaryButtonClass}>
-                  받아쓰기 시작
+                  {t.screen.dictStart}
                 </button>
                 {processing && (
                   <span role="status" data-testid="transcribe-processing" className="inline-flex items-center gap-2 break-keep text-sm font-bold text-indigo-800">
                     <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" aria-hidden="true"></span>
-                    받아 적는 중입니다
+                    {t.screen.dictProgress}
                   </span>
                 )}
               </div>
@@ -363,48 +421,55 @@ export default function TranscribePage() {
               <audio ref={audioRef} src={sourceUrl} controls className="w-full" />
             </div>
           )}
-          {error && <p role="alert" className="mt-3 break-keep text-sm font-medium text-red-700">{error}</p>}
+          {!showAdmin && !accountsLoading && !accountAvailability[account] && (
+            <p role="status" className="mt-3 break-keep text-sm text-amber-700">{t.screen.dictUnavailable}</p>
+          )}
+          {error && <p role="alert" className="mt-3 break-keep text-sm font-medium text-red-700">{issueText[error]}</p>}
         </section>
 
         <section className="mt-5 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold">받아쓰기 결과 {exportLines.length ? `(${exportLines.length}구간)` : ''}</h2>
+            <h2 className="text-lg font-bold">{t.screen.dictResults} {exportLines.length ? t.screen.dictSegmentCount.replace('{count}', String(exportLines.length)) : ''}</h2>
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={!exportLines.length} className={exportButtonClass}
-                onClick={() => download('transcript-timed.txt', exportTimed)}>시간 넣은 글</button>
+                onClick={() => download('transcript-timed.txt', exportTimed)}>{t.screen.dictTimed}</button>
               <button type="button" disabled={!exportLines.length} className={exportButtonClass}
-                onClick={() => download('transcript-draft.md', exportLines.map(l => `**${l.speaker}:** ${l.text}`).join('\n\n'), 'text/markdown')}>말한 사람별 글</button>
+                onClick={() => download('transcript-draft.md', exportLines.map(l => `**${l.speaker}:** ${l.text}`).join('\n\n'), 'text/markdown')}>{t.screen.dictBySpeaker}</button>
               {showAdmin && (
                 <button type="button" disabled={!exportLines.length} className={exportButtonClass}
                   onClick={() => download('transcript.json', exportJson, 'application/json')}>JSON</button>
               )}
             </div>
           </div>
-          {!exportLines.length && <p className="break-keep rounded-lg bg-slate-50 p-5 text-sm text-slate-600">마이크로 받아쓰기를 시작하거나 파일을 올리면 결과가 표시됩니다.</p>}
+          {!exportLines.length && <p className="break-keep rounded-lg bg-slate-50 p-5 text-sm text-slate-600">{t.screen.dictEmptyResults}</p>}
           {tab === 'live' && exportLines.map((line, index) => (
             <div key={live.lines[index]?.id || index} className="mb-3 rounded-lg border border-slate-100 p-3">
-              <span className="text-xs font-bold text-indigo-700">{line.speaker}</span>
-              <textarea className="mt-1 block min-h-16 w-full rounded-md border p-2 text-sm" aria-label={`실시간 받아쓰기 ${index + 1}`}
+              <span className="text-xs font-bold text-indigo-700">{t.screen.dictLiveSpeaker}</span>
+              <textarea className="mt-1 block min-h-16 w-full rounded-md border p-2 text-sm" dir="auto" aria-label={t.screen.dictLiveLine.replace('{count}', String(index + 1))}
                 value={line.text} onChange={(event) => live.setLines((prev) => prev.map((item, i) => i === index ? { ...item, text: event.target.value } : item))} />
             </div>
           ))}
           {tab === 'file' && lines.map((line, index) => (
             <div key={index} className="mb-3 rounded-lg border border-slate-100 p-3">
               <div className="mb-2 flex flex-wrap items-center gap-2">
-                <button type="button" className={segmentPlayButtonClass}
+                <button type="button" dir="ltr" className={segmentPlayButtonClass}
                   disabled={line.start === null || !sourceUrl} onClick={() => { if (audioRef.current && line.start !== null) { audioRef.current.currentTime = line.start; void audioRef.current.play(); } }}>
                   {fmt(line.start)} – {fmt(line.end)} ▶
                 </button>
-                <input aria-label={`말한 사람 ${index + 1}`} value={line.speaker}
-                  onChange={(e) => setLines((prev) => prev.map((item, i) => i === index ? { ...item, speaker: e.target.value } : item))}
+                <input dir="auto" aria-label={t.screen.dictSpeaker.replace('{count}', String(index + 1))} value={speakerLabel(line.speaker, index)}
+                  onChange={(e) => {
+                    const speaker = e.target.value;
+                    setEditedSpeakers(prev => new Set(prev).add(index));
+                    setLines(prev => prev.map((item, i) => i === index ? { ...item, speaker } : item));
+                  }}
                   className="min-h-11 w-40 max-w-full rounded-full border border-slate-200 px-3 text-xs font-bold sm:min-h-9" />
               </div>
-              <textarea aria-label={`받아쓰기 구간 ${index + 1}`} value={line.text}
+              <textarea dir="auto" aria-label={t.screen.dictSegment.replace('{count}', String(index + 1))} value={line.text}
                 onChange={(e) => setLines((prev) => prev.map((item, i) => i === index ? { ...item, text: e.target.value } : item))}
                 className="block min-h-16 w-full rounded-md border p-2 text-sm" />
             </div>
           ))}
-          <p className="mt-3 break-keep text-xs text-slate-600">AI가 받아 적은 글이라 틀린 곳이 있을 수 있습니다. 중요한 내용은 소리를 들으며 확인하세요.</p>
+          <p className="mt-3 break-keep text-xs text-slate-600">{t.screen.dictReview}</p>
         </section>
       </main>
     </div>

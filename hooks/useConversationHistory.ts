@@ -9,7 +9,7 @@ import {
     SaveSessionsFailureReason,
 } from '../utils/localStorage';
 import { HISTORY_RENDER_STEP } from '../constants';
-import { sessionPreviewTitle } from '../utils/sessionMetadata';
+import { DEFAULT_SESSION_TITLE, sessionPreviewTitle } from '../utils/sessionMetadata';
 
 interface UseConversationHistoryProps {
     // Called when persisting sessions fails so the app can surface it (#39).
@@ -58,7 +58,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
                     createdAt: now,
                     updatedAt: now,
                     items: [],
-                    title: '새 대화',
+                    title: DEFAULT_SESSION_TITLE,
                 };
                 setSessions([initial]);
                 setCurrentSessionId(initial.id);
@@ -84,7 +84,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
                 createdAt: now,
                 updatedAt: now,
                 items: [],
-                title: '새 대화',
+                title: DEFAULT_SESSION_TITLE,
             };
             setSessions([initial]);
             setCurrentSessionId(initial.id);
@@ -105,7 +105,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
 
         const now = Date.now();
         const titleCandidate = history.length > 0
-            ? sessionPreviewTitle({ title: '새 대화', items: history })
+            ? sessionPreviewTitle({ title: DEFAULT_SESSION_TITLE, items: history })
             : undefined;
 
         // Identify high-frequency transcript/translation updates so only these
@@ -115,8 +115,8 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
             const idx = prev.findIndex((s) => s.id === currentSessionId);
             if (idx >= 0) {
                 const prevSession = prev[idx];
-                const nextTitle = !prevSession.title || prevSession.title === '새 대화'
-                    ? (titleCandidate || '새 대화')
+                const nextTitle = !prevSession.title || prevSession.title === DEFAULT_SESSION_TITLE
+                    ? (titleCandidate || DEFAULT_SESSION_TITLE)
                     : prevSession.title;
                 const nextSession: ConversationSession = {
                     ...prevSession,
@@ -129,7 +129,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
                 return next;
             }
 
-            const nextTitle = titleCandidate || '새 대화';
+            const nextTitle = titleCandidate || DEFAULT_SESSION_TITLE;
             const newSession: ConversationSession = {
                 id: currentSessionId,
                 createdAt: now,
@@ -216,7 +216,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
             createdAt: now,
             updatedAt: now,
             items: [],
-            title: '새 대화',
+            title: DEFAULT_SESSION_TITLE,
         };
         setSessions(prev => [newSession, ...prev]);
         setCurrentSessionId(newSession.id);
@@ -342,7 +342,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
             createdAt: now,
             updatedAt: now,
             items: [],
-            title: '새 대화',
+            title: DEFAULT_SESSION_TITLE,
         };
         setSessions([initial]);
         setCurrentSessionId(initial.id);
@@ -360,7 +360,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
                     createdAt: now,
                     updatedAt: now,
                     items: [],
-                    title: '새 대화',
+                    title: DEFAULT_SESSION_TITLE,
                 };
                 return [initial];
             }

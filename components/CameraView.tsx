@@ -100,8 +100,8 @@ const CameraView: React.FC<CameraViewProps> = ({ isOpen, onClose, onCaptured, t,
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
       }
-    } catch (err) {
-      console.error("Camera access failed", err);
+    } catch {
+      if (mountedRef.current) onError(t.screen.imgCameraUnavailable);
     }
   };
 
@@ -112,15 +112,15 @@ const CameraView: React.FC<CameraViewProps> = ({ isOpen, onClose, onCaptured, t,
     try {
       const blob = await captureJpegBlob();
       if (!blob) {
-        throw new Error('이미지 캡처에 실패했습니다.');
+        onError(t.screen.imgCaptureFailed);
+        return;
       }
       if (mountedRef.current) {
         setIsLeaveConfirmOpen(true);
       }
       onCaptured({ blob });
-    } catch (error) {
-      console.error('Capture Error:', error);
-      onError(t.visionError);
+    } catch {
+      onError(t.screen.imgCaptureFailed);
     } finally {
       if (mountedRef.current) {
         setIsProcessing(false);
@@ -136,7 +136,7 @@ const CameraView: React.FC<CameraViewProps> = ({ isOpen, onClose, onCaptured, t,
       <div className="absolute top-0 w-full p-4 flex justify-between items-center z-30 bg-gradient-to-b from-black/50 to-transparent">
         <button
           onClick={handleClose}
-          aria-label="카메라 닫기"
+          aria-label={t.screen.imgCloseCamera}
           className="text-white bg-white/20 p-2 rounded-full backdrop-blur-md active:bg-white/30 transition-colors"
         >
           <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -166,10 +166,9 @@ const CameraView: React.FC<CameraViewProps> = ({ isOpen, onClose, onCaptured, t,
           <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-30 p-6">
             <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
               <div className="px-5 py-4 border-b border-gray-100 bg-gray-50">
-                <div className="text-sm font-bold text-gray-900">촬영 완료</div>
+                <div className="text-sm font-bold text-gray-900">{t.screen.imgCaptured}</div>
                 <div className="mt-1 text-xs text-gray-500">
-                  분석/번역 처리에는 시간이 걸릴 수 있습니다. 지금 원래 화면으로 돌아가도 처리는 계속되며,
-                  완료되면 알림으로 확인할 수 있습니다.
+                  {t.screen.imgProcessingHint}
                 </div>
               </div>
 
@@ -181,7 +180,7 @@ const CameraView: React.FC<CameraViewProps> = ({ isOpen, onClose, onCaptured, t,
                   }}
                   className="w-full px-4 py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 transition-colors"
                 >
-                  계속 대기(카메라 유지)
+                  {t.screen.imgKeepWaiting}
                 </button>
                 <button
                   type="button"
@@ -191,7 +190,7 @@ const CameraView: React.FC<CameraViewProps> = ({ isOpen, onClose, onCaptured, t,
                   }}
                   className="w-full px-4 py-3 rounded-xl bg-gray-100 text-gray-800 text-sm font-bold hover:bg-gray-200 transition-colors"
                 >
-                  원래 페이지로 돌아가기
+                  {t.screen.imgReturn}
                 </button>
               </div>
             </div>
@@ -203,7 +202,7 @@ const CameraView: React.FC<CameraViewProps> = ({ isOpen, onClose, onCaptured, t,
       <div className="h-40 bg-black flex items-center justify-center pb-8 pt-4">
         <button 
           onClick={handleCapture}
-          aria-label="촬영"
+          aria-label={t.screen.imgShutter}
           disabled={isProcessing || isLeaveConfirmOpen || !isCameraReady}
           className="w-20 h-20 rounded-full border-[5px] border-white flex items-center justify-center group active:scale-95 transition-transform"
         >

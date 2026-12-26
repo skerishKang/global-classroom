@@ -1,12 +1,13 @@
 import React from 'react';
-import { VisionNotification } from '../types';
+import type { TranslationMap, VisionNotification } from '../types';
+import { visionStatusMessage } from '../utils/interviewImage';
 
 interface VisionToastSystemProps {
     toastIds: string[];
     notifications: VisionNotification[];
     onOpen: (id: string) => void;
     onDismiss: (id: string) => void;
-    t: any;
+    t: TranslationMap;
 }
 
 export default function VisionToastSystem({
@@ -26,18 +27,9 @@ export default function VisionToastSystem({
                 const title = t.visionTitle;
                 const originalText = (n.result?.originalText || '').trim();
                 const translatedText = (n.result?.translatedText || '').trim();
-                const message =
-                    n.status === 'done'
-                        ? (n.interviewImported ? '이미지 내용을 Interview에 추가했습니다.' : (translatedText || originalText || t.visionNoText))
-                        : n.status === 'capturing'
-                            ? '이미지 캡처 중...'
-                            : n.status === 'analyzing'
-                                ? t.visionAnalyzing || '분석 중...'
-                                : n.status === 'translating'
-                                    ? '번역 중...'
-                                    : n.status === 'error'
-                                        ? (n.error || t.visionFail)
-                                        : '대기 중...';
+                const message = n.status === 'done'
+                    ? (n.interviewImported ? t.screen.imgImported : (translatedText || originalText || t.visionNoText))
+                    : visionStatusMessage(t, n);
 
                 const statusClass =
                     n.status === 'done'

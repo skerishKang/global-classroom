@@ -1,5 +1,6 @@
 import React from 'react';
-import { ExportResult, ExportResultTone, getExportResultMessages } from '../utils/exportResult';
+import type { TranslationMap } from '../types';
+import type { ExportResult, ExportResultTone } from '../utils/exportResult';
 import { DocsIcon, DriveIcon, ClassroomIcon, NotebookLMIcon } from './Icons';
 
 interface ExportResultSurfaceProps {
@@ -7,7 +8,7 @@ interface ExportResultSurfaceProps {
     onClose: () => void;
     /** Opens the Google permission screen again. */
     onReconnect: () => void;
-    langCode: string;
+    t: TranslationMap;
 }
 
 const TONE_STYLES: Record<ExportResultTone, { icon: string; detail: string }> = {
@@ -38,10 +39,9 @@ const TARGET_ICON: Record<ExportResult['target'], React.FC> = {
  * It stays above the bottom controls without taking over the page, replacing
  * blocking browser alerts while keeping destination actions explicit.
  */
-const ExportResultSurface: React.FC<ExportResultSurfaceProps> = ({ result, onClose, onReconnect, langCode }) => {
+const ExportResultSurface: React.FC<ExportResultSurfaceProps> = ({ result, onClose, onReconnect, t }) => {
     if (!result) return null;
 
-    const closeLabel = getExportResultMessages(langCode).close;
     const tone = TONE_STYLES[result.tone] || TONE_STYLES.success;
     const TargetIcon = TARGET_ICON[result.target] || NotebookLMIcon;
 
@@ -62,7 +62,7 @@ const ExportResultSurface: React.FC<ExportResultSurfaceProps> = ({ result, onClo
                         <button
                             type="button"
                             onClick={onClose}
-                            aria-label={closeLabel}
+                            aria-label={t.screen.exportClose}
                             className="shrink-0 rounded-full p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
                         >
                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

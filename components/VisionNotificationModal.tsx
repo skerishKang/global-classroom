@@ -1,11 +1,12 @@
 import React from 'react';
-import { VisionNotification } from '../types';
+import type { TranslationMap, VisionNotification } from '../types';
+import { visionStatusMessage } from '../utils/interviewImage';
 
 interface VisionNotificationModalProps {
     notificationId: string | null;
     notifications: VisionNotification[];
     onClose: () => void;
-    t: any;
+    t: TranslationMap;
 }
 
 const VisionNotificationModal: React.FC<VisionNotificationModalProps> = ({
@@ -25,6 +26,7 @@ const VisionNotificationModal: React.FC<VisionNotificationModalProps> = ({
                     <h2 className="text-lg font-bold text-gray-800">{t.visionTitle}</h2>
                     <button
                         onClick={onClose}
+                        aria-label={t.summaryClose}
                         className="text-gray-400 hover:text-gray-600 p-1 bg-white rounded-full shadow-sm"
                     >
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -33,20 +35,20 @@ const VisionNotificationModal: React.FC<VisionNotificationModalProps> = ({
 
                 {(() => {
                     if (!n) {
-                        return <div className="p-6 text-sm text-gray-500">알림을 찾을 수 없습니다.</div>;
-                    }
-
-                    if (n.status === 'processing') {
-                        return <div className="p-6 text-sm text-gray-500">{t.visionAnalyzing}</div>;
+                        return <div className="p-6 text-sm text-gray-500">{t.screen.imgNotificationMissing}</div>;
                     }
 
                     if (n.status === 'error') {
                         return (
                             <div className="p-6 space-y-2">
                                 <div className="text-sm font-bold text-red-600">{t.visionFail}</div>
-                                <div className="text-xs text-gray-500 whitespace-pre-wrap break-words">{n.error || t.visionError}</div>
+                                <div className="text-xs text-gray-500 whitespace-pre-wrap break-words">{visionStatusMessage(t, n)}</div>
                             </div>
                         );
+                    }
+
+                    if (n.status !== 'done') {
+                        return <div className="p-6 text-sm text-gray-500">{visionStatusMessage(t, n)}</div>;
                     }
 
                     const originalText = (n.result?.originalText || '').trim();
