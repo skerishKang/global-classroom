@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SETTINGS_KEY } from '../../constants';
+import { SETTINGS_KEY, TRANSLATIONS } from '../../constants';
 import {
   loadSettings,
   parseStoredSettings,
@@ -160,11 +160,16 @@ describe('#32 personal api keys stay local', () => {
   describe('UI_COPY_MATCHES_ACTUAL_CONTRACT', () => {
     test('UI copy: browser storage yes, Firestore profile no, no false server-transmission denial', () => {
       const uiSource = readSource('components/SettingsModal.tsx');
+      expect(uiSource).toContain('{t.dialogs.settingsKeyHint}');
+      const hint = TRANSLATIONS.ko.dialogs.settingsKeyHint;
 
       // LOCAL_BROWSER_STORAGE=YES
-      expect(uiSource).toContain('입력된 키는 이 브라우저에 저장됩니다');
+      expect(hint).toContain('입력된 키는 이 브라우저에 저장됩니다');
       // FIRESTORE_PROFILE_WRITE=0 / FIRESTORE_PROFILE_READ=0, stated accurately to the user
-      expect(uiSource).toContain('Firestore 사용자 프로필에는 저장되지 않습니다');
+      expect(hint).toContain('Firestore 사용자 프로필에는 저장되지 않습니다');
+      expect(hint).toContain('서버 함수에 전달될 수 있지만');
+      expect(hint).not.toContain('전송·저장되지 않습니다');
+      expect(hint).not.toMatch(/서버[^\n]{0,40}전송되지 않/);
       // The copy must not deny the (unchanged) server-side request forwarding.
       expect(uiSource).not.toContain('전송·저장되지 않습니다');
       expect(uiSource).not.toMatch(/서버[^\n]{0,40}전송되지 않/);

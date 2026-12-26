@@ -69,12 +69,13 @@ export default function AdminPanelModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-          <h2 className="text-lg font-bold text-gray-800">관리자 모드</h2>
+      <div role="dialog" aria-modal="true" aria-labelledby="admin-panel-title"
+        className="bg-white rounded-2xl min-w-0 w-full [overflow-wrap:anywhere] text-gray-800 max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+        <div className="shrink-0 px-4 py-3 sm:px-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+          <h2 id="admin-panel-title" className="text-lg font-bold text-gray-800">관리자 모드</h2>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 p-1 bg-white rounded-full shadow-sm"
+            className="grid size-11 shrink-0 place-items-center text-gray-600 hover:text-indigo-700 bg-white rounded-full shadow-sm"
             aria-label="닫기"
           >
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -83,20 +84,20 @@ export default function AdminPanelModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-6" role="dialog" aria-label="관리자 모드">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="border border-gray-100 rounded-xl p-4">
-              <div className="text-xs font-bold text-gray-500 mb-2">인증 상태</div>
+              <div className="text-xs font-bold text-gray-600 mb-2">인증 상태</div>
               <div className="text-sm text-gray-800">
-                <div className="truncate">이메일: <span className="font-bold">{userEmail || '-'}</span></div>
-                <div className="truncate">Google 토큰: <span className="font-bold">{accessToken ? '있음' : '없음'}</span></div>
-                <div className="truncate">로컬 세션: <span className="font-bold">{sessionsCount}</span></div>
-                <div className="truncate">대화 아이템: <span className="font-bold">{historyCount}</span></div>
+                <div>이메일: <span className="font-bold">{userEmail || '-'}</span></div>
+                <div>Google 토큰: <span className="font-bold">{accessToken ? '있음' : '없음'}</span></div>
+                <div>이 브라우저에 저장된 대화: <span className="font-bold">{sessionsCount}</span></div>
+                <div>대화 항목: <span className="font-bold">{historyCount}</span></div>
               </div>
             </div>
 
             <div className="border border-gray-100 rounded-xl p-4">
-              <div className="text-xs font-bold text-gray-500 mb-2">저장소/캐시 테스트</div>
+              <div className="text-xs font-bold text-gray-600 mb-2">저장소/캐시 테스트</div>
               <div className="flex flex-wrap gap-2">
                 <button
                   disabled={isRunning}
@@ -109,14 +110,14 @@ export default function AdminPanelModal({
                       await clearCachedAudio();
                     })
                   }
-                  className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                  className="min-h-11 min-w-11 max-w-full px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600"
                 >
                   캐시 테스트
                 </button>
                 <button
                   disabled={isRunning}
                   onClick={() => run('페이지 새로고침', async () => window.location.reload())}
-                  className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                  className="min-h-11 min-w-11 max-w-full px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600"
                 >
                   새로고침
                 </button>
@@ -125,7 +126,7 @@ export default function AdminPanelModal({
           </div>
 
           <div className="border border-gray-100 rounded-xl p-4">
-            <div className="text-xs font-bold text-gray-500 mb-3">Netlify Functions API 테스트</div>
+            <div className="text-xs font-bold text-gray-600 mb-3">서버 API 테스트</div>
             <div className="flex flex-wrap gap-2">
               <button
                 disabled={isRunning}
@@ -135,7 +136,7 @@ export default function AdminPanelModal({
                     appendLog(`live-token: ${data.token ? '토큰 발급 OK' : '토큰 없음'}`);
                   })
                 }
-                className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                className="min-h-11 min-w-11 max-w-full px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600"
               >
                 live-token
               </button>
@@ -152,7 +153,7 @@ export default function AdminPanelModal({
                     appendLog(`translate: ${String(data.translated || '').slice(0, 60)}`);
                   })
                 }
-                className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                className="min-h-11 min-w-11 max-w-full px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600"
               >
                 translate
               </button>
@@ -164,7 +165,7 @@ export default function AdminPanelModal({
                     appendLog(`detect-language: ${data.code} (${data.confidence})`);
                   })
                 }
-                className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                className="min-h-11 min-w-11 max-w-full px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600"
               >
                 detect-language
               </button>
@@ -180,7 +181,7 @@ export default function AdminPanelModal({
                     appendLog(`tts: audioBase64 ${data.audioBase64 ? 'OK' : 'EMPTY'}`);
                   })
                 }
-                className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                className="min-h-11 min-w-11 max-w-full px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600"
               >
                 tts
               </button>
@@ -198,7 +199,7 @@ export default function AdminPanelModal({
                     appendLog(`vision: 번역 ${String(data.translatedText || '').slice(0, 40)}`);
                   })
                 }
-                className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                className="min-h-11 min-w-11 max-w-full px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600"
               >
                 vision
               </button>
@@ -206,19 +207,19 @@ export default function AdminPanelModal({
           </div>
 
           <div className="border border-gray-100 rounded-xl p-4">
-            <div className="text-xs font-bold text-gray-500 mb-3">Google 기능 테스트(토큰 필요)</div>
+            <div className="text-xs font-bold text-gray-600 mb-3">Google 기능 테스트(토큰 필요)</div>
             <div className="flex flex-wrap gap-2">
               <button
                 disabled={isRunning || !accessToken}
                 onClick={() =>
-                  run('Drive 세션 목록', async () => {
+                  run('Drive 대화 목록', async () => {
                     const list = await listDriveSessions(accessToken!, 5);
-                    appendLog(`Drive 세션: ${list.length}개`);
+                    appendLog(`Drive 대화: ${list.length}개`);
                   })
                 }
-                className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                className="min-h-11 min-w-11 max-w-full px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600"
               >
-                Drive 세션
+                Drive 대화
               </button>
               <button
                 disabled={isRunning || !accessToken}
@@ -228,7 +229,7 @@ export default function AdminPanelModal({
                     appendLog(`Classroom 수업: ${Array.isArray(list) ? list.length : 0}개`);
                   })
                 }
-                className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                className="min-h-11 min-w-11 max-w-full px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600"
               >
                 Classroom 수업
               </button>
@@ -239,7 +240,7 @@ export default function AdminPanelModal({
           </div>
 
           <div className="border border-gray-100 rounded-xl p-4">
-            <div className="text-xs font-bold text-gray-500 mb-2">로그</div>
+            <div className="text-xs font-bold text-gray-600 mb-2">로그</div>
             <div className="bg-gray-50 border border-gray-100 rounded-xl p-3 text-xs text-gray-700 whitespace-pre-wrap break-words max-h-64 overflow-y-auto">
               {logs.length === 0 ? '아직 실행한 항목이 없습니다.' : logs.join('\n')}
             </div>

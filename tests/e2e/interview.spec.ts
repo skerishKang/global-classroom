@@ -82,7 +82,7 @@ test.describe('Interview mode on the existing Global Classroom UI', () => {
     await page.getByRole('button', { name: '대화 기록' }).click();
     await expect(page.getByText(/이 브라우저에 자동 저장된 대화:/)).toBeVisible();
     await expect(page.getByText('로그인 없이 저장됩니다. 브라우저 사이트 데이터를 삭제하면 함께 삭제됩니다.')).toBeVisible();
-    await expect(page.getByText('Drive 세션을 보려면 Google 로그인이 필요합니다.')).toBeVisible();
+    await expect(page.getByText('Drive에 저장된 대화를 보려면 Google 로그인이 필요합니다.', { exact: true })).toBeVisible();
   });
 
   test('the shared service navigation enters and exits interview mode', async ({ page }) => {

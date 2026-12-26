@@ -1467,6 +1467,7 @@ setHistory((prev) => [...prev, newItem]);
       />
 
       <HistoryModal
+        uiLangCode={uiLangCode}
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
         t={t}
