@@ -187,7 +187,8 @@ export function useLiveSharing({ user, onMessageReceived }: UseLiveSharingProps)
         const roomSnap = await getDoc(roomRef);
 
         if (!roomSnap.exists() || roomSnap.data().status !== 'active') {
-            throw new Error("유효하지 않거나 종료된 방 번호입니다.");
+            // The modal translates this local condition, never a Firestore message.
+            throw Object.assign(new Error(), { name: 'InvalidRoomError' });
         }
 
         setRoomId(targetRoomId);

@@ -24,7 +24,6 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
     onSwapLanguages,
     t,
     onLanguageManualSelect,
-    uiLangCode,
     interviewMode = false,
     interviewTargetBadge = '',
 }) => {
@@ -56,7 +55,8 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
                             <div
                                 className="text-sm text-slate-900"
                                 data-testid="interview-routing-targets"
-                                title={uiLangCode === 'ko' ? '인터뷰 번역 언어는 설정에서 변경합니다' : 'Change interview target languages in Settings'}
+                                dir="ltr"
+                                title={t.screen.interviewTargets}
                             >
                                 {interviewTargetBadge}
                             </div>
@@ -66,7 +66,7 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
                     <>
                         <LanguageChoice
                             label={t.inputLang}
-                            title={uiLangCode === 'ko' ? '입력 언어 선택 (내가 말하는 언어)' : t.inputLang}
+                            title={t.screen.sourceHint}
                             caption={t.inputLang}
                             value={langInput.code}
                             options={SUPPORTED_LANGUAGES}
@@ -83,7 +83,7 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
                         </button>
                         <LanguageChoice
                             label={t.outputLang}
-                            title={uiLangCode === 'ko' ? '번역 언어 선택 (듣고 싶은 언어)' : t.outputLang}
+                            title={t.screen.targetHint}
                             caption={t.outputLang}
                             value={langOutput.code}
                             options={SUPPORTED_LANGUAGES.filter(language => language.code !== 'auto')}

@@ -1,3 +1,5 @@
+import { TRANSLATIONS } from '../../constants';
+import { GoogleHttpError } from '../../utils/googleHttp';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
     buildClassroomExportResult,
@@ -251,7 +253,8 @@ describe('drive export result (#66)', () => {
 
         expect(result.tone).toBe('error');
         expect(result.action).toBeUndefined();
-        expect(result.message).toContain('upload failed');
+        expect(result.message).toBe('Drive 백업 실패');
+        expect(result.message).not.toContain('upload failed');
     });
 });
 
@@ -298,13 +301,14 @@ describe('docs local fallback is truthful (#66)', () => {
 
     test('failed-export fallback names the reason and still only a text file', () => {
         const result = buildDocsLocalFallbackResult(
-            { kind: 'failed', error: new Error('Google Docs 내용 쓰기 요청이 실패했습니다. (500)') },
+            { kind: 'failed', error: new GoogleHttpError('Docs 내용 쓰기', 500, 'private upstream') },
             getExportResultMessages('ko'),
         );
 
         expect(result.tone).toBe('fallback');
         expect(result.action).toBeUndefined();
         expect(result.message).toContain('(500)');
+        expect(result.message).not.toContain('private upstream');
         expect(result.message).toContain('텍스트 파일로 다운로드');
     });
 });
@@ -336,24 +340,23 @@ describe('export result copy', () => {
         expect(getExportResultMessages('ko').close).toBe('닫기');
         expect(getExportResultMessages('en').close).toBe('Close');
 
-        const french = getExportResultMessages('fr', {
-            exportSuccess: 'Terminé !',
-            offlineMode: 'Téléchargé comme fichier texte.',
-        });
-        expect(french.driveSuccessBody).toBe('Terminé !');
-        expect(french.docsSuccessBody).toBe('Terminé !');
-        expect(french.classroomSuccessBody).toBe('Terminé !');
-        expect(french.localFallbackSignedOut).toBe('Téléchargé comme fichier texte.');
-        expect(french.close).toBe('Close');
+        const french = getExportResultMessages('fr', TRANSLATIONS.fr);
+        expect(french.driveSuccessBody).toBe("Votre conversation a été enregistrée dans un dossier Google Drive.");
+        expect(french.docsSuccessBody).toBe("Votre conversation a été enregistrée dans un nouveau document Google Docs.");
+        expect(french.classroomSuccessBody).toBe("Les notes de traduction ont été envoyées en tant que devoir pour le cours.");
+        expect(french.localFallbackSignedOut).toBe("Vous n’êtes pas connecté à Google. Rien n’a donc été enregistré dans Google Docs. Votre conversation a été téléchargée sous forme de fichier texte.");
+        expect(french.close).toBe("Fermer");
 
         expect(getExportResultMessages().close).toBe('Close');
     });
 
-    test('error text is flattened and bounded before it reaches the surface', () => {
-        expect(describeExportError(new Error('a\n\nb'), 'fallback')).toBe('a b');
-        expect(describeExportError('plain', 'fallback')).toBe('plain');
+    test('only a verified status may be appended to localized copy', () => {
+        expect(describeExportError(new Error('a\n\nb'), 'fallback')).toBe('fallback');
+        expect(describeExportError('plain', 'fallback')).toBe('fallback');
         expect(describeExportError(undefined, 'fallback')).toBe('fallback');
-        expect(describeExportError(new Error('x'.repeat(500)), 'fallback')).toHaveLength(240);
+        expect(describeExportError(new Error('x'.repeat(500)), 'fallback')).toBe('fallback');
+        expect(describeExportError(new Error('(500)'), 'fallback')).toBe('fallback');
+        expect(describeExportError(new GoogleHttpError('read', 500, 'private'), 'fallback')).toBe('fallback (500)');
     });
 });
 

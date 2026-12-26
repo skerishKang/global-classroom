@@ -1,3 +1,5 @@
+import { TRANSLATIONS } from '../constants';
+import { GoogleHttpError } from './googleHttp';
 import type { TranslationMap } from '../types';
 import type { DriveBackupResult } from './googleDrive';
 import { buildGoogleDocsDocumentUrl, type DocsExportResult } from './googleDocs';
@@ -18,6 +20,7 @@ import type { GooglePermission } from './googleScopes';
  */
 
 export type ExportTarget = 'drive' | 'docs' | 'classroom' | 'notebooklm';
+export type ExportFailureTarget = ExportTarget | 'classroomCourses';
 
 /** `fallback` is deliberately distinct from `success`: nothing reached Google. */
 export type ExportResultTone = 'success' | 'error' | 'fallback';
@@ -53,10 +56,10 @@ export type ExportResultMessages = {
     classroomSuccessTitle: string;
     classroomSuccessBody: string;
     failureTitle: string;
-    failureBody: (target: ExportTarget, reason: string) => string;
+    failureBody: (target: ExportFailureTarget, error: unknown) => string;
     localFallbackTitle: string;
     localFallbackSignedOut: string;
-    localFallbackFailed: (reason: string) => string;
+    localFallbackFailed: (error: unknown) => string;
     permissionTitle: string;
     permissionBody: string;
     permissionMissing: (missing: GooglePermission[]) => string;
@@ -88,143 +91,80 @@ export const buildDriveFolderUrl = (folderUrl: unknown): string | null => {
     return `https://drive.google.com/drive/folders/${match[1]}`;
 };
 
-/**
- * Google failure messages are already sanitized by `googleHttp` before they
- * reach the UI; this only bounds the length and flattens line breaks so a
- * payload can never reshape the result surface.
- */
-export const describeExportError = (error: unknown, fallback: string): string => {
-    const raw = error instanceof Error
-        ? error.message
-        : typeof error === 'string'
-            ? error
-            : '';
-
-    const normalized = raw.replace(/\s+/g, ' ').trim().slice(0, 240);
-    return normalized || fallback;
+// Never render API messages: they can contain request data and may not be in
+// the user's language. Keep only a validated HTTP status across UI changes.
+export const exportErrorStatus = (error: unknown): number | undefined => {
+    const status = error instanceof GoogleHttpError ? error.status : error;
+    return typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599
+        ? status
+        : undefined;
 };
 
-const FAILURE_LABEL_KO: Record<ExportTarget, string> = {
-    drive: 'Drive 백업 실패',
-    docs: 'Google Docs 저장 실패',
-    classroom: 'Classroom 제출 실패',
-    notebooklm: 'NotebookLM용 소스 저장 실패',
+export const describeExportError = (error: unknown, label: string): string => {
+    const status = exportErrorStatus(error);
+    return status ? `${label} (${status})` : label;
 };
 
-const FAILURE_LABEL_EN: Record<ExportTarget, string> = {
-    drive: 'Drive backup failed',
-    docs: 'Google Docs save failed',
-    classroom: 'Classroom submission failed',
-    notebooklm: 'NotebookLM source save failed',
-};
-
-const PERMISSION_LABEL_KO: Record<GooglePermission, string> = {
-    drive: 'Google Drive에 파일 저장',
-    docs: 'Google Docs 문서 만들기',
-    classroomCourses: 'Classroom 수업 목록 보기',
-    classroomCoursework: 'Classroom 과제 올리기',
-};
-
-const PERMISSION_LABEL_EN: Record<GooglePermission, string> = {
-    drive: 'save files to Google Drive',
-    docs: 'create Google Docs documents',
-    classroomCourses: 'see your Classroom classes',
-    classroomCoursework: 'post Classroom assignments',
-};
-
-const KOREAN_MESSAGES: ExportResultMessages = {
-    driveSuccessTitle: 'Drive 백업 완료',
-    driveSuccessBody: '대화 기록을 Google Drive 폴더에 저장했습니다.',
-    driveAudioDetail: (uploaded, failed) => `오디오 ${uploaded}개는 저장했고, ${failed}개는 저장하지 못했습니다.`,
-    driveFolderAction: 'Drive 폴더 열기',
-    docsSuccessTitle: 'Google Docs 저장 완료',
-    docsSuccessBody: '대화 기록을 새 Google 문서에 저장했습니다.',
-    docsDocumentAction: '문서 열기',
-    classroomSuccessTitle: 'Classroom 제출 완료',
-    classroomSuccessBody: '번역 노트를 수업 과제로 제출했습니다.',
-    failureTitle: '내보내기 실패',
-    failureBody: (target, reason) => `${FAILURE_LABEL_KO[target]}: ${reason}`,
-    localFallbackTitle: '텍스트 파일로만 저장됨',
-    localFallbackSignedOut: 'Google 로그인 상태가 아니어서 Google Docs에 저장하지 못했습니다. 대신 대화 기록을 텍스트 파일로 다운로드했습니다.',
-    localFallbackFailed: (reason) => `Google Docs에 저장하지 못했습니다 (${reason}). 대신 대화 기록을 텍스트 파일로 다운로드했습니다.`,
-    permissionTitle: 'Google 권한이 더 필요합니다',
-    permissionBody: 'Google 권한 화면에서 항목을 모두 체크해 주세요. 다시 연결한 뒤 내보내기를 한 번 더 눌러 주세요.',
-    permissionMissing: (missing) => `빠진 권한: ${missing.map((p) => PERMISSION_LABEL_KO[p]).join(', ')}`,
-    permissionReconnect: '다시 연결',
-    close: '닫기',
-};
-
-const ENGLISH_MESSAGES: ExportResultMessages = {
-    driveSuccessTitle: 'Drive backup complete',
-    driveSuccessBody: 'Your conversation was saved to a Google Drive folder.',
-    driveAudioDetail: (uploaded, failed) => `${uploaded} audio file(s) saved, ${failed} could not be saved.`,
-    driveFolderAction: 'Open Drive folder',
-    docsSuccessTitle: 'Saved to Google Docs',
-    docsSuccessBody: 'Your conversation was saved to a new Google Doc.',
-    docsDocumentAction: 'Open document',
-    classroomSuccessTitle: 'Submitted to Classroom',
-    classroomSuccessBody: 'The translation notes were submitted as coursework.',
-    failureTitle: 'Export failed',
-    failureBody: (target, reason) => `${FAILURE_LABEL_EN[target]}: ${reason}`,
-    localFallbackTitle: 'Saved as a text file only',
-    localFallbackSignedOut: 'You are not signed in to Google, so nothing was saved to Google Docs. Your conversation was downloaded as a text file instead.',
-    localFallbackFailed: (reason) => `Nothing was saved to Google Docs (${reason}). Your conversation was downloaded as a text file instead.`,
-    permissionTitle: 'More Google permissions needed',
-    permissionBody: 'Please tick every item on the Google permission screen. After reconnecting, choose the export again.',
-    permissionMissing: (missing) => `Missing permission: ${missing.map((p) => PERMISSION_LABEL_EN[p]).join(', ')}`,
-    permissionReconnect: 'Reconnect',
-    close: 'Close',
-};
-
-const MESSAGES_BY_LANG: Record<string, ExportResultMessages> = {
-    ko: KOREAN_MESSAGES,
-    en: ENGLISH_MESSAGES,
-};
-
-/**
- * Keep the polished KO/EN copy for the new result surface. For every other
- * existing UI locale, preserve the already-localized export/offline messages
- * from `constants.ts` instead of regressing those users to English (#66).
- * Newly introduced action labels still fall back to English until dedicated
- * translations are added to the shared TranslationMap.
- */
 export const getExportResultMessages = (
-    langCode?: string,
-    existing?: Pick<TranslationMap, 'exportSuccess' | 'offlineMode'>,
+    langCode = 'en',
+    labels?: Pick<TranslationMap, 'screen'>,
 ): ExportResultMessages => {
-    const direct = MESSAGES_BY_LANG[langCode || ''];
-    if (direct || !existing) return direct || ENGLISH_MESSAGES;
-
+    const t = { screen: labels?.screen ?? TRANSLATIONS[langCode]?.screen ?? TRANSLATIONS.en.screen };
+    const failureLabels: Record<ExportFailureTarget, string> = {
+        drive: t.screen.exportDriveFailed,
+        docs: t.screen.exportDocsFailed,
+        classroom: t.screen.exportClassroomFailed,
+        classroomCourses: t.screen.exportCoursesFailed,
+        notebooklm: t.screen.exportNotebookFailed,
+    };
+    const permissionLabels: Record<GooglePermission, string> = {
+        drive: t.screen.exportPermissionDrive,
+        docs: t.screen.exportPermissionDocs,
+        classroomCourses: t.screen.exportPermissionCourses,
+        classroomCoursework: t.screen.exportPermissionCoursework,
+    };
     return {
-        ...ENGLISH_MESSAGES,
-        driveSuccessTitle: 'Google Drive',
-        driveSuccessBody: existing.exportSuccess,
-        docsSuccessTitle: 'Google Docs',
-        docsSuccessBody: existing.exportSuccess,
-        classroomSuccessTitle: 'Google Classroom',
-        classroomSuccessBody: existing.exportSuccess,
-        localFallbackTitle: 'Google Docs',
-        localFallbackSignedOut: existing.offlineMode,
-        localFallbackFailed: (reason) => reason + ' — ' + existing.offlineMode,
+        driveSuccessTitle: t.screen.exportDriveSuccessTitle,
+        driveSuccessBody: t.screen.exportDriveSuccessBody,
+        driveAudioDetail: (uploaded, failed) => t.screen.exportDriveAudioDetail
+            .replace('{uploaded}', String(uploaded)).replace('{failed}', String(failed)),
+        driveFolderAction: t.screen.exportDriveFolderAction,
+        docsSuccessTitle: t.screen.exportDocsSuccessTitle,
+        docsSuccessBody: t.screen.exportDocsSuccessBody,
+        docsDocumentAction: t.screen.exportDocsDocumentAction,
+        classroomSuccessTitle: t.screen.exportClassroomSuccessTitle,
+        classroomSuccessBody: t.screen.exportClassroomSuccessBody,
+        failureTitle: t.screen.exportFailureTitle,
+        failureBody: (target, error) => describeExportError(error, failureLabels[target]),
+        localFallbackTitle: t.screen.exportLocalFallbackTitle,
+        localFallbackSignedOut: t.screen.exportLocalFallbackSignedOut,
+        localFallbackFailed: (error) => t.screen.exportLocalFallbackFailed
+            .replace('{status}', describeExportError(error, '')),
+        permissionTitle: t.screen.exportPermissionTitle,
+        permissionBody: t.screen.exportPermissionBody,
+        permissionMissing: (missing) => t.screen.exportPermissionMissing
+            .replace('{permissions}', missing.map(p => permissionLabels[p]).join(', ')),
+        permissionReconnect: t.screen.exportPermissionReconnect,
+        close: t.screen.exportClose,
     };
 };
 
 export const buildExportFailureResult = (
-    target: ExportTarget,
+    target: ExportFailureTarget,
     error: unknown,
-    messages: ExportResultMessages = ENGLISH_MESSAGES,
+    messages: ExportResultMessages = getExportResultMessages(),
 ): ExportResult => ({
-    target,
+    target: target === 'classroomCourses' ? 'classroom' : target,
     tone: 'error',
     title: messages.failureTitle,
-    message: messages.failureBody(target, describeExportError(error, messages.failureTitle)),
+    message: messages.failureBody(target, error),
 });
 
 /** Nothing was exported: the user has to grant the missing permissions first. */
 export const buildMissingPermissionResult = (
     target: ExportTarget,
     missing: GooglePermission[],
-    messages: ExportResultMessages = ENGLISH_MESSAGES,
+    messages: ExportResultMessages = getExportResultMessages(),
 ): ExportResult => ({
     target,
     tone: 'error',
@@ -239,11 +179,11 @@ export const buildMissingPermissionResult = (
  * it is never opened on the user's behalf (#66).
  */
 export const buildDriveExportResult = (
-    result: DriveBackupResult,
-    messages: ExportResultMessages = ENGLISH_MESSAGES,
+    result: Pick<DriveBackupResult, 'success' | 'folderUrl' | 'audioUploadedCount' | 'audioFailedCount'>,
+    messages: ExportResultMessages = getExportResultMessages(),
 ): ExportResult => {
     if (!result?.success) {
-        return buildExportFailureResult('drive', result?.message, messages);
+        return buildExportFailureResult('drive', undefined, messages);
     }
 
     const folderUrl = buildDriveFolderUrl(result.folderUrl);
@@ -269,11 +209,11 @@ export const buildDriveExportResult = (
  * document must never be sold as a completed export.
  */
 export const buildDocsExportResult = (
-    result: DocsExportResult | null | undefined,
-    messages: ExportResultMessages = ENGLISH_MESSAGES,
+    result: Pick<DocsExportResult, 'success' | 'docId'> | null | undefined,
+    messages: ExportResultMessages = getExportResultMessages(),
 ): ExportResult => {
     if (!result?.success || !result.docId) {
-        return buildExportFailureResult('docs', result?.message, messages);
+        return buildExportFailureResult('docs', undefined, messages);
     }
 
     // Rebuilt from the document id, so a documentUrl coming back from the API
@@ -297,18 +237,18 @@ export const buildDocsExportResult = (
  */
 export const buildDocsLocalFallbackResult = (
     reason: { kind: 'signed-out' } | { kind: 'failed'; error: unknown },
-    messages: ExportResultMessages = ENGLISH_MESSAGES,
+    messages: ExportResultMessages = getExportResultMessages(),
 ): ExportResult => ({
     target: 'docs',
     tone: 'fallback',
     title: messages.localFallbackTitle,
     message: reason.kind === 'signed-out'
         ? messages.localFallbackSignedOut
-        : messages.localFallbackFailed(describeExportError(reason.error, messages.failureTitle)),
+        : messages.localFallbackFailed(reason.error),
 });
 
 export const buildClassroomExportResult = (
-    messages: ExportResultMessages = ENGLISH_MESSAGES,
+    messages: ExportResultMessages = getExportResultMessages(),
 ): ExportResult => ({
     target: 'classroom',
     tone: 'success',

@@ -74,7 +74,6 @@ const BottomControls: React.FC<BottomControlsProps> = ({
     micRestricted,
     handRaiseStatus,
     isHost,
-    uiLangCode,
     onTextSubmit,
     onTextInputOpenChange,
 }) => {
@@ -131,6 +130,7 @@ const BottomControls: React.FC<BottomControlsProps> = ({
                         <div className="flex items-center gap-2 max-w-2xl mx-auto">
                             <input
                                 id="translation-input"
+                            dir="auto"
                                 name="translationInput"
                                 ref={inputRef}
                                 type="text"
@@ -164,28 +164,28 @@ const BottomControls: React.FC<BottomControlsProps> = ({
                     <button
                         onClick={() => setIsAutoPlay(!isAutoPlay)}
                         aria-pressed={isAutoPlay}
-                        className={`flex flex-col items-center gap-1 transition-all active:scale-90 hover:scale-105 group cursor-pointer hover:text-indigo-600 ${isAutoPlay ? 'text-indigo-600' : 'text-gray-600'
+                        className={`flex min-w-0 flex-col items-center gap-1 transition-all active:scale-90 hover:scale-105 group cursor-pointer hover:text-indigo-600 ${isAutoPlay ? 'text-indigo-600' : 'text-gray-600'
                             }`}
-                        title={isAutoPlay ? (uiLangCode === 'ko' ? '자동 읽기 끄기' : 'Turn off auto-play') : (uiLangCode === 'ko' ? '자동 읽기 켜기' : 'Turn on auto-play')}
+                        title={isAutoPlay ? t.screen.readOff : t.screen.readOn}
                     >
                         <div className={`p-2 rounded-xl transition-all group-hover:bg-indigo-50 ${isAutoPlay ? 'bg-indigo-50 shadow-sm' : 'bg-transparent'}`}>
                             <SpeakerIcon />
                         </div>
-                        <span className="text-xs font-bold tracking-tighter text-center leading-tight break-keep">{t.autoPlay}</span>
+                        <span className="text-xs font-bold tracking-tighter text-center max-w-full leading-tight break-keep wrap-anywhere">{t.autoPlay}</span>
                     </button>
 
                     {!interviewMode && (
                         <button
                             onClick={() => setIsScrollLocked(!isScrollLocked)}
                             aria-pressed={!isScrollLocked}
-                            className={`flex flex-col items-center gap-1 transition-all active:scale-90 hover:scale-105 group cursor-pointer hover:text-indigo-600 ${!isScrollLocked ? 'text-indigo-600' : 'text-gray-600'
+                            className={`flex min-w-0 flex-col items-center gap-1 transition-all active:scale-90 hover:scale-105 group cursor-pointer hover:text-indigo-600 ${!isScrollLocked ? 'text-indigo-600' : 'text-gray-600'
                                 }`}
-                            title={isScrollLocked ? (uiLangCode === 'ko' ? '자동 스크롤 켜기' : 'Enable auto-scroll') : (uiLangCode === 'ko' ? '자동 스크롤 끄기' : 'Disable auto-scroll')}
+                            title={isScrollLocked ? t.screen.scrollOn : t.screen.scrollOff}
                         >
                             <div className={`p-2 rounded-xl transition-all group-hover:bg-indigo-50 ${!isScrollLocked ? 'bg-indigo-50 shadow-sm' : 'bg-transparent'}`}>
                                 <ScrollFollowIcon />
                             </div>
-                            <span className="text-xs font-bold tracking-tighter text-center leading-tight break-keep">{t.autoScroll || '자동스크롤'}</span>
+                            <span className="text-xs font-bold tracking-tighter text-center max-w-full leading-tight break-keep wrap-anywhere">{t.autoScroll}</span>
                         </button>
                     )}
                 </div>
@@ -203,10 +203,10 @@ const BottomControls: React.FC<BottomControlsProps> = ({
                             }`}
                         disabled={isMicDisabled}
                         title={isMicDisabled
-                            ? '발언권이 제한되었습니다.'
+                            ? t.screen.micRestricted
                             : (status === ConnectionStatus.CONNECTED
-                                ? (uiLangCode === 'ko' ? '마이크 끄기' : 'Turn off mic')
-                                : (uiLangCode === 'ko' ? '마이크 켜기' : 'Turn on mic'))}
+                                ? t.screen.micOff
+                                : t.screen.micOn)}
                     >
                         <div className="scale-125">
                             {status === ConnectionStatus.CONNECTING ? (
@@ -254,25 +254,25 @@ const BottomControls: React.FC<BottomControlsProps> = ({
                 <div className="flex justify-around items-center gap-x-1 min-w-0">
                     <button
                         onClick={playAll}
-                        className="flex flex-col items-center gap-1 text-gray-600 transition-all active:scale-90 hover:scale-105 hover:text-indigo-600 group cursor-pointer"
-                        title={uiLangCode === 'ko' ? '전체 음성 재생' : 'Play all history'}
+                        className="flex min-w-0 flex-col items-center gap-1 text-gray-600 transition-all active:scale-90 hover:scale-105 hover:text-indigo-600 group cursor-pointer"
+                        title={t.screen.playHistory}
                     >
                         <div className="p-2 rounded-xl group-hover:bg-indigo-50 transition-all">
                             <PlayAllIcon />
                         </div>
-                        <span className="text-xs font-bold tracking-tighter text-center leading-tight break-keep">{t.playAll}</span>
+                        <span className="text-xs font-bold tracking-tighter text-center max-w-full leading-tight break-keep wrap-anywhere">{t.playAll}</span>
                     </button>
 
                     <button
                         onClick={() => interviewMode ? onOpenInterviewImage?.() : setIsCameraOpen(true)}
-                        className="flex flex-col items-center gap-1 text-gray-600 transition-all active:scale-90 hover:scale-105 hover:text-emerald-600 group cursor-pointer"
-                        title={interviewMode ? (uiLangCode === 'ko' ? '이미지에서 질문 읽기' : 'Read interview image') : (uiLangCode === 'ko' ? '칠판/노트 촬영 및 번역' : 'Capture & Translate notes')}
+                        className="flex min-w-0 flex-col items-center gap-1 text-gray-600 transition-all active:scale-90 hover:scale-105 hover:text-emerald-600 group cursor-pointer"
+                        title={interviewMode ? t.screen.readImage : t.screen.captureNotes}
                     >
                         <div className="p-2 rounded-xl group-hover:bg-emerald-50 transition-all">
                             <CameraIcon />
                         </div>
-                        <span className="text-xs font-bold tracking-tighter text-center leading-tight break-keep">
-                            {interviewMode ? (uiLangCode === 'ko' ? '이미지' : 'Image') : (uiLangCode === 'jp' ? '撮影' : t.visionButton)}
+                        <span className="text-xs font-bold tracking-tighter text-center max-w-full leading-tight break-keep wrap-anywhere">
+                            {interviewMode ? t.screen.image : t.visionButton}
                         </span>
                     </button>
                 </div>

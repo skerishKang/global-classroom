@@ -457,7 +457,7 @@ test('실패·429 안내·다시 시도를 결과와 분리하고 실패는 기�
         if (attempt === 2) {
             await route.fulfill({
                 status: 429, contentType: 'application/json',
-                body: JSON.stringify({ error: 'AI 기능 사용량이 일시적으로 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.' }),
+                body: JSON.stringify({ error: 'private upstream 429 message' }),
             });
             return;
         }
@@ -479,6 +479,7 @@ test('실패·429 안내·다시 시도를 결과와 분리하고 실패는 기�
     await page.getByTestId('summary-close').click();
     await expect(summaryDialog(page)).toHaveCount(0);
     await summarizeButton(page).click();
+    await expect(page.getByTestId('summary-error')).not.toContainText('private upstream');
     await expect(page.getByTestId('summary-error')).toContainText('AI 기능 사용량이 일시적으로 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.');
     await expect.poll(() => calls.length).toBe(2);
     await expect(page.getByTestId('summary-copy')).toHaveCount(0);

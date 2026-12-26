@@ -95,15 +95,15 @@ const SummaryModal: React.FC<SummaryModalProps> = ({
 
     if (!isOpen) return null;
 
-    const closeLabel = t.summaryClose || '닫기';
+    const closeLabel = t.summaryClose;
 
     const handleCopy = async () => {
         const text = summaryPlainText(blocks);
         try {
             await navigator.clipboard.writeText(text);
-            enqueueToast(t.summaryCopied || '요약을 복사했습니다.', 'success');
+            enqueueToast(t.summaryCopied, 'success');
         } catch {
-            enqueueToast(t.summaryCopyFailed || '복사에 실패했습니다.', 'error');
+            enqueueToast(t.summaryCopyFailed, 'error');
         }
     };
 
@@ -119,9 +119,9 @@ const SummaryModal: React.FC<SummaryModalProps> = ({
             anchor.click();
             document.body.removeChild(anchor);
             setTimeout(() => URL.revokeObjectURL(url), 1000);
-            enqueueToast(t.summarySaved || '요약을 파일로 저장했습니다.', 'success');
+            enqueueToast(t.summarySaved, 'success');
         } catch {
-            enqueueToast(t.summarySaveFailed || '파일 저장에 실패했습니다.', 'error');
+            enqueueToast(t.summarySaveFailed, 'error');
         }
     };
 
@@ -142,27 +142,27 @@ const SummaryModal: React.FC<SummaryModalProps> = ({
                         data-testid="summary-close"
                         aria-label={closeLabel}
                         title={closeLabel}
-                        className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white text-indigo-700 shadow-sm transition-all hover:bg-indigo-50 active:scale-95"
+                        className="absolute end-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white text-indigo-700 shadow-sm transition-all hover:bg-indigo-50 active:scale-95"
                     >
                         <span aria-hidden="true" className="text-lg font-black leading-none">✕</span>
                     </button>
                     <h2 id={titleId} className="flex items-center gap-2 break-keep text-xl font-black">
-                        <span aria-hidden="true">✨</span> {t.summaryTitle || '대화 요약 리포트'}
+                        <span aria-hidden="true">✨</span> {t.summaryTitle}
                     </h2>
-                    <p className="mt-1 text-xs font-medium text-white">{t.summarySubtitle || 'AI가 분석한 핵심 내용입니다.'}</p>
+                    <p className="mt-1 text-xs font-medium text-white">{t.summarySubtitle}</p>
                 </div>
 
                 <div data-testid="summary-body" className="min-h-0 flex-1 overflow-y-auto bg-slate-50 p-5 sm:p-6">
                     {status === 'loading' ? (
                         <div data-testid="summary-loading" className="flex flex-col items-center justify-center gap-3 py-12 text-center">
                             <div className="h-12 w-12 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" aria-hidden="true"></div>
-                            <p className="text-sm font-bold text-gray-700">{t.summaryLoading || 'AI가 대화를 분석 중입니다...'}</p>
-                            <p className="text-xs font-medium text-gray-600">{t.summaryWaitHint || '보통 15~20초 걸립니다'}</p>
+                            <p className="text-sm font-bold text-gray-700">{t.summaryLoading}</p>
+                            <p className="text-xs font-medium text-gray-600">{t.summaryWaitHint}</p>
                         </div>
                     ) : status === 'error' ? (
                         <div data-testid="summary-error" role="alert" className="flex flex-col items-center justify-center gap-4 py-10 text-center">
                             <p className="break-keep text-sm font-bold leading-relaxed text-red-700">
-                                {errorMessage || t.summaryFailed || '요약에 실패했습니다. 잠시 후 다시 시도해 주세요.'}
+                                {errorMessage || t.summaryFailed}
                             </p>
                             <button
                                 type="button"
@@ -170,14 +170,14 @@ const SummaryModal: React.FC<SummaryModalProps> = ({
                                 data-testid="summary-retry"
                                 className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-indigo-600 px-6 text-sm font-black text-white shadow-lg shadow-indigo-100 transition-all hover:bg-indigo-700 active:scale-95"
                             >
-                                {t.summaryRetry || '다시 시도'}
+                                {t.summaryRetry}
                             </button>
                         </div>
                     ) : hasContent ? (
                         <SummaryContent blocks={blocks} />
                     ) : (
                         <div className="break-keep py-12 text-center text-sm font-bold text-gray-600">
-                            {t.summaryInsufficient || '분석할 대화 내용이 충분하지 않습니다.'}
+                            {t.summaryInsufficient}
                         </div>
                     )}
                 </div>
@@ -191,7 +191,7 @@ const SummaryModal: React.FC<SummaryModalProps> = ({
                                 data-testid="summary-regenerate"
                                 className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-indigo-200 bg-white px-4 text-sm font-black text-indigo-700 transition-all hover:bg-indigo-50 active:scale-95"
                             >
-                                {t.summaryRegenerate || '다시 요약'}
+                                {t.summaryRegenerate}
                             </button>
                             <button
                                 type="button"
@@ -199,7 +199,7 @@ const SummaryModal: React.FC<SummaryModalProps> = ({
                                 data-testid="summary-copy"
                                 className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-indigo-200 bg-white px-4 text-sm font-black text-indigo-700 transition-all hover:bg-indigo-50 active:scale-95"
                             >
-                                {t.summaryCopy || '복사'}
+                                {t.summaryCopy}
                             </button>
                             <button
                                 type="button"
@@ -207,7 +207,7 @@ const SummaryModal: React.FC<SummaryModalProps> = ({
                                 data-testid="summary-save"
                                 className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-indigo-200 bg-white px-4 text-sm font-black text-indigo-700 transition-all hover:bg-indigo-50 active:scale-95"
                             >
-                                {t.summarySave || '파일로 저장'}
+                                {t.summarySave}
                             </button>
                         </>
                     )}

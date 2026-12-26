@@ -1,3 +1,4 @@
+import { TRANSLATIONS } from '../../constants';
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -40,10 +41,11 @@ describe('#130 interview focus mode wiring', () => {
     expect(listSource).toContain('interview-focus-toggle');
     expect(listSource).toContain('aria-pressed={focusMode}');
     // ko/en accessibility labels for both states.
-    expect(listSource).toContain('집중 모드 켜기');
-    expect(listSource).toContain('집중 모드 끄기');
-    expect(listSource).toContain('Enter focus mode');
-    expect(listSource).toContain('Exit focus mode');
+    expect(listSource).toContain('focusMode ? t.screen.cardExitFocus : t.screen.cardEnterFocus');
+    expect(TRANSLATIONS.ko.screen.cardEnterFocus).toBe('집중 모드 켜기');
+    expect(TRANSLATIONS.ko.screen.cardExitFocus).toBe('집중 모드 끄기');
+    expect(TRANSLATIONS.en.screen.cardEnterFocus).toBe('Enter focus mode');
+    expect(TRANSLATIONS.en.screen.cardExitFocus).toBe('Exit focus mode');
     // The auto-expand bar hides in focus mode; its state/logic do not change.
     expect(listSource).toContain('interviewMode && !focusMode && onAnswerAutoExpandChange');
     // Height-only change re-pins a following pane via the follow effect deps.

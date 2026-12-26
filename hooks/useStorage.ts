@@ -1,7 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import { listDriveSessions, restoreDriveSession } from '../utils/googleWorkspace';
 import { DriveRestoreResult } from '../utils/googleWorkspace';
-import { ConversationItem } from '../types';
+import { ConversationItem, TranslationMap } from '../types';
+import { TRANSLATIONS } from '../constants';
 
 /**
  * The restore branch extracted so the caller contract is unit-testable (#35):
@@ -13,24 +14,30 @@ export function applyRestoreResult(
     result: DriveRestoreResult,
     setHistory: React.Dispatch<React.SetStateAction<ConversationItem[]>>,
     enqueueToast: (message: string, type?: 'success' | 'error' | 'info' | 'warning') => void,
+    t: TranslationMap = TRANSLATIONS.ko,
 ): boolean {
     if (result.success) {
         setHistory(result.history);
-        enqueueToast(result.message || '성공적으로 복원되었습니다.', 'success');
+        const message = result.notice === 'missingManifest' ? t.screen.restoreNoManifest
+            : result.notice === 'audio' ? t.screen.restoreAudio : t.screen.restoreText;
+        enqueueToast(message, 'success');
         return true;
     }
-    enqueueToast(`복원 실패: ${result.message}`, 'error');
+    const message = result.notice === 'missingTranscript' ? t.screen.restoreMissing
+        : result.notice === 'invalidTranscript' ? t.screen.restoreInvalid : t.screen.restoreFailed;
+    enqueueToast(message, 'error');
     return false;
 }
 
 interface UseStorageProps {
+    t: TranslationMap;
     accessToken: string | null;
     setHistory: React.Dispatch<React.SetStateAction<ConversationItem[]>>;
     setCurrentSessionId: (id: string) => void;
     enqueueToast: (message: string, type?: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
-export function useStorage({ accessToken, setHistory, setCurrentSessionId, enqueueToast }: UseStorageProps) {
+export function useStorage({ t, accessToken, setHistory, setCurrentSessionId, enqueueToast }: UseStorageProps) {
     const [driveSessions, setDriveSessions] = useState<any[]>([]);
     const [isLoadingDriveSessions, setIsLoadingDriveSessions] = useState(false);
     const [selectedDriveSessionId, setSelectedDriveSessionId] = useState('');
@@ -62,17 +69,17 @@ export function useStorage({ accessToken, setHistory, setCurrentSessionId, enque
     const handleRestoreFromDrive = async (includeAudio: boolean) => {
         if (!accessToken || !selectedDriveSessionId) return;
         setIsRestoringDriveSession(true);
-        setDriveRestoreMessage('복원 중...');
+        setDriveRestoreMessage(t.dialogs.historyRestoring);
         try {
             const result = await restoreDriveSession(accessToken, selectedDriveSessionId, includeAudio);
             // Discriminated contract (#35): applyRestoreResult only replaces
             // history after success; a failure keeps the current conversation.
-            if (applyRestoreResult(result, setHistory, enqueueToast)) {
+            if (applyRestoreResult(result, setHistory, enqueueToast, t)) {
                 setIsHistoryModalOpen(false);
             }
         } catch (e) {
             console.error(e);
-            enqueueToast('복원 중 오류가 발생했습니다.', 'error');
+            enqueueToast(t.screen.restoreFailed, 'error');
         } finally {
             setIsRestoringDriveSession(false);
             setDriveRestoreMessage('');

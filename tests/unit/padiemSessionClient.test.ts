@@ -1,3 +1,4 @@
+import { TRANSLATIONS } from '../../constants';
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -129,11 +130,16 @@ describe('sign-in wiring', () => {
   });
 
   it('has every sign-in string in every UI language, and no leftover guest strings', () => {
-    const source = read('constants.ts');
+    const maps = Object.values(TRANSLATIONS);
+    expect(maps).toHaveLength(16);
     for (const key of ['loginRetry', 'loginErrorInvalidState', 'loginErrorDenied', 'loginErrorUnavailable', 'loginModalTitle', 'loginGoogle', 'loginGoogleDesc']) {
-      expect(source.match(new RegExp(`^    ${key}:`, 'gm')), key).toHaveLength(9);
+      for (const map of maps) {
+        expect(Object.hasOwn(map, key), key).toBe(true);
+        expect(map[key as keyof typeof map], key).toMatch(/\S/);
+      }
     }
-    expect(source).not.toMatch(/loginGuest/);
+    for (const map of maps) expect(map).not.toHaveProperty('loginGuest');
+    expect(read('constants.ts')).not.toMatch(/loginGuest/);
     expect(read('types.ts')).not.toMatch(/loginGuest/);
   });
 });

@@ -73,11 +73,11 @@ const AppHeader: React.FC<AppHeaderProps> = ({
         <header className={`${guestInterview ? 'max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] max-lg:items-center max-lg:gap-x-1 max-lg:gap-y-2' : ''} bg-white/80 backdrop-blur-md px-2 pt-1.5 pb-2 sm:px-3 lg:pb-1.5 shadow-sm z-40 border-b border-gray-100 shrink-0`}>
             <div className={guestInterview ? 'contents lg:flex lg:items-center lg:justify-between lg:mb-1.5' : 'flex flex-wrap items-center justify-between gap-1 mb-2 lg:mb-1.5'}>
                 <ServiceBrand
-                    title={interviewMode ? (uiLangCode === 'ko' ? 'AI 인터뷰 통역' : h.interview) : t.appTitle}
+                    title={interviewMode ? t.screen.interviewTitle : t.appTitle}
                     subtitle={t.subtitle}
                 />
 
-                <div className={guestInterview ? 'contents lg:flex lg:items-center lg:gap-2' : 'ml-auto flex flex-wrap items-center justify-end gap-1 sm:gap-2'}>
+                <div className={guestInterview ? 'contents lg:flex lg:items-center lg:gap-2' : 'ms-auto flex flex-wrap items-center justify-end gap-1 sm:gap-2'}>
                     <LanguageChoice
                         label={h.uiLanguage}
                         value={uiLangCode}
@@ -153,7 +153,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                             </button>
 
                             {isProfileMenuOpen && (
-                                <div data-testid="profile-menu" className="absolute right-0 mt-2 w-56 max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 animate-in fade-in zoom-in duration-200 z-[100]">
+                                <div data-testid="profile-menu" className="absolute end-0 mt-2 w-56 max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 animate-in fade-in zoom-in duration-200 z-[100]">
                                     <div className="px-4 py-3 border-b border-gray-50 mb-1">
                                         <p className="text-xs font-bold text-gray-900 truncate">{user.displayName || user.email || 'PADIEM'}</p>
                                         <p className="text-xs text-gray-600 truncate mt-0.5">{user.email}</p>
@@ -165,7 +165,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                             setIsProfileMenuOpen(false);
                                             onNewConversation?.();
                                         }}
-                                        className="w-full text-left px-4 py-3 hover:bg-gray-50 flex items-center gap-3 text-sm text-gray-700 font-medium border-b border-gray-50"
+                                        className="w-full text-start px-4 py-3 hover:bg-gray-50 flex items-center gap-3 text-sm text-gray-700 font-medium border-b border-gray-50"
                                     >
                                         <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
@@ -178,7 +178,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                             setIsProfileMenuOpen(false);
                                             setIsHistoryModalOpen(true);
                                         }}
-                                        className="w-full text-left px-4 py-3 hover:bg-gray-50 flex items-center gap-3 text-sm text-gray-700 font-medium border-b border-gray-50"
+                                        className="w-full text-start px-4 py-3 hover:bg-gray-50 flex items-center gap-3 text-sm text-gray-700 font-medium border-b border-gray-50"
                                     >
                                         <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -191,7 +191,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                             setIsProfileMenuOpen(false);
                                             setIsSettingsModalOpen(true);
                                         }}
-                                        className="w-full text-left px-4 py-3 hover:bg-gray-50 flex items-center gap-3 text-sm text-gray-700 font-medium border-b border-gray-50"
+                                        className="w-full text-start px-4 py-3 hover:bg-gray-50 flex items-center gap-3 text-sm text-gray-700 font-medium border-b border-gray-50"
                                     >
                                         <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -206,7 +206,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                                 setIsProfileMenuOpen(false);
                                                 setIsAdminPanelOpen(true);
                                             }}
-                                            className="w-full text-left px-4 py-3 hover:bg-gray-50 flex items-center gap-3 text-sm text-gray-700 font-medium border-b border-gray-50"
+                                            className="w-full text-start px-4 py-3 hover:bg-gray-50 flex items-center gap-3 text-sm text-gray-700 font-medium border-b border-gray-50"
                                         >
                                             <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622C17.176 19.29 21 14.59 21 9c0-1.042-.133-2.052-.382-3.016z" />
@@ -220,7 +220,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                                             setIsProfileMenuOpen(false);
                                             handleLogout();
                                         }}
-                                        className="w-full text-left px-4 py-3 hover:bg-gray-50 flex items-center gap-3 text-sm text-gray-700 font-medium"
+                                        className="w-full text-start px-4 py-3 hover:bg-gray-50 flex items-center gap-3 text-sm text-gray-700 font-medium"
                                     >
                                         <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
@@ -234,7 +234,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                         <button
                             onClick={requestLogin}
                             data-testid="login"
-                            className="min-h-11 min-w-11 whitespace-nowrap rounded-full bg-indigo-600 px-1 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 min-[390px]:px-2 lg:min-h-10 lg:px-4"
+                            className="min-h-11 min-w-11 max-w-[4.25rem] min-[420px]:max-w-none wrap-anywhere rounded-full bg-indigo-600 px-1 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 min-[390px]:px-2 lg:min-h-10 lg:px-4"
                             title={t.loginModalTitle}
                         >
                             {t.loginModalTitle}
@@ -265,7 +265,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                     <button
                         onClick={handleSummarize}
                         className={`${toolClass} border-indigo-100 bg-indigo-50 text-indigo-700`}
-                        title={`AI ${h.summary}`}
+                        title={t.screen.summaryTip}
                         aria-label={h.summary}
                     >
                         <SparklesIcon />

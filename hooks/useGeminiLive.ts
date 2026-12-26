@@ -1,7 +1,9 @@
 import { useState, useRef, useCallback } from 'react';
 import { GoogleGenAI, Modality } from '@google/genai';
-import { AudioInputMode, ConnectionStatus, Language } from '../types';
-import { captureAudioInput, describeAudioInputError, type CapturedAudioInput } from '../utils/inputSource';
+import { AudioInputMode, ConnectionStatus, Language, type TranslationMap } from '../types';
+import { captureAudioInput, type CapturedAudioInput } from '../utils/inputSource';
+import { classifyInterviewIssue } from '../utils/interviewIssue';
+import { speechIssueText, type SpeechMessage, type SpeechReason } from '../utils/speechIssue';
 import { float32ToInt16, arrayBufferToBase64, base64ToUint8Array, decodeAudioData, pcm16Base64ToWavBlob } from '../utils/audioUtils';
 import {
     LIVE_TRANSCRIBE_MODEL,
@@ -14,6 +16,7 @@ import {
 } from '../utils/liveTranscriptTurn';
 
 interface UseGeminiLiveProps {
+    t: TranslationMap;
     langInput: Language;
     onTranscriptReceived: (text: string, isFinal: boolean) => void;
     onAudioReceived: (base64: string) => void;
@@ -43,19 +46,30 @@ export function buildGlobalTranscribeConfig(languageCode: string) {
     };
 }
 
+class RecordingError extends Error {
+    constructor(readonly reason: 'speechReadFailed' | 'speechNoTranscript') {
+        super(reason);
+    }
+}
+
+function recordingIssue(error: unknown): SpeechReason {
+    if (error instanceof RecordingError) return error.reason;
+    return classifyInterviewIssue(error, error instanceof TypeError ? 'connect' : 'other');
+}
+
 function blobToDataUrl(blob: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(reader.error || new Error('오디오를 읽지 못했습니다.'));
+        reader.onerror = () => reject(new RecordingError('speechReadFailed'));
         reader.readAsDataURL(blob);
     });
 }
 
-export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived, postApi, settings }: UseGeminiLiveProps) {
+export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioReceived, postApi, settings }: UseGeminiLiveProps) {
     const [status, setStatus] = useState<ConnectionStatus>(ConnectionStatus.DISCONNECTED);
     const [isMicOn, setIsMicOn] = useState(false);
-    const [errorMessage, setErrorMessage] = useState('');
+    const [speechMessage, setSpeechMessage] = useState<SpeechMessage>('');
     const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
     const [isRecordingOriginal, setIsRecordingOriginal] = useState(false);
 
@@ -184,7 +198,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
         setStatus(ConnectionStatus.ERROR);
         cleanupAudio();
         stopOriginalRecording();
-        setErrorMessage('화면 공유가 종료되어 통역을 중단했습니다.');
+        setSpeechMessage('speechShareEnded');
     }, [cleanupAudio, stopOriginalRecording]);
 
     // 사용자 제스처 시점에 오디오 컨텍스트를 깨워 자동재생 차단을 피함
@@ -239,7 +253,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
             language: langInput.code === 'auto' ? 'auto' : langInput.code,
         });
         if (typeof data?.text !== 'string') {
-            throw new Error('Groq STT가 전사 텍스트를 반환하지 않았습니다.');
+            throw new RecordingError('speechNoTranscript');
         }
         return data.text.trim();
     }, [langInput.code, postApi]);
@@ -279,7 +293,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
             fallbackChunksRef.current = [];
             setStatus(ConnectionStatus.CONNECTED);
             setIsMicOn(true);
-            setErrorMessage('Gemini 실시간 전사를 사용할 수 없어 Groq STT로 자동 전환했습니다.');
+            setSpeechMessage('speechRecordedActive');
 
             recorder.ondataavailable = (event) => {
                 if (event.data.size > 0) fallbackChunksRef.current.push(event.data);
@@ -308,7 +322,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
                     const transcript = await postGroqTranscribe(blob);
                     if (transcript) onTranscriptReceived(transcript, true);
                 } catch (error) {
-                    setErrorMessage(`Groq STT 오류: ${error instanceof Error ? error.message : String(error)}`);
+                    setSpeechMessage(recordingIssue(error));
                 }
 
                 if (geminiMicDesiredRef.current) {
@@ -338,7 +352,8 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
             fallbackActiveRef.current = false;
             setStatus(ConnectionStatus.ERROR);
             setIsMicOn(false);
-            setErrorMessage(`마이크 fallback을 시작하지 못했습니다: ${error instanceof Error ? error.message : String(error)}`);
+            const issue = classifyInterviewIssue(error, 'mic');
+            setSpeechMessage(issue === 'interviewOther' ? 'speechMicStartFailed' : issue);
         }
     }, [onTranscriptReceived, postGroqTranscribe, startOriginalRecording]);
 
@@ -365,7 +380,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
             recognition.onstart = () => {
                 setStatus(ConnectionStatus.CONNECTED);
                 setIsMicOn(true);
-                setErrorMessage('Gemini 실시간 전사를 사용할 수 없어 브라우저 STT로 자동 전환했습니다.');
+                setSpeechMessage('speechBrowserActive');
             };
 
             recognition.onresult = (event: any) => {
@@ -396,7 +411,9 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
                     fallbackActiveRef.current = false;
                     void startGroqFallback();
                 } else {
-                    setErrorMessage(`브라우저 음성 인식 오류: ${code}`);
+                    setSpeechMessage(code === 'no-speech' ? 'speechNoSpeech'
+                        : code === 'aborted' ? 'speechRecognitionAborted'
+                        : classifyInterviewIssue(event, 'mic'));
                 }
             };
 
@@ -418,7 +435,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
         runRecognition();
     }, [langInput.code, onTranscriptReceived, startGroqFallback]);
 
-    const beginFallback = useCallback((reason: string) => {
+    const beginFallback = useCallback((reason: SpeechReason) => {
         if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
         if ((settings.audioInputMode ?? 'mic') !== 'mic') {
             // fallback은 마이크를 다시 잡는다. 시스템 소리 입력에서는 다른 소리를
@@ -428,7 +445,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
             setStatus(ConnectionStatus.ERROR);
             cleanupAudio();
             stopOriginalRecording();
-            setErrorMessage(`${reason} 시스템 소리 입력은 fallback을 지원하지 않아 통역을 중단했습니다.`);
+            setSpeechMessage({ reason, action: 'speechSystemStopped' });
             return;
         }
         // Suppress the Live onclose callback while we deliberately tear down
@@ -438,13 +455,13 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
         cleanupAudio();
         isGeminiConnectingRef.current = false;
         geminiMicDesiredRef.current = true;
-        setErrorMessage(reason);
+        setSpeechMessage({ reason, action: 'speechSwitching' });
         startBrowserFallback();
     }, [cleanupAudio, settings.audioInputMode, startBrowserFallback, stopOriginalRecording]);
 
     const recoverTurnWithGroq = useCallback(async () => {
         if (currentTurnPcmBytesRef.current <= 0) {
-            beginFallback('Gemini가 받아쓰기 결과를 반환하지 않아 fallback으로 전환합니다.');
+            beginFallback('speechNoTranscript');
             return;
         }
 
@@ -466,10 +483,13 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
                 return;
             }
         } catch (error) {
-            console.warn('Global voice recovery transcription failed', error);
+            const issue = recordingIssue(error);
+            console.warn('Global voice recovery transcription failed', issue);
+            beginFallback(issue === 'interviewOther' ? 'speechNoTranscript' : issue);
+            return;
         }
 
-        beginFallback('Gemini 전사가 비어 있어 브라우저/Groq STT로 자동 전환합니다.');
+        beginFallback('speechNoTranscript');
     }, [beginFallback, onTranscriptReceived, postGroqTranscribe, clearTurnAudio]);
 
     const connectToGemini = useCallback(async (opts?: { isRetry?: boolean }) => {
@@ -479,7 +499,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
         try {
             const isRetry = opts?.isRetry === true;
             if (!isRetry) {
-                setErrorMessage('');
+                setSpeechMessage('');
                 geminiMicDesiredRef.current = true;
                 geminiReconnectAttemptRef.current = 0;
             }
@@ -510,7 +530,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
             if (!tokenData?.token) {
                 setStatus(ConnectionStatus.ERROR);
                 setIsMicOn(false);
-                setErrorMessage('토큰 발급 실패');
+                setSpeechMessage('speechTokenFailed');
                 geminiMicDesiredRef.current = false;
                 if (isCurrentAttempt()) isGeminiConnectingRef.current = false;
                 return;
@@ -548,7 +568,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
                         const session = await sessionPromise;
                         console.log('[DEBUG] Session object keys:', Object.keys(session || {}));
                         console.log('[DEBUG] sendRealtimeInput type:', typeof session?.sendRealtimeInput);
-                        setErrorMessage('');
+                        setSpeechMessage('');
                         geminiReconnectAttemptRef.current = 0;
                         setStatus(ConnectionStatus.CONNECTED);
                         setIsMicOn(true);
@@ -567,7 +587,8 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
                             setIsMicOn(false);
                             setStatus(ConnectionStatus.ERROR);
                             isGeminiConnectingRef.current = false;
-                            setErrorMessage(describeAudioInputError(captureError));
+                            const issue = classifyInterviewIssue(captureError, settings.audioInputMode ?? 'mic');
+                            setSpeechMessage(issue === 'interviewOther' ? 'speechInputFailed' : issue);
                             cleanupAudio();
                             return;
                         }
@@ -620,8 +641,9 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
                                         setStatus(ConnectionStatus.CONNECTED);
                                     }
                                 } catch (err) {
-                                    console.error('Gemini send error:', err);
-                                    setErrorMessage('음성 전송 중 오류가 발생했습니다.');
+                                    const issue = classifyInterviewIssue(err);
+                                    console.error('Audio send error:', issue);
+                                    setSpeechMessage(issue === 'interviewOther' ? 'speechSendFailed' : issue);
                                     setStatus(ConnectionStatus.ERROR);
                                 }
                             }
@@ -657,20 +679,18 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
                         // the bounded PCM buffer instead of silently dropping it.
                         if (turn.recover) await recoverTurnWithGroq();
                     },
-                    onerror: (err: any) => {
-                        console.error('Gemini transcription session error:', err);
+                    onerror: (err: unknown) => {
+                        const issue = classifyInterviewIssue(err);
+                        console.error('Transcription session error:', issue);
                         if (isCurrentAttempt() && geminiMicDesiredRef.current) {
-                            beginFallback(
-                                `Gemini 실시간 전사 오류로 fallback을 사용합니다: ${err?.message || String(err)}`
-                            );
+                            beginFallback(issue === 'interviewOther' ? 'speechLiveError' : issue);
                         }
                     },
-                    onclose: (reason: any) => {
-                        console.log('Gemini transcription session closed:', reason);
+                    onclose: (reason: unknown) => {
+                        const issue = classifyInterviewIssue(reason);
+                        console.log('Transcription session closed:', issue);
                         if (isCurrentAttempt() && geminiMicDesiredRef.current) {
-                            beginFallback(
-                                `Gemini 실시간 전사 연결이 종료되어 fallback을 사용합니다: ${reason?.reason || 'connection closed'}`
-                            );
+                            beginFallback(issue === 'interviewOther' ? 'speechLiveClosed' : issue);
                         }
                     }
                 },
@@ -679,12 +699,11 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
             sessionPromiseRef.current = sessionPromise;
 
         } catch (err) {
-            console.error('Gemini transcription connection failed:', err);
+            const issue = classifyInterviewIssue(err, 'connect');
+            console.error('Transcription connection failed:', issue);
             if (isCurrentAttempt() && geminiMicDesiredRef.current) {
                 isGeminiConnectingRef.current = false;
-                beginFallback(
-                    `Gemini 실시간 전사를 시작하지 못해 fallback을 사용합니다: ${err instanceof Error ? err.message : String(err)}`
-                );
+                beginFallback(issue === 'interviewOther' ? 'speechLiveError' : issue);
             }
         }
     }, [
@@ -759,7 +778,7 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
     return {
         status,
         isMicOn,
-        errorMessage,
+        errorMessage: speechIssueText(speechMessage, t),
         analyser,
         isRecordingOriginal,
         connectToGemini,
@@ -768,6 +787,6 @@ export function useGeminiLive({ langInput, onTranscriptReceived, onAudioReceived
         playPCM,
         stopPCM,
         ensureAudioContext,
-        setErrorMessage
+        setErrorMessage: setSpeechMessage
     };
 }

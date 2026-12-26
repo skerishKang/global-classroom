@@ -11,6 +11,13 @@ const expected = {
     fr: ['Classe mondiale', 'Entretien', 'Dictée', 'Détecter la langue', 'Fermer'],
     de: ['Globale Klasse', 'Interview', 'Diktat', 'Sprache erkennen', 'Schließen'],
     ru: ['Глобальный класс', 'Интервью', 'Диктовка', 'Определить язык', 'Закрыть'],
+    th: ['ห้องเรียนสากล', 'สัมภาษณ์', 'ถอดเสียง', 'ตรวจหาภาษา', 'ปิด'],
+    id: ['Kelas global', 'Wawancara', 'Transkripsi', 'Deteksi bahasa', 'Tutup'],
+    ar: ['الصف العالمي', 'المقابلة', 'تحويل الكلام إلى نص', 'اكتشاف اللغة', 'إغلاق'],
+    hi: ['वैश्विक कक्षा', 'इंटरव्यू', 'बोली से टेक्स्ट', 'भाषा पहचानें', 'बंद करें'],
+    tl: ['Pandaigdigang Silid-Aralan', 'Panayam', 'Pagsasatitik', 'Tukuyin ang wika', 'Isara'],
+    mn: ['Олон улсын анги', 'Ярилцлага', 'Яриаг бичвэр болгох', 'Хэлийг автоматаар таних', 'Хаах'],
+    uz: ['Xalqaro sinfxona', 'Intervyu', 'Nutqni matnga aylantirish', 'Tilni avtomatik aniqlash', 'Yopish'],
 };
 
 describe('머리줄과 빈 화면 문구', () => {
@@ -25,7 +32,11 @@ describe('머리줄과 빈 화면 문구', () => {
                 expect(getItem).toHaveBeenLastCalledWith(UI_LANG_KEY);
             }
             getItem.mockReturnValue('th');
-            expect(readUiLanguage()).toBe('en');
+            expect(readUiLanguage()).toBe('th');
+            getItem.mockReturnValue('auto');
+            expect(readUiLanguage()).toBe('ko');
+            getItem.mockReturnValue('unknown');
+            expect(readUiLanguage()).toBe('ko');
             getItem.mockReturnValue(null);
             expect(readUiLanguage()).toBe('ko');
             getItem.mockImplementation(() => { throw new Error('Storage disabled'); });

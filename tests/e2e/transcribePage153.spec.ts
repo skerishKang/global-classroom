@@ -393,7 +393,8 @@ test('머리줄 상태 표시가 준비됨 → 오류 → 준비됨, 그리고 �
     await expect(statusPill(page)).toHaveText('준비됨');
     await chooseViaInput(page, { name: 'sample.mp3', mimeType: 'audio/mpeg', buffer: AUDIO_BUFFER });
     await startButton(page).click();
-    await expect(page.getByRole('alert')).toHaveText(serverError);
+    await expect(page.getByRole('alert')).toHaveText('파일이 너무 큽니다. 4MB 이하의 소리 파일을 골라 주세요.');
+    await expect(page.getByRole('alert')).not.toContainText(serverError);
     await expect(statusPill(page)).toHaveText('오류');
     fail = false;
     await chooseViaInput(page, { name: 'sample2.mp3', mimeType: 'audio/mpeg', buffer: AUDIO_BUFFER });
@@ -428,14 +429,15 @@ test('머리줄 상태 표시가 준비됨 → 오류 → 준비됨, 그리고 �
     await livePage.route('**/api/transcribe-accounts', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ accounts: { '1': true, '2': false }, defaultAccount: '1' }) }));
     await livePage.route('**/api/live-token', async (route) => {
         await new Promise((resolve) => setTimeout(resolve, 1200));
-        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '지금은 연결할 수 없습니다.' }) });
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'private upstream error' }) });
     });
     await livePage.goto('/transcribe', { waitUntil: 'domcontentloaded' });
     await livePage.getByRole('tab', { name: '실시간 받아쓰기' }).click();
     await livePage.getByRole('button', { name: '받아쓰기 시작', exact: true }).click();
     await expect(statusPill(livePage)).toHaveText('연결 중', { timeout: 5000 });
     await expect(statusPill(livePage)).toHaveText('오류', { timeout: 6000 });
-    await expect(livePage.getByRole('alert')).toContainText('지금은 연결할 수 없습니다.');
+    await expect(livePage.getByRole('alert')).toHaveText('지금은 연결할 수 없습니다. 관리자에게 받아쓰기 설정을 확인해 달라고 요청하세요.');
+    await expect(livePage.getByRole('alert')).not.toContainText('private upstream');
     await liveCtx.close();
 });
 

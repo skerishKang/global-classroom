@@ -45,6 +45,7 @@ export type DriveSessionInfo = {
 export type DriveRestoreResult =
     | {
         success: true;
+        notice?: 'text' | 'audio' | 'missingManifest';
         message: string;
         folderId: string;
         folderUrl: string;
@@ -57,6 +58,7 @@ export type DriveRestoreResult =
     }
     | {
         success: false;
+        notice?: 'missingTranscript' | 'invalidTranscript';
         message: string;
         folderId: string;
         folderUrl: string;
@@ -215,6 +217,7 @@ export const restoreDriveSession = async (accessToken: string, sessionFolderId: 
         // to confuse this with a successful empty session (#35).
         return {
             success: false,
+            notice: 'missingTranscript',
             message: 'transcript.json을 찾지 못했습니다.',
             folderId: sessionFolderId,
             folderUrl,
@@ -232,6 +235,7 @@ export const restoreDriveSession = async (accessToken: string, sessionFolderId: 
     ) {
         return {
             success: false,
+            notice: 'invalidTranscript',
             message: 'transcript.json 형식이 올바르지 않습니다.',
             folderId: sessionFolderId,
             folderUrl,
@@ -245,6 +249,7 @@ export const restoreDriveSession = async (accessToken: string, sessionFolderId: 
     if (!includeAudio) {
         return {
             success: true,
+            notice: 'text',
             message: '대화 복원을 완료했습니다.',
             folderId: sessionFolderId,
             folderUrl,
@@ -260,6 +265,7 @@ export const restoreDriveSession = async (accessToken: string, sessionFolderId: 
     if (!manifestFile) {
         return {
             success: true,
+            notice: 'missingManifest',
             message: '대화 복원을 완료했습니다. (manifest.json 없음)',
             folderId: sessionFolderId,
             folderUrl,
@@ -319,6 +325,7 @@ export const restoreDriveSession = async (accessToken: string, sessionFolderId: 
 
     return {
         success: true,
+        notice: 'audio',
         message: '대화/음성 복원을 완료했습니다.',
         folderId: sessionFolderId,
         folderUrl,

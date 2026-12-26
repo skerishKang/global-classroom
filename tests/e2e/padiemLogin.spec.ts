@@ -102,10 +102,10 @@ test('로그인 실패로 돌아오면 안내와 다시 로그인 단추만 보�
   await page.goto('/?login_error=denied', { waitUntil: 'domcontentloaded' });
   const dialog = page.getByRole('dialog', { name: '로그인' });
   await expect(dialog.getByRole('alert')).toHaveText('로그인이 취소되었어요.');
-  await expect(dialog.getByRole('button')).toHaveText(['다시 로그인', 'Cancel']);
+  await expect(dialog.getByRole('button')).toHaveText(['다시 로그인', '취소']);
   await expect(page).toHaveURL(/\/$/);
 
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await dialog.getByRole('button', { name: '취소', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.goto('/?login_error=unavailable', { waitUntil: 'domcontentloaded' });
   await dialog.getByRole('button', { name: '다시 로그인' }).click();

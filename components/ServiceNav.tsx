@@ -11,7 +11,7 @@ const PAGES: { id: ServicePage; href: string }[] = [
 
 export default function ServiceNav({ active, labels, compact = false }: { active: ServicePage; compact?: boolean; labels: TranslationMap['header'] }) {
   return (
-    <nav className={`flex gap-1 lg:shrink-0 ${compact ? 'col-span-2 row-start-2 min-w-0' : 'flex-wrap'}`} aria-label={labels.menu}>
+    <nav className={`flex gap-1 lg:shrink-0 ${compact ? 'col-span-2 row-start-2 min-w-0 flex-wrap lg:flex-nowrap' : 'flex-wrap'}`} aria-label={labels.menu}>
       {PAGES.map((page) => (
         <a
           key={page.id}

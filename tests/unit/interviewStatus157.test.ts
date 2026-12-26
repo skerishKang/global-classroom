@@ -26,6 +26,13 @@ const labels = {
     fr: ['Prêt', 'Connexion en cours', 'Écoute en cours', 'Erreur', 'Historique des conversations', 'Transcription', 'Connexion requise'],
     de: ['Bereit', 'Verbindungsaufbau', 'Hört zu', 'Fehler', 'Gesprächsverlauf', 'Mitschrift', 'Anmeldung erforderlich'],
     ru: ['Готово', 'Подключение', 'Слушаю', 'Ошибка', 'История разговоров', 'Расшифровка', 'Необходимо войти'],
+    th: ['พร้อม', 'กำลังเชื่อมต่อ', 'กำลังฟัง', 'เกิดข้อผิดพลาด', 'ประวัติการสนทนา', 'ข้อความถอดเสียง', 'โปรดลงชื่อเข้าใช้'],
+    id: ['Siap', 'Menghubungkan', 'Mendengarkan', 'Terjadi kesalahan', 'Riwayat percakapan', 'Transkrip', 'Anda perlu masuk'],
+    ar: ['جاهز', 'جارٍ الاتصال', 'جارٍ الاستماع', 'خطأ', 'سجل المحادثات', 'نص المحادثة', 'يلزم تسجيل الدخول'],
+    hi: ['तैयार', 'कनेक्शन हो रहा है', 'सुन रहे हैं', 'गड़बड़ी', 'बातचीत का इतिहास', 'बातचीत का लिखित रूप', 'साइन इन करना ज़रूरी है'],
+    tl: ['Handa na', 'Kumokonekta', 'Nakikinig', 'May error', 'Kasaysayan ng mga usapan', 'Transkripsiyon', 'Kailangang mag-sign in'],
+    mn: ['Бэлэн', 'Холбогдож байна', 'Сонсож байна', 'Алдаа', 'Ярианы түүх', 'Ярианы бичвэр', 'Нэвтрэх шаардлагатай'],
+    uz: ['Tayyor', 'Ulanmoqda', 'Tinglanmoqda', 'Xato', 'Suhbatlar tarixi', 'Suhbat matni', 'Hisobingizga kirishingiz kerak'],
 };
 
 test.each(UI_LANGUAGES)('$code: 상태·기록·카드·로그인 문구', ({ code }) => {

@@ -6,14 +6,63 @@ const tabs = [
     ['Lớp học toàn cầu', 'Phỏng vấn', 'Chép lời'], ['Clase global', 'Entrevista', 'Dictado'],
     ['Classe mondiale', 'Entretien', 'Dictée'], ['Globale Klasse', 'Interview', 'Diktat'],
     ['Глобальный класс', 'Интервью', 'Диктовка'],
+    ['ห้องเรียนสากล', 'สัมภาษณ์', 'ถอดเสียง'],
+    ['Kelas global', 'Wawancara', 'Transkripsi'],
+    ['الصف العالمي', 'المقابلة', 'تحويل الكلام إلى نص'],
+    ['वैश्विक कक्षा', 'इंटरव्यू', 'बोली से टेक्स्ट'],
+    ['Pandaigdigang Silid-Aralan', 'Panayam', 'Pagsasatitik'],
+    ['Олон улсын анги', 'Ярилцлага', 'Яриаг бичвэр болгох'],
+    ['Xalqaro sinfxona', 'Intervyu', 'Nutqni matnga aylantirish']
 ];
-const auto = ['자동 감지', 'Auto', '自動', '自动', 'Tự động', 'Auto', 'Auto', 'Auto', 'Авто'];
+const auto = ['자동 감지', 'Auto', '自動', '自动', 'Tự động', 'Auto', 'Auto', 'Auto', 'Авто',
+    'อัตโนมัติ',
+    'Otomatis',
+    'تلقائي',
+    'अपने आप',
+    'Awtomatiko',
+    'Автоматаар',
+    'Avtomatik'
+];
 const detect = ['언어 자동 감지', 'Detect language', '言語を自動検出', '自动检测语言', 'Tự động nhận diện ngôn ngữ',
-    'Detectar idioma', 'Détecter la langue', 'Sprache erkennen', 'Определить язык'];
-const close = ['닫기', 'Close', '閉じる', '关闭', 'Đóng', 'Cerrar', 'Fermer', 'Schließen', 'Закрыть'];
+    'Detectar idioma', 'Détecter la langue', 'Sprache erkennen', 'Определить язык',
+    'ตรวจหาภาษา',
+    'Deteksi bahasa',
+    'اكتشاف اللغة',
+    'भाषा पहचानें',
+    'Tukuyin ang wika',
+    'Хэлийг автоматаар таних',
+    'Tilni avtomatik aniqlash'
+];
+const close = ['닫기', 'Close', '閉じる', '关闭', 'Đóng', 'Cerrar', 'Fermer', 'Schließen', 'Закрыть',
+    'ปิด',
+    'Tutup',
+    'إغلاق',
+    'बंद करें',
+    'Isara',
+    'Хаах',
+    'Yopish'
+];
 
-const locales = ['ko', 'en', 'ja', 'zh', 'vi', 'es', 'fr', 'de', 'ru'];
-const names = ['한국어', 'English', '日本語', '中文', 'Tiếng Việt', 'Español', 'Français', 'Deutsch', 'Русский'];
+const locales = ['ko', 'en', 'ja', 'zh', 'vi', 'es', 'fr', 'de', 'ru',
+    'th',
+    'id',
+    'ar',
+    'hi',
+    'tl',
+    'mn',
+    'uz'
+];
+const names = ['한국어', 'English', '日本語', '中文', 'Tiếng Việt', 'Español', 'Français', 'Deutsch', 'Русский',
+    'ภาษาไทย',
+    'Bahasa Indonesia',
+    'العربية',
+    'हिन्दी',
+    'Tagalog',
+    'Монгол',
+    'Oʻzbek'
+];
+
+const micLabels = ['마이크 켜기', 'Turn on mic', 'マイクをオンにする', '打开麦克风', 'Bật micrô', 'Activar el micrófono', 'Activer le micro', 'Mikrofon einschalten', 'Включить микрофон', 'เปิดไมโครโฟน', 'Nyalakan mikrofon', 'تشغيل الميكروفون', 'माइक चालू करें', 'Buksan ang mikropono', 'Микрофон асаах', 'Mikrofonni yoqish'];
 
 async function open(page: Page, width: number, lang = 'ko', withCards = false) {
     await page.setViewportSize({ width, height: width === 1024 ? 768 : width === 360 ? 800 : 844 });
@@ -99,12 +148,16 @@ for (const [i, lang] of locales.entries()) {
             await expect(header.getByTestId('new-conversation')).toBeVisible();
             const heading = (await header.locator('h1').boundingBox())!;
             const login = (await header.getByTestId('login').boundingBox())!;
-            expect(heading.x + heading.width).toBeLessThanOrEqual((await ui.boundingBox())!.x);
+            const selector = (await ui.boundingBox())!;
+            if (lang === 'ar') expect(selector.x + selector.width).toBeLessThanOrEqual(heading.x);
+            else expect(heading.x + heading.width).toBeLessThanOrEqual(selector.x);
+            await expect(page.locator('html')).toHaveAttribute('lang', lang);
+            await expect(page.locator('html')).toHaveAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
             expect(heading.y).toBeGreaterThanOrEqual(login.y);
             expect(heading.y + heading.height).toBeLessThanOrEqual(login.y + login.height);
             await expect(header.locator('label svg')).toBeVisible();
             await expect(page.getByTestId('language-bar').locator('label svg')).toHaveCount(2);
-            const mic = page.getByTitle(i === 0 ? '마이크 켜기' : 'Turn on mic', { exact: true });
+            const mic = page.getByTitle(micLabels[i], { exact: true });
             await expect(mic).toHaveCount(1);
             await expect(mic).toBeVisible();
             await expect(header.locator('nav a')).toHaveText(tabs[i]);
@@ -138,7 +191,7 @@ test('언어 선택·전환과 화면 이동을 키보드로 할 수 있다', as
     await expect(page.locator('header nav a')).toHaveText(tabs[1]);
     const input = page.getByRole('combobox', { name: 'Input', exact: true });
     const output = page.getByRole('combobox', { name: 'Output', exact: true });
-    const spoken = [...names, 'ภาษาไทย', 'Bahasa Indonesia', 'العربية', 'हिन्दी', 'Tagalog', 'Монгол', 'Oʻzbek'];
+    const spoken = names;
     await expect(input.locator('option')).toHaveText([detect[1], ...spoken]);
     await expect(output.locator('option')).toHaveText(spoken);
     await input.focus();
@@ -154,7 +207,7 @@ test('언어 선택·전환과 화면 이동을 키보드로 할 수 있다', as
     await page.keyboard.press('Enter');
     await expect(output).toHaveValue('ko');
     await expect(input).toHaveValue('uz');
-    for (const code of [...locales, 'th', 'id', 'ar', 'hi', 'tl', 'mn', 'uz']) {
+    for (const code of locales) {
         await output.selectOption(code);
         const value = output.locator('..').locator('[data-choice]');
         await expect(value).toHaveText(await output.locator('option:checked').innerText());
@@ -208,7 +261,7 @@ for (const width of [360, 390, 1024]) {
     });
 }
 
-test('아홉 화면 언어로 복사 알림 닫기와 도구 사용', async ({ page }) => {
+test('열여섯 화면 언어로 복사 알림 닫기와 도구 사용', async ({ page }) => {
     await open(page, 390, 'ko', true);
     const ui = page.locator('header select').first();
     for (const [i, code] of locales.entries()) {
