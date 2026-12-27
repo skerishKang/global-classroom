@@ -21,7 +21,8 @@ npm run test:unit  vitest run (전체 단위 테스트)
 npm run build      vite build + postbuild
 ```
 
-- Node 22 (`actions/setup-node`, Netlify 빌드 이미지 noble과 동일 메이저), npm 캐시 사용.
+- Node 22 (`actions/setup-node`, Netlify 빌드 이미지 noble과 동일 메이저).
+- 실행 자리는 저장소 변수 `CI_RUNS_ON` 으로 고른다. 변수가 있으면 그 실행기에서 돌고, 없으면 GitHub 실행기에서 돈다. GitHub 실행기가 아닐 때는 npm 캐시를 쓰지 않는다.
 - `permissions: contents: read`만 부여하고 secret을 참조하지 않는다.
 - **실 provider 호출이나 유료 모델 테스트를 넣지 않는다.** 키 없이 통과해야 하는 게이트다.
 - job timeout 15분. 실측 실행 시간(2026-10-12, ubuntu-latest): PR 실행 **36초**, main push 실행 **38초**.

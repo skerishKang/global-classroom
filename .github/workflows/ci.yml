@@ -1,8 +1,9 @@
 name: CI
 
 # Exact-head gate for the Global Classroom product (#98).
-# The same four steps the local actor ran by hand now run on a GitHub-hosted
-# runner for the pull request HEAD that would actually be merged.
+# The same four steps the local actor ran by hand now run on the runner named by
+# the repository variable CI_RUNS_ON when it is set, and on a GitHub runner when
+# it is not, for the pull request HEAD that would actually be merged.
 on:
   pull_request:
     branches: [main]
@@ -23,7 +24,7 @@ permissions:
 jobs:
   verify:
     name: verify
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["ubuntu-latest"]') }}
     timeout-minutes: 15
     steps:
       - name: Checkout tested PR merge candidate (or main push)
@@ -34,7 +35,7 @@ jobs:
         with:
           # Node 22 matches the Netlify build image (noble) and local development.
           node-version: '22'
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
 
       - name: Install dependencies from the lockfile
         run: npm ci
