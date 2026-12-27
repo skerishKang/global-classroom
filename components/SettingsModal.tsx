@@ -71,13 +71,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!isOpen) return null;
 
     const currentModel = settings.translationModel || DEFAULT_TRANSLATION_MODEL;
-    const modelDescriptions: Record<typeof TRANSLATION_MODELS[number]['id'], string> = {
-        'gemini-2.5-flash-lite': t.dialogs.settingsModelLite,
-        'gemini-2.0-flash': t.dialogs.settingsModelStable,
-        'gemini-2.5-flash': t.dialogs.settingsModelQuality,
-    };
     const modelLabel = (model: typeof TRANSLATION_MODELS[number]) =>
-        `${model.name}${model.recommended ? ' ⭐' : ''} - ${modelDescriptions[model.id]}`;
+        model.id === 'auto' ? t.dialogs.settingsModelAuto : model.name;
     const selectedModel = TRANSLATION_MODELS.find(model => model.id === currentModel) ?? TRANSLATION_MODELS[0];
     const targetNames: Record<string, string> = {
         ko: t.dialogs.settingsLangKo,
@@ -256,7 +251,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             <select
                                 id="translation-model"
                                 name="translationModel"
-                                value={currentModel}
+                                value={selectedModel.id}
                                 onChange={(e) => setSettings(prev => ({ ...prev, translationModel: e.target.value }))}
                                 className="absolute inset-0 h-full min-h-11 w-full cursor-pointer opacity-0"
                             >

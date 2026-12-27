@@ -16,6 +16,7 @@
 | 4 | Google | `gemini-3.5-flash-lite` | Groq 소진 시 1차 대체 |
 | 5 | Google | `gemini-3.1-flash-lite` | 최종 대체 |
 
+- 사용자가 고른 모델을 먼저 쓰고, 실패하면 정해진 순서로 넘어간다. 고르지 않으면 정해진 순서 그대로.
 - **소스 권한:** `netlify/functions/translate.ts`, `netlify/functions/interview-answer.ts`.
 - **변경 이력 (owner 지시, 2026-10-12):** `gemma-4-26b-a4b-it`와 `gemma-4-31b-it`를 이 풀에서 제거했다. 변경은 작업 브랜치 `fix/translate-fallback-pool`(base `30903bb`)의 소스이며, **main 병합·Production 배포 전까지 Production의 실제 라우트는 위 5개가 아니라 이전 7개**다.
 - **서로 다른 호출:** `/api/translate`는 확정 번역과 답변 번역을 담당하며, `/api/interview-answer`는 추천 답변/맥락별 의견을 생성한다. 두 경로는 모델 목록이 같지만 별도 API 요청이고 할당량·지연도 개별적으로 발생할 수 있다.

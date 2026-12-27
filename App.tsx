@@ -16,7 +16,6 @@ import { Language, ConnectionStatus, VoiceOption, ConversationItem, Conversation
 import {
   SUPPORTED_LANGUAGES,
   MODEL_LIVE,
-  MODEL_TRANSLATE,
   MODEL_VISION,
   MODEL_TTS,
   DEFAULT_TRANSLATION_MODEL,
