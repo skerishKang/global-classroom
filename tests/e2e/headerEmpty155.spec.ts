@@ -254,6 +254,7 @@ for (const width of [360, 390, 1024]) {
         });
         await expect.poll(visibleEnd).toBe(true);
         await page.getByTestId('text-input-toggle').click();
+        await expect(page.locator('#translation-input')).toBeFocused();
         await pane.focus();
         await expect(pane).toBeFocused();
         await page.keyboard.press('End');
