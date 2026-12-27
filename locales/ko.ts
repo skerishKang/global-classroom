@@ -26,6 +26,7 @@ const ko = {
     interviewTrialLimit: "무료 사용 한도에 도달했습니다. 계속 사용하려면 관리자에게 문의해 주세요.",
     interviewKeyMissing: "음성 인식에 필요한 키가 설정되지 않았습니다. 관리자에게 키 설정을 요청해 주세요.",
     interviewKeyRejected: "개인 키를 사용할 수 없습니다. 설정에서 키를 확인해 주세요.",
+    interviewGroqKeyNeeded: "이 브라우저에서는 음성 인식에 Groq 키도 필요합니다. 설정에서 개인 Groq 키를 넣어 주세요.",
     interviewConnection: "연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.",
     interviewOther: "음성을 인식하지 못했습니다. 다시 시도하거나 직접 입력해 주세요.",
     settingsTitle: "설정",

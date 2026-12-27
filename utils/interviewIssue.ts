@@ -12,6 +12,7 @@ export type InterviewIssue =
   | 'interviewTrialLimit'
   | 'interviewKeyMissing'
   | 'interviewKeyRejected'
+  | 'interviewGroqKeyNeeded'
   | 'interviewConnection'
   | 'interviewOther';
 

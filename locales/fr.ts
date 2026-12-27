@@ -26,6 +26,7 @@ const fr = {
     interviewTrialLimit: "Vous avez atteint la limite d’utilisation gratuite. Contactez votre administrateur pour continuer.",
     interviewKeyMissing: "La clé de reconnaissance vocale n’est pas configurée. Demandez à votre administrateur de la configurer.",
     interviewKeyRejected: "Votre clé personnelle ne peut pas être utilisée. Vérifiez la clé dans Paramètres.",
+    interviewGroqKeyNeeded: "Dans ce navigateur, la reconnaissance vocale a aussi besoin d’une clé Groq. Ajoutez votre clé Groq personnelle dans Paramètres.",
     interviewConnection: "Connexion impossible. Vérifiez votre connexion Internet et réessayez.",
     interviewOther: "La reconnaissance vocale a échoué. Réessayez ou saisissez votre texte.",
     settingsTitle: "Paramètres",

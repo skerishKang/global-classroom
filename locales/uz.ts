@@ -26,6 +26,7 @@ const uz = {
     interviewTrialLimit: "Bepul foydalanish limiti tugadi. Davom etish uchun administratorga murojaat qiling.",
     interviewKeyMissing: "Nutqni tanish uchun kalit sozlanmagan. Administratordan kalitni sozlashni soʻrang.",
     interviewKeyRejected: "Shaxsiy kalitingizdan foydalanib boʻlmadi. Kalitni sozlamalarda tekshiring.",
+    interviewGroqKeyNeeded: "Bu brauzerda nutqni tanish uchun Groq kaliti ham kerak. Sozlamalarda shaxsiy Groq kalitingizni kiriting.",
     interviewConnection: "Ulanib boʻlmadi. Internet aloqasini tekshirib, qayta urinib koʻring.",
     interviewOther: "Nutqni tanib boʻlmadi. Qayta urinib koʻring yoki matnni oʻzingiz kiriting.",
     settingsTitle: "Sozlamalar",
