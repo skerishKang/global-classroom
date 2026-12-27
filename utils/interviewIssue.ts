@@ -11,6 +11,7 @@ export type InterviewIssue =
   | 'interviewLimit'
   | 'interviewTrialLimit'
   | 'interviewKeyMissing'
+  | 'interviewKeyRejected'
   | 'interviewConnection'
   | 'interviewOther';
 
@@ -25,6 +26,7 @@ class InterviewRequestError extends Error {
 const requestCodes = new Set([
   'rate_limited', 'trial_exhausted', 'api_not_configured', 'upstream_timeout',
   'upstream_unreachable', 'upstream_invalid_response', 'internal_error', 'proxy_proof_required',
+  'user_key_rejected',
 ]);
 const inputErrorNames = new Set([
   'NotAllowedError', 'NotFoundError', 'NotReadableError', 'SecurityError', 'AbortError',
@@ -42,7 +44,10 @@ export function interviewRequestError(
   const code = data?.code;
   let issue: InterviewIssue = 'interviewOther';
   // The last successful trial request can also carry zero remaining.
-  if (code === 'trial_exhausted' || (status === 429 && headers?.get('x-trial-remaining') === '0')) {
+  if (code === 'user_key_rejected') {
+    // The server already decided this is the caller's own refused key.
+    issue = 'interviewKeyRejected';
+  } else if (code === 'trial_exhausted' || (status === 429 && headers?.get('x-trial-remaining') === '0')) {
     issue = 'interviewTrialLimit';
   } else if (status === 429 || code === 'rate_limited') {
     issue = 'interviewLimit';
@@ -64,6 +69,7 @@ export function classifyInterviewIssue(error: unknown, source: Source = 'other')
   if (error instanceof InterviewRequestError) return error.issue;
   const failure = error as { name?: unknown; status?: unknown; code?: unknown; error?: unknown } | null;
   const name = failure?.name;
+  if (failure?.code === 'user_key_rejected') return 'interviewKeyRejected';
   if (failure?.status === 429 || failure?.code === 429) return 'interviewLimit';
   if (name === 'NetworkError' || name === 'TimeoutError' || failure?.error === 'network') return 'interviewConnection';
   if (source === 'connect') return 'interviewConnection';

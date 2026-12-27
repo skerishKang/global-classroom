@@ -63,10 +63,17 @@ function isDirectLocal(req: IncomingMessage): boolean {
     && !Object.keys(req.headers).some((name) => /^(cf-|x-forwarded-|x-real-ip$|x-gc-)/.test(name));
 }
 
+// Requests that carry their own key get no shared allowance benefit, so they are
+// counted in a second window that never stores or names the key itself.
+const USER_KEY_LIMIT_PREFIX = 'userkey|';
+
 export function createApp({ secret, endpoints, ready, now = Date.now }: AppOptions) {
   const limiters = new Map([...endpoints]
     .filter(([, endpoint]) => endpoint.rateLimit)
     .map(([path, endpoint]) => [path, createWindowLimiter(endpoint.rateLimit!, now)]));
+  const userKeyLimiters = new Map([...endpoints]
+    .filter(([, endpoint]) => endpoint.userKeyRateLimit)
+    .map(([path, endpoint]) => [path, createWindowLimiter(endpoint.userKeyRateLimit!, now)]));
 
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const path = (req.url ?? '').split('?')[0];
@@ -95,7 +102,13 @@ export function createApp({ secret, endpoints, ready, now = Date.now }: AppOptio
       }
 
       // Same aggregation as the declared platform limit: client IP and domain.
-      const waitSeconds = limiters.get(path)?.(`${client.clientIp || 'unknown'}|${client.clientHost}`) ?? 0;
+      const bucket = `${client.clientIp || 'unknown'}|${client.clientHost}`;
+      const userKeyLimiter = userKeyLimiters.get(path);
+      const carriesUserKey = typeof getHeader('x-user-api-key') === 'string'
+        && getHeader('x-user-api-key')!.trim() !== '';
+      const waitSeconds = userKeyLimiter && carriesUserKey
+        ? userKeyLimiter(`${USER_KEY_LIMIT_PREFIX}${bucket}`)
+        : limiters.get(path)?.(bucket) ?? 0;
       if (waitSeconds > 0) {
         await discardBody(req);
         return sendError(res, 429, 'rate_limited', '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',

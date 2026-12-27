@@ -25,6 +25,7 @@ const en = {
     interviewLimit: "You’ve reached the usage limit. Please try again later.",
     interviewTrialLimit: "You’ve reached the free usage limit. Contact your administrator to continue.",
     interviewKeyMissing: "The key for speech recognition hasn’t been set up. Ask your administrator to set it up.",
+    interviewKeyRejected: "Your personal key can’t be used. Check the key in Settings.",
     interviewConnection: "Couldn’t connect. Check your internet connection and try again.",
     interviewOther: "Couldn’t recognize speech. Try again or type your text.",
     settingsTitle: "Settings",
@@ -96,7 +97,7 @@ const en = {
     settingsGetKey: "Get a key",
     settingsKeyExample: "Key from AI Studio",
     settingsAddKey: "Add current key",
-    settingsKeyHint: "After the free allowance runs out, enter your own API key to continue. The key is saved in this browser. When you use a feature, it may be sent to the server to process API requests, but it is not saved in your Firestore user profile.",
+    settingsKeyHint: "With a personal key, AI features use that key and never the shared key. The key is saved only in this browser. It reaches the server only while an AI feature is used, and it is not stored on the server.",
     settingsPersonalGroq: "Personal Groq API key (optional)",
     settingsGetGroqKey: "Get a Groq key",
     settingsGroqKeyExample: "Key from Groq Console",
@@ -443,6 +444,7 @@ const en = {
     dictRate: "Too many requests. Wait a moment and try again.",
     dictLimit: "You’ve reached the transcription limit. Try again later.",
     dictAccess: "The transcription request was denied. Ask the administrator to check your access.",
+    dictKeyRejected: "Your personal key can’t be used. Check the key in Settings.",
     dictTimeout: "The request timed out. Try again in a moment.",
     dictBusy: "The transcription service is busy. Try again in a moment.",
     dictUnavailable: "Can’t connect right now. Ask the administrator to check the transcription settings.",
@@ -542,6 +544,7 @@ const en = {
     speechSystemStopped: "Interpreting stopped because other speech recognition methods don’t support computer audio.",
     speechTranslationError: "Translation error",
     speechUsageLimit: "You’ve temporarily reached the usage limit for AI features. Please try again later.",
+    speechUserKeyRejected: "Your personal key can’t be used. Check the key in Settings.",
     speechTranslationTrialLimit: "Free quota for default translation key is exhausted. Please set your own API key or sign in, then try again.",
     speechTrialLimit: "You’ve used all your free trial requests. Add your personal API key in Settings to continue."
   }

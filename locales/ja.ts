@@ -25,6 +25,7 @@ const ja = {
     interviewLimit: "利用上限に達しました。しばらくしてからもう一度お試しください。",
     interviewTrialLimit: "無料利用の上限に達しました。引き続き利用するには管理者にお問い合わせください。",
     interviewKeyMissing: "音声認識に必要なキーが設定されていません。管理者に設定を依頼してください。",
+    interviewKeyRejected: "個人キーを使用できません。設定でキーを確認してください。",
     interviewConnection: "接続できませんでした。インターネット接続を確認してもう一度お試しください。",
     interviewOther: "音声を認識できませんでした。もう一度試すか、文字を入力してください。",
     settingsTitle: "設定",
@@ -96,7 +97,7 @@ const ja = {
     settingsGetKey: "キーを取得",
     settingsKeyExample: "AI Studio で取得したキー",
     settingsAddKey: "現在のキーを追加",
-    settingsKeyHint: "無料枠を使い切った後も、個人の API キーを入力すると引き続き利用できます。キーはこのブラウザに保存されます。機能の利用時に API リクエストを処理するためサーバーに送信される場合がありますが、Firestore のユーザープロフィールには保存されません。",
+    settingsKeyHint: "個人キーを入力すると、AI 機能はこのキーを使用し、共有キーは使用しません。キーはこのブラウザにのみ保存されます。AI 機能を使うときだけサーバーを経由して送られ、サーバーには保存されません。",
     settingsPersonalGroq: "個人用 Groq API キー（任意）",
     settingsGetGroqKey: "Groq キーを取得",
     settingsGroqKeyExample: "Groq Console で取得したキー",
@@ -443,6 +444,7 @@ const ja = {
     dictRate: "リクエストが多すぎます。少し待ってからもう一度お試しください。",
     dictLimit: "文字起こしの利用上限に達しました。時間をおいてもう一度お試しください。",
     dictAccess: "文字起こしのリクエストが拒否されました。管理者に利用権限をご確認ください。",
+    dictKeyRejected: "個人キーを使用できません。設定でキーを確認してください。",
     dictTimeout: "応答がタイムアウトしました。少し待ってからもう一度お試しください。",
     dictBusy: "文字起こしサービスが混み合っています。少し待ってからもう一度お試しください。",
     dictUnavailable: "現在接続できません。管理者に文字起こしの設定を確認してもらってください。",
@@ -542,6 +544,7 @@ const ja = {
     speechSystemStopped: "パソコンの音声を入力しているときは別の音声認識方式に切り替えられないため、通訳を停止しました。",
     speechTranslationError: "翻訳エラー",
     speechUsageLimit: "AI機能の一時的な利用上限に達しました。しばらくしてからもう一度お試しください。",
+    speechUserKeyRejected: "個人キーを使用できません。設定でキーを確認してください。",
     speechTranslationTrialLimit: "既定の翻訳キーの無料利用枠を使い切りました。個人用のAPIキーを設定するか、ログインしてからもう一度お試しください。",
     speechTrialLimit: "無料体験の利用回数を使い切りました。設定で個人用のAPIキーを登録すると、引き続き利用できます。"
   }

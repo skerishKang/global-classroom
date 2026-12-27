@@ -25,6 +25,7 @@ const de = {
     interviewLimit: "Sie haben das Nutzungslimit erreicht. Versuchen Sie es später erneut.",
     interviewTrialLimit: "Sie haben das Limit für die kostenlose Nutzung erreicht. Wenden Sie sich an Ihre Administration, um fortzufahren.",
     interviewKeyMissing: "Der Schlüssel für die Spracherkennung fehlt. Bitten Sie Ihre Administration, ihn einzurichten.",
+    interviewKeyRejected: "Dein persönlicher Schlüssel kann nicht verwendet werden. Prüfe den Schlüssel in den Einstellungen.",
     interviewConnection: "Verbindung fehlgeschlagen. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
     interviewOther: "Die Sprache konnte nicht erkannt werden. Versuchen Sie es erneut oder geben Sie den Text ein.",
     settingsTitle: "Einstellungen",
@@ -96,7 +97,7 @@ const de = {
     settingsGetKey: "Schlüssel anfordern",
     settingsKeyExample: "Schlüssel aus AI Studio",
     settingsAddKey: "Aktuellen Schlüssel hinzufügen",
-    settingsKeyHint: "Ist das kostenlose Kontingent aufgebraucht, geben Sie Ihren eigenen API-Schlüssel ein, um fortzufahren. Der Schlüssel wird in diesem Browser gespeichert. Wenn Sie eine Funktion nutzen, kann der Schlüssel zur Verarbeitung von API-Anfragen an den Server gesendet werden. Er wird nicht in Ihrem Firestore-Nutzerprofil gespeichert.",
+    settingsKeyHint: "Mit einem persönlichen Schlüssel nutzen die KI-Funktionen diesen Schlüssel und nie den gemeinsamen Schlüssel. Der Schlüssel wird nur in diesem Browser gespeichert. Er wird nur beim Verwenden einer KI-Funktion über den Server geleitet und dort nicht gespeichert.",
     settingsPersonalGroq: "Persönlicher Groq-API-Schlüssel (optional)",
     settingsGetGroqKey: "Groq-Schlüssel holen",
     settingsGroqKeyExample: "Schlüssel aus der Groq Console",
@@ -443,6 +444,7 @@ const de = {
     dictRate: "Zu viele Anfragen. Warten Sie einen Moment und versuchen Sie es erneut.",
     dictLimit: "Das Transkriptionslimit ist erreicht. Versuchen Sie es später erneut.",
     dictAccess: "Die Transkriptionsanfrage wurde abgelehnt. Lassen Sie Ihre Zugriffsrechte von der Administration prüfen.",
+    dictKeyRejected: "Dein persönlicher Schlüssel kann nicht verwendet werden. Prüfe den Schlüssel in den Einstellungen.",
     dictTimeout: "Die Antwort hat zu lange gedauert. Versuchen Sie es gleich noch einmal.",
     dictBusy: "Der Transkriptionsdienst ist ausgelastet. Versuchen Sie es gleich noch einmal.",
     dictUnavailable: "Zurzeit ist keine Verbindung möglich. Lassen Sie die Transkriptionseinstellungen von der Administration prüfen.",
@@ -542,6 +544,7 @@ const de = {
     speechSystemStopped: "Das Dolmetschen wurde gestoppt, weil die anderen Methoden zur Spracherkennung keinen Computerton unterstützen.",
     speechTranslationError: "Übersetzungsfehler",
     speechUsageLimit: "Du hast das vorübergehende Nutzungslimit für KI-Funktionen erreicht. Bitte versuche es später erneut.",
+    speechUserKeyRejected: "Dein persönlicher Schlüssel kann nicht verwendet werden. Prüfe den Schlüssel in den Einstellungen.",
     speechTranslationTrialLimit: "Das kostenlose Kontingent des voreingestellten Übersetzungsschlüssels ist aufgebraucht. Richte deinen eigenen API-Schlüssel ein oder melde dich an und versuche es erneut.",
     speechTrialLimit: "Du hast alle kostenlosen Testanfragen verbraucht. Hinterlege deinen persönlichen API-Schlüssel in den Einstellungen, um fortzufahren."
   }

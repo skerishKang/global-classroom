@@ -25,6 +25,7 @@ const vi = {
     interviewLimit: "Bạn đã đạt giới hạn sử dụng. Vui lòng thử lại sau.",
     interviewTrialLimit: "Bạn đã đạt giới hạn sử dụng miễn phí. Hãy liên hệ với quản trị viên để tiếp tục.",
     interviewKeyMissing: "Chưa thiết lập khóa cần thiết để nhận dạng giọng nói. Hãy nhờ quản trị viên thiết lập khóa.",
+    interviewKeyRejected: "Không thể dùng khóa cá nhân của bạn. Hãy kiểm tra khóa trong Cài đặt.",
     interviewConnection: "Không thể kết nối. Hãy kiểm tra kết nối Internet rồi thử lại.",
     interviewOther: "Không nhận dạng được giọng nói. Hãy thử lại hoặc nhập văn bản.",
     settingsTitle: "Cài đặt",
@@ -96,7 +97,7 @@ const vi = {
     settingsGetKey: "Lấy khóa",
     settingsKeyExample: "Khóa từ AI Studio",
     settingsAddKey: "Thêm khóa hiện tại",
-    settingsKeyHint: "Khi hết hạn mức miễn phí, hãy nhập khóa API cá nhân để tiếp tục. Khóa được lưu trong trình duyệt này. Khi bạn dùng một tính năng, khóa có thể được gửi tới máy chủ để xử lý yêu cầu API nhưng không được lưu trong hồ sơ người dùng trên Firestore.",
+    settingsKeyHint: "Khi nhập khóa cá nhân, các tính năng AI dùng khóa này và không dùng khóa dùng chung. Khóa chỉ được lưu trong trình duyệt này. Khóa chỉ đi qua máy chủ khi bạn dùng tính năng AI và không được lưu trên máy chủ.",
     settingsPersonalGroq: "Khóa API Groq cá nhân (tùy chọn)",
     settingsGetGroqKey: "Lấy khóa Groq",
     settingsGroqKeyExample: "Khóa từ Groq Console",
@@ -443,6 +444,7 @@ const vi = {
     dictRate: "Có quá nhiều yêu cầu. Vui lòng đợi một lát rồi thử lại.",
     dictLimit: "Đã đạt giới hạn chép lời. Vui lòng thử lại sau.",
     dictAccess: "Yêu cầu chép lời bị từ chối. Hãy nhờ quản trị viên kiểm tra quyền truy cập của bạn.",
+    dictKeyRejected: "Không thể dùng khóa cá nhân của bạn. Hãy kiểm tra khóa trong Cài đặt.",
     dictTimeout: "Đã hết thời gian chờ phản hồi. Vui lòng thử lại sau ít phút.",
     dictBusy: "Dịch vụ chép lời đang bận. Vui lòng thử lại sau ít phút.",
     dictUnavailable: "Hiện không thể kết nối. Hãy nhờ quản trị viên kiểm tra cài đặt chép lời.",
@@ -542,6 +544,7 @@ const vi = {
     speechSystemStopped: "Quá trình phiên dịch đã dừng vì không thể chuyển sang phương thức nhận dạng giọng nói khác khi dùng âm thanh máy tính.",
     speechTranslationError: "Lỗi dịch",
     speechUsageLimit: "Bạn đã tạm thời đạt giới hạn sử dụng các tính năng AI. Vui lòng thử lại sau.",
+    speechUserKeyRejected: "Không thể dùng khóa cá nhân của bạn. Hãy kiểm tra khóa trong Cài đặt.",
     speechTranslationTrialLimit: "Bạn đã dùng hết hạn mức miễn phí của khóa dịch mặc định. Hãy thiết lập khóa API cá nhân hoặc đăng nhập rồi thử lại.",
     speechTrialLimit: "Bạn đã dùng hết số lượt dùng thử miễn phí. Hãy thêm khóa API cá nhân trong phần Cài đặt để tiếp tục."
   }

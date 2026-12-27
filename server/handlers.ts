@@ -34,6 +34,8 @@ export interface ApiResponse {
 export interface Endpoint {
   run(request: ApiRequest): Promise<ApiResponse>;
   rateLimit?: WindowRule;
+  /** Separate window for requests that bring their own key. */
+  userKeyRateLimit?: WindowRule;
 }
 
 type EventHandler = (event: any) => Promise<{ statusCode: number; headers?: Record<string, string>; body: string }>;
@@ -48,8 +50,9 @@ const fromEvent = (handler: EventHandler): Endpoint => ({
   },
 });
 
-const fromWeb = (handler: WebHandler, rateLimit?: WindowRule): Endpoint => ({
+const fromWeb = (handler: WebHandler, rateLimit?: WindowRule, userKeyRateLimit?: WindowRule): Endpoint => ({
   rateLimit,
+  ...(userKeyRateLimit ? { userKeyRateLimit } : {}),
   async run({ method, path, headers, body }) {
     const response = await handler(new Request(`http://localhost${path}`, {
       method, headers, body: method === 'GET' ? undefined : body as unknown as BodyInit,
@@ -70,7 +73,11 @@ export const ENDPOINTS: ReadonlyMap<string, Endpoint> = new Map([
   ['/api/summarize', fromEvent(summarize)],
   ['/api/transcribe', fromWeb(transcribe)],
   ['/api/transcribe-accounts', fromWeb(transcribeAccounts)],
-  ['/api/transcribe-file', fromWeb(transcribeFile, transcribeFileConfig.rateLimit)],
+  ['/api/transcribe-file', fromWeb(
+    transcribeFile,
+    transcribeFileConfig.rateLimit,
+    (transcribeFileConfig as { userKeyRateLimit?: WindowRule }).userKeyRateLimit,
+  )],
   ['/api/translate', fromEvent(translate)],
   ['/api/tts', fromEvent(tts)],
   ['/api/vision', fromEvent(vision)],

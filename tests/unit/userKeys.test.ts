@@ -458,14 +458,26 @@ describe('personal key details', () => {
     expect(mocks.googleCtorTimeouts).toEqual([10_000, 10_000]);
   });
 
-  test('live-token with body account keeps the transcribe account key (unchanged exception)', async () => {
-    process.env.GEMINI_API_KEY_ACCOUNT_1 = 'account-one-server-key';
+  test.each(['1', '2'] as const)('live-token with body account %s uses the personal key, never the account key', async (account) => {
+    process.env.GEMINI_API_KEY_ACCOUNT_1 = 'acct1-fake-server-key';
+    process.env.GEMINI_API_KEY_ACCOUNT_2 = 'acct2-fake-server-key';
     const response = await liveTokenHandler(postEvent(
-      { model: 'gemini-3.5-transcribe-live', account: '1' },
+      { model: 'gemini-3.5-transcribe-live', account },
       PERSONAL_HEADERS,
     ));
     expect(response.statusCode).toBe(200);
-    expect(mocks.googleCtorKeys).toEqual(['account-one-server-key']);
+    expect(mocks.googleCtorKeys).toEqual([PERSONAL_GEMINI]);
+  });
+
+  test('live-token without a personal key keeps using the chosen account key', async () => {
+    process.env.GEMINI_API_KEY_ACCOUNT_1 = 'acct1-fake-server-key';
+    process.env.GEMINI_API_KEY_ACCOUNT_2 = 'acct2-fake-server-key';
+    const response = await liveTokenHandler(postEvent(
+      { model: 'gemini-3.5-transcribe-live', account: '2' },
+      {},
+    ));
+    expect(response.statusCode).toBe(200);
+    expect(mocks.googleCtorKeys).toEqual(['acct2-fake-server-key']);
   });
 
   test('gsk_ Groq keys are redacted from provider errors and logs', () => {

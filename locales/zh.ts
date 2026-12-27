@@ -25,6 +25,7 @@ const zh = {
     interviewLimit: "已达到使用上限。请稍后重试。",
     interviewTrialLimit: "已达到免费使用上限。如需继续使用，请联系管理员。",
     interviewKeyMissing: "尚未设置语音识别所需的密钥。请联系管理员进行设置。",
+    interviewKeyRejected: "无法使用个人密钥。请在设置中检查密钥。",
     interviewConnection: "无法连接。请检查网络连接后重试。",
     interviewOther: "无法识别语音。请重试或直接输入文字。",
     settingsTitle: "设置",
@@ -96,7 +97,7 @@ const zh = {
     settingsGetKey: "获取密钥",
     settingsKeyExample: "在 AI Studio 获取的密钥",
     settingsAddKey: "添加当前密钥",
-    settingsKeyHint: "免费额度用完后，输入个人 API 密钥即可继续使用。密钥会保存在此浏览器中。使用功能时，密钥可能会发送到服务器以处理 API 请求，但不会保存在 Firestore 用户资料中。",
+    settingsKeyHint: "填入个人密钥后，AI 功能会使用该密钥，不使用共享密钥。密钥只保存在此浏览器中。仅在您使用 AI 功能时才会经由服务器传递，服务器不会保存该密钥。",
     settingsPersonalGroq: "个人 Groq API 密钥（可选）",
     settingsGetGroqKey: "获取 Groq 密钥",
     settingsGroqKeyExample: "从 Groq Console 获取的密钥",
@@ -443,6 +444,7 @@ const zh = {
     dictRate: "请求过于频繁。请稍后重试。",
     dictLimit: "已达到听写用量上限。请稍后重试。",
     dictAccess: "听写请求被拒绝。请联系管理员确认使用权限。",
+    dictKeyRejected: "无法使用个人密钥。请在设置中检查密钥。",
     dictTimeout: "请求超时。请稍后重试。",
     dictBusy: "听写服务繁忙。请稍后重试。",
     dictUnavailable: "目前无法连接。请联系管理员检查听写设置。",
@@ -542,6 +544,7 @@ const zh = {
     speechSystemStopped: "使用电脑声音作为输入时无法切换到其他语音识别方式，口译已停止。",
     speechTranslationError: "翻译出错",
     speechUsageLimit: "AI 功能的使用量暂时已达上限。请稍后重试。",
+    speechUserKeyRejected: "无法使用个人密钥。请在设置中检查密钥。",
     speechTranslationTrialLimit: "默认翻译密钥的免费额度已用完。请设置个人 API 密钥或登录后重试。",
     speechTrialLimit: "免费试用次数已用完。请在设置中添加个人 API 密钥以继续使用。"
   }

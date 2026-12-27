@@ -11,6 +11,7 @@ import {
 } from './_aiGuards';
 import { AI_RATE_LIMITS, enforceAiUsageGate } from './_rateLimit';
 import { resolveUserKeys } from './_userKeys';
+import { isGoogleKeyRejection, USER_KEY_REJECTED } from './_providerBudget';
 
 export const handler = async (event: any) => {
   if (event.httpMethod !== 'POST') {
@@ -44,7 +45,11 @@ export const handler = async (event: any) => {
     Object.prototype.hasOwnProperty.call(body, 'account');
   const account = useTranscribeAccount ? parseTranscribeAccount(body.account) : null;
   if (useTranscribeAccount && !account) return errorResponse(400, '계정 선택이 올바르지 않습니다.');
-  const apiKey = useTranscribeAccount ? getTranscribeKey(account!) : resolveUserKeys(event.headers).gemini;
+  // A request carrying its own key uses only that key, whatever account it names.
+  const keys = resolveUserKeys(event.headers);
+  const apiKey = keys.personal
+    ? keys.gemini
+    : useTranscribeAccount ? getTranscribeKey(account!) : keys.gemini;
   if (!apiKey) return errorResponse(503, useTranscribeAccount ? '선택한 계정에 API 키가 없습니다.' : 'API 키가 설정되지 않았습니다.');
 
   try {
@@ -71,6 +76,9 @@ export const handler = async (event: any) => {
       body: JSON.stringify({ token: token.name, expireTime }),
     };
   } catch (error) {
+    if (keys.personal && isGoogleKeyRejection(error)) {
+      return errorResponse(401, '개인 API 키를 사용할 수 없습니다. 설정에서 키를 확인해 주세요.', { code: USER_KEY_REJECTED });
+    }
     const detail = safeErrorDetail(error);
     console.error('live-token: token creation failed', detail);
     return errorResponse(500, '임시 토큰 발급에 실패했습니다.', { detail });

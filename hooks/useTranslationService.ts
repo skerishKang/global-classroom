@@ -261,7 +261,8 @@ export function useTranslationService({
                 };
             }));
 
-            if (limits.includes('trial')) quotaNoticeRef.current?.('trial');
+            if (limits.includes('key')) quotaNoticeRef.current?.('key');
+            else if (limits.includes('trial')) quotaNoticeRef.current?.('trial');
             else if (limits.includes('rate')) quotaNoticeRef.current?.('rate');
             if (isAutoPlay) {
                 const primary = results.find(result => result && !result.error);

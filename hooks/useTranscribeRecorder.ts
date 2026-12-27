@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import { float32ToInt16, arrayBufferToBase64 } from '../utils/audioUtils';
+import { userKeyOnlyHeaders } from '../utils/apiKey';
+import { loadSettings } from '../utils/settingsStorage';
 
 export type LiveLine = { id: string; text: string; receivedAt: number };
 const MODEL = 'gemini-3.5-transcribe-live';
 const ROTATE_AFTER_MS = 9 * 60_000 + 20_000;
 
 // Only fixed issue codes enter UI state, never a response body or an exception message.
-export function transcribeRequestIssue({ status, headers }: Response, source: 'file' | 'live') {
+export function transcribeRequestIssue({ status, headers }: Response, source: 'file' | 'live', code?: unknown) {
+  if (status === 401 && code === 'user_key_rejected') return 'keyRejected';
   if (status === 429) {
     // A session can reach its trial limit while the device still has uses left.
     if (headers.has('x-trial-remaining')) return 'trial';
@@ -26,7 +29,9 @@ export function transcribeRequestIssue({ status, headers }: Response, source: 'f
 export type TranscribeIssue = ReturnType<typeof transcribeRequestIssue>
   | 'notAudio' | 'empty' | 'connection' | 'interrupted' | 'micDenied' | 'micMissing' | 'micFailed';
 
-export function useTranscribeRecorder(account: '1' | '2') {
+export function useTranscribeRecorder(account: '1' | '2', options?: { sendUserKey?: boolean }) {
+  // Read fresh at every request: the key lives in this browser's settings only.
+  const sendUserKey = options?.sendUserKey === true;
   const [status, setStatus] = useState<'idle' | 'connecting' | 'recording' | 'error'>('idle');
   const [lines, setLines] = useState<LiveLine[]>([]);
   const [interim, setInterim] = useState('');
@@ -62,15 +67,16 @@ export function useTranscribeRecorder(account: '1' | '2') {
     const seq = sequence.current;
     setStatus('connecting');
     try {
+      const keyHeaders = sendUserKey ? userKeyOnlyHeaders(loadSettings()) : {};
       const tokenResponse = await fetch('/api/live-token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...keyHeaders },
         body: JSON.stringify({ model: MODEL, account }),
       });
       const tokenData = await tokenResponse.json().catch(() => ({}));
       if (!desired.current || sequence.current !== seq) return;
       if (!tokenResponse.ok || !tokenData?.token) {
-        setError(transcribeRequestIssue(tokenResponse, 'live'));
+        setError(transcribeRequestIssue(tokenResponse, 'live', tokenData?.code));
         setStatus('error');
         return;
       }
@@ -122,7 +128,7 @@ export function useTranscribeRecorder(account: '1' | '2') {
         setStatus('error');
       }
     }
-  }, [account, releaseSession]);
+  }, [account, releaseSession, sendUserKey]);
 
   const stop = useCallback(() => {
     desired.current = false;

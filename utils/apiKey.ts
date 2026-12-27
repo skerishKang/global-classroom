@@ -102,6 +102,15 @@ export function buildAiHeaders(settings?: ApiKeySettings | null): Record<string,
   return { 'x-device-id': getDeviceId(), 'x-trial-session': getTrialSessionId() };
 }
 
+/**
+ * 개인·반 키가 있을 때만 머리글을 돌려준다. 키 없는 요청에는 아무 머리글도
+ * 더하지 않아 받아쓰기처럼 기기 번호를 쓰지 않던 요청의 모양이 그대로 남는다.
+ */
+export function userKeyOnlyHeaders(settings?: ApiKeySettings | null): Record<string, string> {
+  if (!resolveApiKey(settings)) return {};
+  return buildAiHeaders(settings);
+}
+
 /** 서버 게이트가 매기는 누적과 짝을 이루는 로컬 표시용 카운터(서버가 권위). */
 export function trialCount(): number {
   try {

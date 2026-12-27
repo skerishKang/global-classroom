@@ -25,6 +25,7 @@ const es = {
     interviewLimit: "Has alcanzado el límite de uso. Vuelve a intentarlo más tarde.",
     interviewTrialLimit: "Has alcanzado el límite de uso gratuito. Ponte en contacto con el administrador para continuar.",
     interviewKeyMissing: "No se ha configurado la clave de reconocimiento de voz. Pide al administrador que la configure.",
+    interviewKeyRejected: "No se puede usar tu clave personal. Revisa la clave en Configuración.",
     interviewConnection: "No se pudo establecer la conexión. Comprueba tu conexión a internet e inténtalo de nuevo.",
     interviewOther: "No se pudo reconocer la voz. Vuelve a intentarlo o escribe el texto.",
     settingsTitle: "Configuración",
@@ -96,7 +97,7 @@ const es = {
     settingsGetKey: "Obtener una clave",
     settingsKeyExample: "Clave de AI Studio",
     settingsAddKey: "Añadir clave actual",
-    settingsKeyHint: "Si agotas la cuota gratuita, introduce tu propia clave de API para continuar. La clave se guarda en este navegador. Al usar una función, la clave puede enviarse al servidor para procesar solicitudes de API, pero no se guarda en tu perfil de usuario de Firestore.",
+    settingsKeyHint: "Con una clave personal, las funciones de IA usan esa clave y nunca la clave compartida. La clave se guarda solo en este navegador. Solo pasa por el servidor al usar una función de IA y no se almacena en el servidor.",
     settingsPersonalGroq: "Clave API personal de Groq (opcional)",
     settingsGetGroqKey: "Obtener una clave de Groq",
     settingsGroqKeyExample: "Clave de Groq Console",
@@ -443,6 +444,7 @@ const es = {
     dictRate: "Hay demasiadas solicitudes. Espera un momento y vuelve a intentarlo.",
     dictLimit: "Has alcanzado el límite de transcripción. Vuelve a intentarlo más tarde.",
     dictAccess: "Se ha denegado la solicitud de transcripción. Pide al administrador que revise tus permisos.",
+    dictKeyRejected: "No se puede usar tu clave personal. Revisa la clave en Configuración.",
     dictTimeout: "Se agotó el tiempo de espera. Vuelve a intentarlo en un momento.",
     dictBusy: "El servicio de transcripción está ocupado. Vuelve a intentarlo en un momento.",
     dictUnavailable: "No se puede conectar en este momento. Pide al administrador que revise la configuración de transcripción.",
@@ -542,6 +544,7 @@ const es = {
     speechSystemStopped: "La interpretación se detuvo porque los demás métodos de reconocimiento de voz no admiten el audio del equipo.",
     speechTranslationError: "Error de traducción",
     speechUsageLimit: "Has alcanzado el límite temporal de uso de las funciones de IA. Vuelve a intentarlo más tarde.",
+    speechUserKeyRejected: "No se puede usar tu clave personal. Revisa la clave en Configuración.",
     speechTranslationTrialLimit: "Se ha agotado la cuota gratuita de la clave de traducción predeterminada. Configura tu propia clave de API o inicia sesión y vuelve a intentarlo.",
     speechTrialLimit: "Has agotado los usos de la prueba gratuita. Añade tu clave de API personal en Ajustes para continuar."
   }

@@ -5,6 +5,8 @@ import ServiceNav from './ServiceNav';
 import ServiceBrand from './ServiceBrand';
 import { transcribeRequestIssue, useTranscribeRecorder, type TranscribeIssue } from '../hooks/useTranscribeRecorder';
 import { fetchPadiemUser } from '../utils/padiemSession';
+import { resolveApiKey, userKeyOnlyHeaders } from '../utils/apiKey';
+import { loadSettings } from '../utils/settingsStorage';
 
 type TranscriptLine = { speaker: string; text: string; start: number | null; end: number | null };
 type ApiWord = TranscriptLine;
@@ -88,7 +90,10 @@ export default function TranscribePage() {
   // answer arrives, or if it fails, the account controls stay hidden.
   const [adminChecked, setAdminChecked] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const live = useTranscribeRecorder(account);
+  // A server-confirmed administrator keeps choosing a server account; everyone
+  // else sends a personal or class key from this browser's settings when they
+  // have one, read fresh for every request.
+  const live = useTranscribeRecorder(account, { sendUserKey: !isAdmin });
   const [tab, setTab] = useState<'live' | 'file'>('file');
   const [file, setFile] = useState<File | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -105,6 +110,8 @@ export default function TranscribePage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const showAdmin = adminChecked && isAdmin;
+  const hasUserKey = !isAdmin && resolveApiKey(loadSettings()) !== '';
+  const accountUsable = accountAvailability[account] || hasUserKey;
   const issueText: Record<TranscribeIssue, string> = {
     notAudio: t.screen.dictNotAudio,
     empty: t.screen.dictEmptyFile,
@@ -116,6 +123,7 @@ export default function TranscribePage() {
     rate: t.screen.dictRate,
     limit: t.screen.dictLimit,
     access: t.screen.dictAccess,
+    keyRejected: t.screen.dictKeyRejected,
     timeout: t.screen.dictTimeout,
     busy: t.screen.dictBusy,
     unavailable: t.screen.dictUnavailable,
@@ -244,16 +252,18 @@ export default function TranscribePage() {
     const form = new FormData();
     form.append('audio', audio, audio instanceof File ? audio.name : 'recording.webm');
     form.append('account', account);
+    // FormData sets its own boundary, so no Content-Type is added here.
+    const keyHeaders = isAdmin ? {} : userKeyOnlyHeaders(loadSettings());
     // This is a browser-local request counter, NOT the service's authoritative quota.
     const updated = Number(localStorage.getItem(counterKey(account)) || 0) + 1;
     localStorage.setItem(counterKey(account), String(updated));
     setAttempts(updated);
     try {
-      const response = await fetch('/api/transcribe-file', { method: 'POST', body: form });
+      const response = await fetch('/api/transcribe-file', { method: 'POST', headers: keyHeaders, body: form });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         setRequestFailed(true);
-        setError(transcribeRequestIssue(response, 'file'));
+        setError(transcribeRequestIssue(response, 'file', (result as { code?: unknown })?.code));
         return;
       }
       const text = String(result?.text || '').trim();
@@ -366,7 +376,7 @@ export default function TranscribePage() {
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => live.status === 'idle' ? void live.start() : live.stop()}
-                  disabled={live.status === 'connecting' || !accountAvailability[account]}
+                  disabled={live.status === 'connecting' || !accountUsable}
                   className={primaryButtonClass}>
                   {live.status === 'recording' || live.status === 'error' ? t.screen.dictStop : live.status === 'connecting' ? `${t.screen.dictConnecting}…` : t.screen.dictStart}
                 </button>
@@ -403,7 +413,7 @@ export default function TranscribePage() {
                 </div>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-3">
-                <button type="button" disabled={!file || processing || !accountAvailability[account]} onClick={() => file && void transcribeFile(file)}
+                <button type="button" disabled={!file || processing || !accountUsable} onClick={() => file && void transcribeFile(file)}
                   className={primaryButtonClass}>
                   {t.screen.dictStart}
                 </button>
@@ -421,7 +431,7 @@ export default function TranscribePage() {
               <audio ref={audioRef} src={sourceUrl} controls className="w-full" />
             </div>
           )}
-          {!showAdmin && !accountsLoading && !accountAvailability[account] && (
+          {!showAdmin && !accountsLoading && !accountUsable && (
             <p role="status" className="mt-3 break-keep text-sm text-amber-700">{t.screen.dictUnavailable}</p>
           )}
           {error && <p role="alert" className="mt-3 break-keep text-sm font-medium text-red-700">{issueText[error]}</p>}

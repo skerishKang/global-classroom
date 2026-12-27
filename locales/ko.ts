@@ -25,6 +25,7 @@ const ko = {
     interviewLimit: "사용 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.",
     interviewTrialLimit: "무료 사용 한도에 도달했습니다. 계속 사용하려면 관리자에게 문의해 주세요.",
     interviewKeyMissing: "음성 인식에 필요한 키가 설정되지 않았습니다. 관리자에게 키 설정을 요청해 주세요.",
+    interviewKeyRejected: "개인 키를 사용할 수 없습니다. 설정에서 키를 확인해 주세요.",
     interviewConnection: "연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.",
     interviewOther: "음성을 인식하지 못했습니다. 다시 시도하거나 직접 입력해 주세요.",
     settingsTitle: "설정",
@@ -96,7 +97,7 @@ const ko = {
     settingsGetKey: "키 발급받기",
     settingsKeyExample: "AI Studio에서 받은 키",
     settingsAddKey: "현재 키 추가",
-    settingsKeyHint: "무료 사용량을 모두 쓴 뒤에도 개인 API 키를 입력하면 계속 사용할 수 있습니다. 입력된 키는 이 브라우저에 저장됩니다. 기능을 사용할 때 API 요청을 처리하기 위해 서버 함수에 전달될 수 있지만, Firestore 사용자 프로필에는 저장되지 않습니다.",
+    settingsKeyHint: "개인 키를 넣으면 AI 기능을 이 키로 사용하며, 공용 키는 쓰지 않습니다. 키는 이 브라우저에만 저장됩니다. AI 기능을 쓸 때만 서버를 거쳐 전달되고, 서버에는 저장되지 않습니다.",
     settingsPersonalGroq: "개인 Groq API 키 (선택)",
     settingsGetGroqKey: "Groq 키 발급받기",
     settingsGroqKeyExample: "Groq Console에서 받은 키",
@@ -443,6 +444,7 @@ const ko = {
     dictRate: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
     dictLimit: "받아쓰기 사용 한도에 도달했습니다. 나중에 다시 시도해 주세요.",
     dictAccess: "받아쓰기 요청이 거부되었습니다. 관리자에게 사용 권한을 확인해 주세요.",
+    dictKeyRejected: "개인 키를 사용할 수 없습니다. 설정에서 키를 확인해 주세요.",
     dictTimeout: "응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.",
     dictBusy: "받아쓰기 서비스가 일시적으로 혼잡합니다. 잠시 후 다시 시도해 주세요.",
     dictUnavailable: "지금은 연결할 수 없습니다. 관리자에게 받아쓰기 설정을 확인해 달라고 요청하세요.",
@@ -542,6 +544,7 @@ const ko = {
     speechSystemStopped: "컴퓨터 소리를 입력할 때는 다른 음성 인식 방식으로 전환할 수 없어 통역을 중단했습니다.",
     speechTranslationError: "번역 오류",
     speechUsageLimit: "AI 기능 사용량이 일시적으로 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.",
+    speechUserKeyRejected: "개인 키를 사용할 수 없습니다. 설정에서 키를 확인해 주세요.",
     speechTranslationTrialLimit: "기본 번역 키의 무료 쿼터를 모두 사용했습니다. 개인 키 설정 또는 로그인 후 다시 시도해 주세요.",
     speechTrialLimit: "무료 체험 횟수를 모두 사용했습니다. 설정에서 개인 API 키를 등록하면 계속 사용할 수 있습니다."
   }
