@@ -23,6 +23,11 @@ export function openLocalBlobs(file: string): void {
   database = db;
 }
 
+/** The one open SQLite handle, for other tables in the same database file. */
+export function localDatabase(): DatabaseSync | null {
+  return database;
+}
+
 export function closeLocalBlobs(): void {
   database?.close();
   database = null;

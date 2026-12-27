@@ -14,6 +14,9 @@ export const SESSION_PURPOSE = 'gc-session';
 
 /** gc_session lifetime: one PADIEM access token (15 minutes). */
 export const SESSION_MAX_AGE_SECONDS = 900;
+/** Persona (test member) sessions are sealed once and last a week. */
+export const PERSONA_SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+export const PERSONA_SUB_PREFIX = 'sub_persona_';
 /** gc_refresh upper bound. PADIEM decides the real validity of the refresh token. */
 export const REFRESH_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 /** Browsers drop cookies above ~4096 bytes; fail closed well below that. */
@@ -143,7 +146,11 @@ export interface SessionData extends Profile {
   sid: string;
   iat: number;
   exp: number;
+  /** Set only for persona (test member) sessions; PADIEM sessions never carry it. */
+  persona?: { kid: string };
 }
+
+const PERSONA_KID_PATTERN = /^pk_[0-9a-f]{16}$/;
 
 export interface RefreshData extends Profile {
   v: 1;
@@ -167,6 +174,14 @@ export function asSessionData(value: any, nowSeconds: number): SessionData | nul
   if (!profile || value.v !== 1 || typeof value.sub !== 'string' || !SUB_PATTERN.test(value.sub)) return null;
   if (typeof value.sid !== 'string' || !value.sid) return null;
   if (!Number.isSafeInteger(value.iat) || !Number.isSafeInteger(value.exp) || value.exp <= nowSeconds) return null;
+  const personaSub = value.sub.startsWith(PERSONA_SUB_PREFIX);
+  if (personaSub) {
+    // A persona subject is only valid with the key id it was issued for.
+    const kid = value.persona && typeof value.persona === 'object' ? value.persona.kid : null;
+    if (typeof kid !== 'string' || !PERSONA_KID_PATTERN.test(kid)) return null;
+    return { v: 1, sub: value.sub, sid: value.sid, iat: value.iat, exp: value.exp, ...profile, persona: { kid } };
+  }
+  if (value.persona !== undefined) return null;
   return { v: 1, sub: value.sub, sid: value.sid, iat: value.iat, exp: value.exp, ...profile };
 }
 

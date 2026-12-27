@@ -30,6 +30,7 @@ import {
   type RefreshData,
   type SessionData,
 } from './session';
+import { clientIpOf, personaCheck } from './persona';
 import {
   ENV,
   callbackForOrigin,
@@ -193,6 +194,27 @@ export function createAuthHandler(overrides: Partial<AuthDeps> & { env: EnvReade
       const now = deps.now();
       const key = deps.env(ENV.sessionKey);
       const session = asSessionData(await unseal(key, SESSION_PURPOSE, jar[COOKIE_SESSION]), now);
+      if (session?.persona) {
+        // A persona session is only good while its key is still live upstream.
+        const state = await personaCheck(
+          { GC_API_ORIGIN: deps.env('GC_API_ORIGIN'), GC_PROXY_SECRET: deps.env('GC_PROXY_SECRET') },
+          { keyId: session.persona.kid, subject: session.sub, clientIp: clientIpOf(request), clientHost: url.host },
+        );
+        if (state === 'inactive') return respond(401, { authenticated: false }, clearAll());
+        if (state !== 'active') return respond(503, { authenticated: false, error: 'auth_unavailable' });
+        return respond(200, {
+          authenticated: true,
+          user: {
+            ref: await subjectRef(session.sub),
+            name: session.name,
+            picture: '',
+            email: '',
+            emailVerified: false,
+            accountId: session.sub,
+          },
+          isAdmin: false,
+        });
+      }
       if (session) return respond(200, await publicUser(session));
 
       const refresh = asRefreshData(await unseal(key, REFRESH_PURPOSE, jar[COOKIE_REFRESH]), now);

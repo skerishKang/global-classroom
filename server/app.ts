@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { MAX_REQUEST_BYTES, ROUTES } from '../functions/_lib/routes.js';
+import { INTERNAL_ROUTES, MAX_REQUEST_BYTES, ROUTES } from '../functions/_lib/routes.js';
 import { verifyProof } from '../functions/_lib/proof.js';
 import { createWindowLimiter } from './windowLimit';
 import type { Endpoint } from './handlers';
@@ -92,7 +92,11 @@ export function createApp({ secret, endpoints, ready, now = Date.now }: AppOptio
       if (!client) return sendError(res, 403, 'proxy_proof_required', '허용되지 않은 접근입니다.');
 
       const endpoint = endpoints.get(path);
-      const route = ROUTES.get(path);
+      // Internal routes never go through the Pages proxy; they are only reached
+      // by a request the proxy signed itself.
+      const route = (ROUTES.get(path) ?? INTERNAL_ROUTES.get(path)) as
+        | { method: string; login?: boolean }
+        | undefined;
       if (!endpoint || !route) return sendError(res, 404, 'not_found', '존재하지 않는 API 경로입니다.');
       if (method !== route.method) {
         return sendError(res, 405, 'method_not_allowed', '허용되지 않은 메서드입니다.', { allow: route.method });

@@ -274,7 +274,8 @@ export function createFeedbackEndpoint(options: FeedbackOptions): FeedbackEndpoi
       body: rec.body,
       status: 'received',
       append: null,
-      isAiCustomer: null,
+      // Persona (test member) accounts are marked; every other account stays as before.
+      isAiCustomer: rec.subject.startsWith('sub_persona_') ? true : null,
       accountSubjectId: rec.subject,
       category: rec.category,
       title: '',
