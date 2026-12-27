@@ -19,6 +19,10 @@ export interface ApiRequest {
   /** Lower-case names. Contains only verified identity headers, never raw proxy ones. */
   headers: Record<string, string>;
   body: Buffer;
+  /** Public host the proxy verified and signed. */
+  clientHost: string;
+  /** Account subject verified from gc_session by the proxy (only on login routes). */
+  subject?: string;
 }
 
 export interface ApiResponse {

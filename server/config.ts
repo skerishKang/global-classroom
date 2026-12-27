@@ -17,5 +17,12 @@ export function readConfig(env: NodeJS.ProcessEnv) {
     GC_TRIAL_DB: trialDb !== '',
     PROVIDER_KEY: Boolean(env.GEMINI_API_KEY || env.API_KEY || env.GROQ_API_KEY),
   };
-  return { port, secret: secret ?? '', trialDb, checks, ok: Object.values(checks).every(Boolean) };
+  return {
+    port,
+    secret: secret ?? '',
+    trialDb,
+    feedbackSecret: usableSecret(env.GC_FEEDBACK_SECRET) ?? '',
+    checks,
+    ok: Object.values(checks).every(Boolean),
+  };
 }

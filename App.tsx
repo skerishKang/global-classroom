@@ -1496,6 +1496,7 @@ setHistory((prev) => [...prev, newItem]);
         answerAutoExpand={answerAutoExpand}
         onAnswerAutoExpandChange={handleAnswerAutoExpandChange}
         accountId={user?.accountId}
+        startLogin={startLogin}
       />
 
       <ClassroomModal

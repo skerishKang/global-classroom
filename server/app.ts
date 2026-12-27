@@ -90,6 +90,9 @@ export function createApp({ secret, endpoints, ready, now = Date.now }: AppOptio
       if (method !== route.method) {
         return sendError(res, 405, 'method_not_allowed', '허용되지 않은 메서드입니다.', { allow: route.method });
       }
+      if (route.login === true && !client.subject) {
+        return sendError(res, 401, 'login_required', '로그인이 필요합니다.');
+      }
 
       // Same aggregation as the declared platform limit: client IP and domain.
       const waitSeconds = limiters.get(path)?.(`${client.clientIp || 'unknown'}|${client.clientHost}`) ?? 0;
@@ -109,7 +112,14 @@ export function createApp({ secret, endpoints, ready, now = Date.now }: AppOptio
       // The usage gate reads this header first; it now holds the verified address.
       if (client.clientIp) headers['x-nf-client-connection-ip'] = client.clientIp;
 
-      const result = await endpoint.run({ method, path, headers, body });
+      const result = await endpoint.run({
+        method,
+        path,
+        headers,
+        body,
+        clientHost: client.clientHost,
+        ...(client.subject ? { subject: client.subject } : {}),
+      });
       send(res, result.status, result.headers, result.body);
     } catch (error) {
       if (error instanceof BodyTooLarge) {

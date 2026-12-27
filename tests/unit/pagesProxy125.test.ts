@@ -23,7 +23,9 @@ function setup(reply: (url: string, init: any) => Promise<Response> | Response =
 describe('#125 proxy routing', () => {
   test('the route table matches the function files', () => {
     const files = readdirSync(path.join(ROOT, 'netlify/functions')).filter((name) => !name.startsWith('_'));
-    expect([...ROUTES.keys()].sort()).toEqual(files.map((name) => `/api/${name.replace(/\.m?ts$/, '')}`).sort());
+    const serverOnly = new Set(['/api/feedback']);
+    expect([...ROUTES.keys()].filter((path) => !serverOnly.has(path)).sort())
+      .toEqual(files.map((name) => `/api/${name.replace(/\.m?ts$/, '')}`).sort());
   });
 
   test('unknown paths are a JSON 404 and wrong methods a JSON 405, without an upstream call', async () => {

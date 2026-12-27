@@ -15,6 +15,7 @@ import {
   COOKIE_STATE,
   REFRESH_MAX_AGE_SECONDS,
   SESSION_MAX_AGE_SECONDS,
+  SESSION_PURPOSE,
   asRefreshData,
   asSessionData,
   clearCookie,
@@ -45,7 +46,6 @@ import {
 } from './padiem';
 
 const STATE_PURPOSE = 'gc-state';
-const SESSION_PURPOSE = 'gc-session';
 const REFRESH_PURPOSE = 'gc-refresh';
 const STATE_MAX_AGE_SECONDS = 600;
 
