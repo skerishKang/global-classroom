@@ -48,6 +48,7 @@ describe('translation model setting', () => {
       recordOriginalEnabled: false,
       audioInputMode: 'system',
       userApiKey: 'local-key-123',
+      userGroqApiKey: '',
       savedApiKeys: ['slot-a', 'slot-b'],
       interviewTargets: ['ko', 'en', 'vi'],
     });

@@ -56,7 +56,7 @@ describe('#125 proxy routing', () => {
       headers: {
         'x-forwarded-host': 'evil.test', cookie: 'a=b', 'x-forwarded-for': '1.1.1.1',
         'x-nf-client-connection-ip': '1.1.1.1', [PROOF_HEADERS.clientIp]: '1.1.1.1',
-        'x-user-api-key': 'user-key', 'cf-connecting-ip': '203.0.113.9',
+        'x-user-api-key': 'user-key', 'x-user-groq-key': 'groq-user-key', 'cf-connecting-ip': '203.0.113.9',
       },
     });
     const [url, init] = fetcher.mock.calls[0];
@@ -64,6 +64,7 @@ describe('#125 proxy routing', () => {
     expect(init.redirect).toBe('manual');
     const headers = init.headers as Headers;
     expect(headers.get('x-user-api-key')).toBe('user-key');
+    expect(headers.get('x-user-groq-key')).toBe('groq-user-key');
     expect(headers.get(PROOF_HEADERS.clientIp)).toBe('203.0.113.9');
     for (const name of ['cookie', 'x-forwarded-for', 'x-forwarded-host', 'x-nf-client-connection-ip']) {
       expect(headers.get(name), name).toBeNull();

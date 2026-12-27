@@ -9,6 +9,7 @@ import {
     MAX_SUMMARY_TEXT_CHARS,
 } from './_aiGuards';
 import { AI_RATE_LIMITS, enforceAiUsageGate, withTrialHeaders } from './_rateLimit';
+import { resolveUserKeys } from './_userKeys';
 
 // History summaries use the owner's chosen Gemma order (#76).
 const SUMMARY_MODELS = ['gemma-4-31b-it', 'gemma-4-26b-a4b-it', 'gemini-2.5-flash-lite'];
@@ -70,9 +71,9 @@ export const handler = async (event: any) => {
     const gate = await enforceAiUsageGate(event, AI_RATE_LIMITS.summarize, 'summarize');
     if (gate.blocked) return gate.blocked;
 
-    const userApiKey = event.headers['x-user-api-key'];
-    const apiKey = userApiKey || process.env.GEMINI_API_KEY || process.env.API_KEY;
-    const groqApiKey = process.env.GROQ_API_KEY;
+    const keys = resolveUserKeys(event.headers);
+    const apiKey = keys.gemini;
+    const groqApiKey = keys.groq;
     if (!apiKey && !groqApiKey) {
         return errorResponse(500, 'API 키가 설정되지 않았습니다.');
     }

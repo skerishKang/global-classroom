@@ -280,6 +280,7 @@ export interface AppSettings {
   audioCacheEnabled: boolean;
   recordOriginalEnabled: boolean;
   userApiKey?: string;
+  userGroqApiKey?: string;
   translationModel?: string;
   savedApiKeys?: string[]; // 로컬에만 저장하는 즐겨찾기 키 슬롯
   /** Interview mode: selected output target language set. */

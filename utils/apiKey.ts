@@ -77,6 +77,7 @@ export function setClassApiKey(value: string): void {
 
 export interface ApiKeySettings {
   userApiKey?: string | null;
+  userGroqApiKey?: string | null;
 }
 
 /** 개인 키 > 반 키 > ''(헤더 미전송 = 서버 공용 맛보기). */
@@ -92,7 +93,12 @@ export function resolveApiKey(settings?: ApiKeySettings | null): string {
  */
 export function buildAiHeaders(settings?: ApiKeySettings | null): Record<string, string> {
   const key = resolveApiKey(settings);
-  if (key) return { 'x-user-api-key': key };
+  if (key) {
+    const headers: Record<string, string> = { 'x-user-api-key': key };
+    const groq = (settings?.userGroqApiKey || '').trim();
+    if (groq) headers['x-user-groq-key'] = groq;
+    return headers;
+  }
   return { 'x-device-id': getDeviceId(), 'x-trial-session': getTrialSessionId() };
 }
 

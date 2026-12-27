@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import Groq from 'groq-sdk';
 import { errorResponse, enforceTextLimit, jsonResponse, readJsonBody, safeErrorDetail } from './_aiGuards';
 import { AI_RATE_LIMITS, enforceAiUsageGate, withTrialHeaders } from './_rateLimit';
+import { resolveUserKeys } from './_userKeys';
 
 export const SESSION_METADATA_MODELS = ['gemma-4-31b-it', 'gemma-4-26b-a4b-it', 'gemini-2.5-flash-lite'] as const;
 export const MAX_SESSION_METADATA_INPUT = 40_000;
@@ -33,8 +34,9 @@ export const handler = async (event: any) => {
   const invalid = enforceTextLimit(history, MAX_SESSION_METADATA_INPUT, 'history');
   if (invalid) return invalid;
 
-  const apiKey = event.headers['x-user-api-key'] || process.env.GEMINI_API_KEY || process.env.API_KEY;
-  const groqApiKey = process.env.GROQ_API_KEY;
+  const keys = resolveUserKeys(event.headers);
+  const apiKey = keys.gemini;
+  const groqApiKey = keys.groq;
   if (!apiKey && !groqApiKey) return errorResponse(500, 'AI API keys are not configured');
 
   const prompt = `Read the following saved conversation transcript and produce a descriptive library listing in ${lang === 'ko' ? 'Korean' : 'English'}.

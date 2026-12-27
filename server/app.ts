@@ -12,7 +12,7 @@ export interface AppOptions {
 }
 
 // Only these reach the function code. Client IP headers sent by anyone else are dropped.
-const PASSED_HEADERS = ['content-type', 'accept', 'x-user-api-key', 'x-device-id', 'x-trial-session'];
+const PASSED_HEADERS = ['content-type', 'accept', 'x-user-api-key', 'x-user-groq-key', 'x-device-id', 'x-trial-session'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 class BodyTooLarge extends Error {}

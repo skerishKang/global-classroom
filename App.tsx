@@ -806,6 +806,7 @@ setHistory((prev) => [...prev, newItem]);
     onFatalError: setInterviewLiveError,
     // #116: classroom 설정과 같은 음성 입력 소스를 면접 모드도 공유한다.
     audioInputMode: settings.audioInputMode,
+    apiKeySettings: settings,
   });
 
   const { metadataActiveId, metadataErrors, metadataDone, metadataTotal } = useSessionMetadata({

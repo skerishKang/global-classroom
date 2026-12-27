@@ -13,6 +13,7 @@ import {
     MAX_TRANSLATE_TEXT_CHARS,
 } from './_aiGuards';
 import { AI_RATE_LIMITS, enforceAiUsageGate } from './_rateLimit';
+import { resolveUserKeys } from './_userKeys';
 import {
   TranslationTelemetry,
   classifyProviderError,
@@ -144,9 +145,9 @@ export const handler = async (event: any) => {
   const gate = await enforceAiUsageGate(event, AI_RATE_LIMITS.translate, 'translate');
   if (gate.blocked) return gate.blocked;
 
-  const userApiKey = event.headers['x-user-api-key'];
-  const geminiApiKey = userApiKey || process.env.GEMINI_API_KEY || process.env.API_KEY;
-  const groqApiKey = process.env.GROQ_API_KEY;
+  const keys = resolveUserKeys(event.headers);
+  const geminiApiKey = keys.gemini;
+  const groqApiKey = keys.groq;
 
   if (!geminiApiKey && !groqApiKey) {
     return {

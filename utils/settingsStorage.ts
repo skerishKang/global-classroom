@@ -17,6 +17,7 @@ export function createDefaultSettings(): AppSettings {
     recordOriginalEnabled: true,
     audioInputMode: 'mic',
     userApiKey: '',
+    userGroqApiKey: '',
     translationModel: DEFAULT_TRANSLATION_MODEL,
     interviewTargets: [...getDefaultTargets()],
     savedApiKeys: [],
@@ -73,6 +74,7 @@ export function parseStoredSettings(raw: string | null): AppSettings {
       audioInputMode: normalizeAudioInputMode(parsed.audioInputMode),
       // 로컬에 입력된 개인 키만 사용한다. cloud profile 값은 여기로 유입될 수 없다 (#32).
       userApiKey: typeof parsed.userApiKey === 'string' ? parsed.userApiKey : '',
+      userGroqApiKey: typeof parsed.userGroqApiKey === 'string' ? parsed.userGroqApiKey : '',
       translationModel,
       interviewTargets: storedTargets,
       // 즐겨찾기 키 슬롯도 저장소에서 복원하되 신뢰하지 않고 sanitize 한다 (#32).

@@ -5,6 +5,7 @@ import {
   safeErrorDetail,
   MAX_DETECT_TEXT_CHARS,
 } from './_aiGuards';
+import { resolveUserKeys } from './_userKeys';
 
 const SUPPORTED_CODES = ['ko', 'en', 'ja', 'zh', 'vi', 'es', 'fr', 'de', 'ru', 'th', 'id', 'ar', 'hi', 'tl', 'mn', 'uz'] as const;
 type SupportedCode = (typeof SUPPORTED_CODES)[number];
@@ -64,8 +65,7 @@ export const handler = async (event: any) => {
     };
   }
 
-  const userApiKey = event.headers['x-user-api-key'];
-  const geminiApiKey = userApiKey || process.env.GEMINI_API_KEY || process.env.API_KEY;
+  const geminiApiKey = resolveUserKeys(event.headers).gemini;
   // #85: the detector pool is Google-only, so a Google credential is required.
   if (!geminiApiKey) {
     return {

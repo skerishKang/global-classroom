@@ -6,6 +6,7 @@ import {
   MAX_LANGUAGE_CODE_CHARS, MAX_VISION_IMAGE_BYTES, MAX_VISION_BODY_BYTES,
 } from './_aiGuards';
 import { AI_RATE_LIMITS, enforceAiUsageGate } from './_rateLimit';
+import { resolveUserKeys } from './_userKeys';
 
 export const VISION_MODEL_ORDER = [
   'gemini-3.5-flash-lite', 'gemma-4-31b-it', 'gemma-4-26b-a4b-it',
@@ -60,8 +61,9 @@ export const handler = async (event: any) => {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
     return errorResponse(400, 'Expected JPEG image');
   }
-  const key = event.headers?.['x-user-api-key'] || process.env.GEMINI_API_KEY || process.env.API_KEY;
-  const groqKey = process.env.GROQ_API_KEY;
+  const keys = resolveUserKeys(event.headers);
+  const key = keys.gemini;
+  const groqKey = keys.groq;
   if (!key && !groqKey) return errorResponse(500, 'Vision API keys are not configured');
 
   const prompt = extractOnly

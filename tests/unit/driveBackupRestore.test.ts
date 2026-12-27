@@ -316,6 +316,34 @@ describe('backup tts key policy parity (#35/#32)', () => {
     expect(result.audioFailedCount).toBe(0);
   });
 
+  test('backup TTS generation forwards the optional Groq key alongside the personal key', async () => {
+    const ttsHeaders: Array<Record<string, string>> = [];
+    installFetch(async (url, init) => {
+        if (url.includes('/api/tts')) {
+            ttsHeaders.push((init?.headers || {}) as Record<string, string>);
+            return jsonResponse({ audioBase64: Buffer.from([1, 2, 3, 4]).toString('base64') });
+        }
+        if (url.includes('/upload/')) return jsonResponse({ id: 'file-1', name: 'x.wav' });
+        if (isFolderSearch(url)) return jsonResponse({ files: [] });
+        return jsonResponse({ id: 'folder-1' });
+    });
+
+    await backupToDrive('token', [
+        normalizeRestoredConversationItem({ id: 'row-1', original: '안녕', translated: 'Hello', timestamp: 1 }),
+    ], {
+        includeAudio: true,
+        generateMissingAudio: true,
+        voiceName: 'Kore',
+        ttsModel: 'gemini-2.5-flash-preview-tts',
+        userApiKey: 'fake-user-key',
+        userGroqApiKey: 'gsk_fake_groq_key_123456',
+    });
+
+    expect(ttsHeaders).toHaveLength(1);
+    expect(ttsHeaders[0]['x-user-api-key']).toBe('fake-user-key');
+    expect(ttsHeaders[0]['x-user-groq-key']).toBe('gsk_fake_groq_key_123456');
+  });
+
   test('without a personal key no x-user-api-key header is sent', async () => {
     const ttsHeaders: Array<Record<string, string>> = [];
     installFetch(async (url, init) => {

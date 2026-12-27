@@ -74,7 +74,7 @@ export function useTranslationService({
         }
         const text = await resp.text();
         return text ? JSON.parse(text) : ({} as T);
-    }, [settings.userApiKey]);
+    }, [settings.userApiKey, settings.userGroqApiKey]);
 
     /**
      * The one /translate client path (#62). Question translations and the

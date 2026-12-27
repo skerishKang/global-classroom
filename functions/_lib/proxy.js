@@ -11,7 +11,7 @@
 import { MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, ROUTES } from './routes.js';
 import { signProof, usableSecret } from './proof.js';
 
-const REQUEST_HEADERS = ['content-type', 'accept', 'x-user-api-key', 'x-device-id', 'x-trial-session'];
+const REQUEST_HEADERS = ['content-type', 'accept', 'x-user-api-key', 'x-user-groq-key', 'x-device-id', 'x-trial-session'];
 const RESPONSE_HEADERS = ['content-type', 'cache-control', 'retry-after', 'x-trial-remaining', 'x-trial-store'];
 const LOOPBACK = new Set(['127.0.0.1', 'localhost']);
 
