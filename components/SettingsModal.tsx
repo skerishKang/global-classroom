@@ -4,6 +4,7 @@ import { TRANSLATION_MODELS, DEFAULT_TRANSLATION_MODEL, SUPPORTED_LANGUAGES } fr
 import { MIN_INTERVIEW_TARGETS } from '../utils/interviewLanguageRouting';
 import { isSystemAudioInputSupported } from '../utils/inputSource';
 import { getClassApiKey, setClassApiKey, trialRemaining } from '../utils/apiKey';
+import FeedbackForm from './FeedbackForm';
 
 interface SettingsModalProps {
     isOpen: boolean;
@@ -22,6 +23,7 @@ interface SettingsModalProps {
     onAnswerAutoExpandChange?: (value: boolean) => void;
     /** The signed-in member's own account number, or '' when signed out. */
     accountId?: string;
+    startLogin?: () => void;
 }
 
 const AccountNumberRow: React.FC<{ accountId: string; t: TranslationMap }> = ({ accountId, t }) => {
@@ -67,6 +69,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     answerAutoExpand = false,
     onAnswerAutoExpandChange,
     accountId = '',
+    startLogin,
 }) => {
     if (!isOpen) return null;
 
@@ -507,6 +510,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 </p>
                             </div>
                         )}
+
+                        <FeedbackForm t={t} accountId={accountId} startLogin={startLogin} />
                     </div>
                 </div>
                 {confirmState.open && (

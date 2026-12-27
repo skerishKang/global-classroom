@@ -263,6 +263,7 @@ export type VisionNotificationStatus = 'capturing' | 'analyzing' | 'translating'
  * - both: 마이크 + 화면 공유 오디오를 섞어서
  */
 export type AudioInputMode = 'mic' | 'system' | 'both';
+export type FeedbackCategory = 'bug' | 'inconvenient' | 'feature' | 'other';
 
 export interface VisionNotification {
   id: string;

@@ -43,6 +43,8 @@ export function getStore({ name }: { name: string; consistency?: string }) {
   const write = database.prepare(
     'INSERT INTO blobs (store, key, value) VALUES (?, ?, ?) ON CONFLICT (store, key) DO UPDATE SET value = excluded.value',
   );
+  const listKeys = database.prepare('SELECT key FROM blobs WHERE store = ?');
+  const remove = database.prepare('DELETE FROM blobs WHERE store = ? AND key = ?');
   return {
     async get(key: string, _options?: { type: 'json' }): Promise<unknown> {
       const row = read.get(name, key);
@@ -50,6 +52,13 @@ export function getStore({ name }: { name: string; consistency?: string }) {
     },
     async setJSON(key: string, value: unknown): Promise<void> {
       write.run(name, key, JSON.stringify(value));
+    },
+    async list(): Promise<{ blobs: Array<{ key: string }> }> {
+      const rows = listKeys.all(name) as Array<{ key: string }>;
+      return { blobs: rows.map((row) => ({ key: String(row.key) })) };
+    },
+    async delete(key: string): Promise<void> {
+      remove.run(name, key);
     },
   };
 }

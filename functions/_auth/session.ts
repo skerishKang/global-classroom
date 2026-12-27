@@ -10,6 +10,7 @@ const dec = new TextDecoder();
 export const COOKIE_SESSION = 'gc_session';
 export const COOKIE_REFRESH = 'gc_refresh';
 export const COOKIE_STATE = 'gc_auth_state';
+export const SESSION_PURPOSE = 'gc-session';
 
 /** gc_session lifetime: one PADIEM access token (15 minutes). */
 export const SESSION_MAX_AGE_SECONDS = 900;

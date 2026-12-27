@@ -23,6 +23,7 @@
 | 서버 `.env` | `GEMINI_API_KEY`, `GROQ_API_KEY` | AI 키 |
 | 서버 `.env` | `GEMINI_API_KEY_ACCOUNT_1`, `GEMINI_API_KEY_ACCOUNT_2` | 선택. 전사 화면의 계정별 키 |
 | 서버 `.env` | `GC_LIMITS_OPEN` | 선택. 정확히 `1`이면 앱 사용 한도 해제 |
+| 서버 `.env` | `GC_FEEDBACK_SECRET` | 선택. 32자 이상이면 설정 창의 의견 보내기를 켜고 운영센터로 전달한다. 없으면 이 기능만 꺼진다 |
 
 값은 저장소·로그·명령 출력에 남기지 않는다.
 

@@ -2,7 +2,8 @@ import { createServer } from 'node:http';
 import { createApp } from './app';
 import { HOST, readConfig } from './config';
 import { ENDPOINTS } from './handlers';
-import { closeLocalBlobs, localBlobsReady, openLocalBlobs } from './localBlobs';
+import { createFeedbackEndpoint, FEEDBACK_STORE } from './feedback';
+import { closeLocalBlobs, getStore, localBlobsReady, openLocalBlobs } from './localBlobs';
 
 const mode = process.argv[2];
 
@@ -25,11 +26,22 @@ function main(): void {
   (globalThis as any).Netlify ??= { env: { get: (name: string) => process.env[name] } };
 
   openLocalBlobs(config.trialDb);
-  const server = createServer(createApp({ secret: config.secret, endpoints: ENDPOINTS, ready: localBlobsReady }));
+  const feedback = createFeedbackEndpoint({
+    store: getStore({ name: FEEDBACK_STORE }),
+    secret: config.feedbackSecret,
+  });
+  const endpoints = new Map(ENDPOINTS);
+  endpoints.set('/api/feedback', feedback);
+  const server = createServer(createApp({ secret: config.secret, endpoints, ready: localBlobsReady }));
   server.requestTimeout = 100_000;
-  server.listen(config.port, HOST, () => console.log(`GC_API=LISTENING host=${HOST} port=${config.port}`));
+  server.listen(config.port, HOST, () => {
+    console.log(`GC_API=LISTENING host=${HOST} port=${config.port}`);
+    console.log(`GC_FEEDBACK=${config.feedbackSecret ? 'ON' : 'OFF'}`);
+  });
+  feedback.start();
 
   const stop = () => {
+    feedback.stop();
     server.close(() => { closeLocalBlobs(); process.exit(0); });
     server.closeIdleConnections();
   };

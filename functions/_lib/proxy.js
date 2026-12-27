@@ -38,8 +38,14 @@ function upstreamOrigin(value) {
   return url.protocol === 'http:' && LOOPBACK.has(url.hostname) ? url.origin : null;
 }
 
-/** @param {{ fetcher?: typeof fetch, timeoutMs?: number }} [options] timeoutMs overrides every route deadline (tests). */
-export function createProxy({ fetcher = (input, init) => fetch(input, init), timeoutMs } = {}) {
+/**
+ * @param {{
+ *   fetcher?: typeof fetch,
+ *   timeoutMs?: number,
+ *   sessionSubject?: (request: Request, env: Record<string, unknown>) => Promise<string | null>,
+ * }} [options] timeoutMs overrides every route deadline (tests).
+ */
+export function createProxy({ fetcher = (input, init) => fetch(input, init), timeoutMs, sessionSubject } = {}) {
   /** @param {{ request: Request, env: Record<string, unknown> }} context */
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
@@ -52,6 +58,23 @@ export function createProxy({ fetcher = (input, init) => fetch(input, init), tim
     const origin = upstreamOrigin(env?.GC_API_ORIGIN);
     const secret = usableSecret(env?.GC_PROXY_SECRET);
     if (!origin || !secret) return jsonError(503, 'api_not_configured', 'API 서버 연결이 설정되지 않았습니다.');
+
+    let subject = null;
+    if (route.login === true) {
+      const requestOrigin = request.headers.get('origin');
+      if (!requestOrigin || requestOrigin !== incoming.origin) {
+        return jsonError(403, 'invalid_origin', '허용되지 않은 요청 출처입니다.');
+      }
+      if (typeof sessionSubject !== 'function') {
+        return jsonError(503, 'auth_unavailable', '로그인 정보를 확인할 수 없습니다.');
+      }
+      try {
+        subject = await sessionSubject(request, env);
+      } catch {
+        return jsonError(503, 'auth_unavailable', '로그인 정보를 확인할 수 없습니다.');
+      }
+      if (!subject) return jsonError(401, 'login_required', '로그인이 필요합니다.');
+    }
 
     if (Number(request.headers.get('content-length')) > MAX_REQUEST_BYTES) {
       return jsonError(413, 'request_too_large', '요청 본문이 너무 큽니다.');
@@ -68,6 +91,7 @@ export function createProxy({ fetcher = (input, init) => fetch(input, init), tim
       path: incoming.pathname,
       clientIp: (request.headers.get('cf-connecting-ip') ?? '').trim().slice(0, 64),
       clientHost: incoming.host,
+      ...(subject ? { subject } : {}),
     });
     for (const [name, value] of Object.entries(proof)) headers.set(name, value);
 

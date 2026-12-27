@@ -14,9 +14,10 @@ export const TRANSCRIBE_TIMEOUT_MS = 65_000;
 // server, so callers receive our JSON 504 rather than an HTML error page.
 export const TRANSCRIBE_FILE_TIMEOUT_MS = 95_000;
 
-/** @type {ReadonlyMap<string, { method: 'GET' | 'POST', timeoutMs: number }>} */
+/** @type {ReadonlyMap<string, { method: 'GET' | 'POST', timeoutMs: number, login?: boolean }>} */
 export const ROUTES = new Map([
   ['/api/detect-language', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
+  ['/api/feedback', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS, login: true }],
   ['/api/interview-answer', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
   ['/api/live-token', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
   ['/api/session-metadata', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
