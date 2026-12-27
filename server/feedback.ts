@@ -20,6 +20,7 @@ export const FEEDBACK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const FEEDBACK_RECORD_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const MAX_TIMER_MS = 2_147_483_647;
+const MIN_TIMER_DELAY_MS = 60_000;
 
 export interface FeedbackRecord {
   id: number;
@@ -130,6 +131,7 @@ export function createFeedbackEndpoint(options: FeedbackOptions): FeedbackEndpoi
   let rerun = false;
   let forceQueued = false;
   let storageChain: Promise<unknown> = Promise.resolve();
+  const lastAttemptAt = new Map<number, number>();
 
   function serial<T>(fn: () => Promise<T>): Promise<T> {
     const next = storageChain.then(fn, fn);
@@ -191,13 +193,28 @@ export function createFeedbackEndpoint(options: FeedbackOptions): FeedbackEndpoi
     });
   }
 
-  async function finishRecord(id: number, status: 'sent' | 'failed'): Promise<void> {
+  async function finishRecord(id: number, status: 'sent'): Promise<void> {
     await serial(async () => {
       const key = String(id);
       const rec = parseRecord(await store.get(key, { type: 'json' }));
       if (!rec) return;
-      // Keep only the number, account, time and status after delivery ends.
+      // A sent record keeps only the number, account, time and status.
       await store.setJSON(key, { id: rec.id, subject: rec.subject, createdAt: rec.createdAt, status });
+    });
+  }
+
+  async function finishFailed(rec: FeedbackRecord): Promise<void> {
+    await serial(async () => {
+      // A rejected or expired record keeps the written text, category and attempts.
+      await store.setJSON(String(rec.id), {
+        id: rec.id,
+        subject: rec.subject,
+        createdAt: rec.createdAt,
+        status: 'failed',
+        body: rec.body,
+        category: rec.category,
+        attempts: rec.attempts ?? 0,
+      });
     });
   }
 
@@ -230,15 +247,24 @@ export function createFeedbackEndpoint(options: FeedbackOptions): FeedbackEndpoi
     });
   }
 
-  async function attemptSend(rec: FeedbackRecord): Promise<void> {
+  async function attemptSend(rec: FeedbackRecord, options: { startup?: boolean } = {}): Promise<void> {
     const current = now();
     const createdAtMs = Date.parse(rec.createdAt);
-    if (!Number.isFinite(createdAtMs) || current - createdAtMs >= FEEDBACK_MAX_AGE_MS) {
-      await finishRecord(rec.id, 'failed');
+    if (!Number.isFinite(createdAtMs)) {
+      await finishFailed(rec);
       return;
     }
     if (typeof rec.body !== 'string' || !isCategory(rec.category)) {
-      await finishRecord(rec.id, 'failed');
+      await finishFailed(rec);
+      return;
+    }
+    if (options.startup) {
+      if (current - createdAtMs >= FEEDBACK_RECORD_RETENTION_MS) {
+        await finishFailed(rec);
+        return;
+      }
+    } else if (current - createdAtMs >= FEEDBACK_MAX_AGE_MS) {
+      await finishFailed(rec);
       return;
     }
 
@@ -280,11 +306,16 @@ export function createFeedbackEndpoint(options: FeedbackOptions): FeedbackEndpoi
 
     if (code === 200 || code === 201) {
       await finishRecord(rec.id, 'sent');
+      lastAttemptAt.delete(rec.id);
       return;
     }
     if (!thrown && code !== 429 && code < 500) {
       // Any other response (e.g. 3xx, 400, 401, 409) is a final failure.
-      await finishRecord(rec.id, 'failed');
+      await finishFailed(rec);
+      return;
+    }
+    if (current - createdAtMs >= FEEDBACK_MAX_AGE_MS) {
+      await finishFailed(rec);
       return;
     }
 
@@ -301,16 +332,29 @@ export function createFeedbackEndpoint(options: FeedbackOptions): FeedbackEndpoi
     const rows = await serial(async () => readAll());
     for (const { rec } of rows) {
       if (stopped) break;
-      if (rec.status !== 'pending') continue;
       const current = now();
       const createdAtMs = Date.parse(rec.createdAt);
-      if (!Number.isFinite(createdAtMs) || current - createdAtMs >= FEEDBACK_MAX_AGE_MS) {
-        await finishRecord(rec.id, 'failed');
-        continue;
+      if (force) {
+        const eligible = rec.status === 'pending'
+          || (rec.status === 'failed' && typeof rec.body === 'string');
+        if (!eligible) continue;
+        if (!Number.isFinite(createdAtMs) || current - createdAtMs >= FEEDBACK_RECORD_RETENTION_MS) {
+          await finishFailed(rec);
+          continue;
+        }
+      } else {
+        if (rec.status !== 'pending') continue;
+        if (!Number.isFinite(createdAtMs) || current - createdAtMs >= FEEDBACK_MAX_AGE_MS) {
+          await finishFailed(rec);
+          continue;
+        }
+        if ((rec.nextAttemptAt ?? 0) > current) continue;
       }
-      if (!force && (rec.nextAttemptAt ?? 0) > current) continue;
+      const last = lastAttemptAt.get(rec.id);
+      if (last !== undefined && current - last < MIN_TIMER_DELAY_MS) continue;
+      lastAttemptAt.set(rec.id, current);
       try {
-        await attemptSend(rec);
+        await attemptSend(rec, { startup: force });
       } catch {
         // Storage failures must not stop other queued feedback from being handled.
       }
@@ -345,7 +389,7 @@ export function createFeedbackEndpoint(options: FeedbackOptions): FeedbackEndpoi
         timer = setTimeout(() => {
           timer = null;
           void processPending();
-        }, Math.min(Math.max(0, next - now()), MAX_TIMER_MS));
+        }, Math.min(Math.max(MIN_TIMER_DELAY_MS, next - now()), MAX_TIMER_MS));
         (timer as unknown as { unref?: () => void }).unref?.();
       } catch {
         // A lost timer only delays cleanup/retry; the next trigger reschedules it.

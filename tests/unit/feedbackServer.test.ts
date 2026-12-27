@@ -41,6 +41,14 @@ class MemoryStore implements FeedbackStore {
   }
 }
 
+/** Initial saves work; every later update (after a send attempt) fails. */
+class FailingUpdateStore extends MemoryStore {
+  async setJSON(key: string, value: unknown): Promise<void> {
+    if (this.data.has(key)) throw new Error('storage write failed');
+    return super.setJSON(key, value);
+  }
+}
+
 type FetchCall = { url: string; init: any; bytes: Buffer };
 
 function fakeFetch(replies: Array<number | (() => Promise<Response>)>) {
@@ -384,8 +392,176 @@ describe('feedback forwarding outcomes and retries', () => {
       subject: SUBJECT,
       createdAt: new Date(T0).toISOString(),
       status: 'failed',
+      body: 'hello there',
+      category: 'bug',
+      attempts: 0,
     });
     expect(lines).toEqual([`[feedback] id=${T0} status=${status}`]);
+  });
+
+  test('normal processing never resends a failed record even after seven days', async () => {
+    let now = T0;
+    const fetcher = fakeFetch([401]);
+    const { endpoint, store } = makeEndpoint({ fetcher: fetcher.fetcher, now: () => now });
+    await endpoint.run(request({ category: 'bug', body: 'rejected text' }));
+    await endpoint.processPending();
+    expect(fetcher.calls).toHaveLength(1);
+    now = T0 + 8 * DAY_MS;
+    await endpoint.processPending();
+    endpoint.stop();
+    expect(fetcher.calls).toHaveLength(1);
+    expect(store.json(String(T0))).toEqual({
+      id: T0,
+      subject: SUBJECT,
+      createdAt: new Date(T0).toISOString(),
+      status: 'failed',
+      body: 'rejected text',
+      category: 'bug',
+      attempts: 0,
+    });
+  });
+
+  test('restart resends a failed record with body on 201 once and clears the text', async () => {
+    let now = T0;
+    const firstFetch = fakeFetch([401]);
+    const first = makeEndpoint({ fetcher: firstFetch.fetcher, now: () => now });
+    await first.endpoint.run(request(valid));
+    await first.endpoint.processPending();
+    expect(first.store.json(String(T0))).toMatchObject({
+      status: 'failed',
+      body: 'hello there',
+      category: 'bug',
+      attempts: 0,
+    });
+    first.endpoint.stop();
+
+    now = T0 + 5_000;
+    const secondFetch = fakeFetch([201]);
+    const second = makeEndpoint({ store: first.store, fetcher: secondFetch.fetcher, now: () => now });
+    second.endpoint.start();
+    await second.endpoint.processPending();
+    second.endpoint.stop();
+    expect(secondFetch.calls).toHaveLength(1);
+    expect(secondFetch.calls[0].bytes.equals(firstFetch.calls[0].bytes)).toBe(true);
+    expect(secondFetch.calls[0].init.headers['X-Site-Feedback-Timestamp']).toBe(String(T0 + 5_000));
+    expect(first.store.json(String(T0))).toEqual({
+      id: T0,
+      subject: SUBJECT,
+      createdAt: new Date(T0).toISOString(),
+      status: 'sent',
+    });
+  });
+
+  test('an eight-day-old failed record is retried once at startup and stays failed with text on 503', async () => {
+    let now = T0;
+    const firstFetch = fakeFetch([401]);
+    const first = makeEndpoint({ fetcher: firstFetch.fetcher, now: () => now });
+    await first.endpoint.run(request(valid));
+    await first.endpoint.processPending();
+    expect(first.store.json(String(T0))).toMatchObject({ status: 'failed', body: 'hello there' });
+    first.endpoint.stop();
+
+    now = T0 + 8 * DAY_MS;
+    const secondFetch = fakeFetch([503]);
+    const second = makeEndpoint({ store: first.store, fetcher: secondFetch.fetcher, now: () => now });
+    second.endpoint.start();
+    await second.endpoint.processPending();
+    second.endpoint.stop();
+    expect(secondFetch.calls).toHaveLength(1);
+    expect(secondFetch.calls[0].bytes.equals(firstFetch.calls[0].bytes)).toBe(true);
+    expect(first.store.json(String(T0))).toEqual({
+      id: T0,
+      subject: SUBJECT,
+      createdAt: new Date(T0).toISOString(),
+      status: 'failed',
+      body: 'hello there',
+      category: 'bug',
+      attempts: 0,
+    });
+  });
+
+  test('an eight-day-old failed record is sent once at startup and cleared on 201', async () => {
+    let now = T0;
+    const firstFetch = fakeFetch([409]);
+    const first = makeEndpoint({ fetcher: firstFetch.fetcher, now: () => now });
+    await first.endpoint.run(request(valid));
+    await first.endpoint.processPending();
+    first.endpoint.stop();
+
+    now = T0 + 8 * DAY_MS;
+    const secondFetch = fakeFetch([201]);
+    const second = makeEndpoint({ store: first.store, fetcher: secondFetch.fetcher, now: () => now });
+    second.endpoint.start();
+    await second.endpoint.processPending();
+    second.endpoint.stop();
+    expect(secondFetch.calls).toHaveLength(1);
+    expect(secondFetch.calls[0].bytes.equals(firstFetch.calls[0].bytes)).toBe(true);
+    expect(first.store.json(String(T0))).toEqual({
+      id: T0,
+      subject: SUBJECT,
+      createdAt: new Date(T0).toISOString(),
+      status: 'sent',
+    });
+  });
+
+  test('a failed record older than thirty days is deleted with its text and not resent', async () => {
+    let now = T0;
+    const firstFetch = fakeFetch([401]);
+    const first = makeEndpoint({ fetcher: firstFetch.fetcher, now: () => now });
+    await first.endpoint.run(request(valid));
+    await first.endpoint.processPending();
+    expect(first.store.json(String(T0)).body).toBe('hello there');
+
+    now = T0 + FEEDBACK_RECORD_RETENTION_MS;
+    await first.endpoint.processPending();
+    first.endpoint.stop();
+    expect(first.store.data.has(String(T0))).toBe(false);
+    expect(first.store.keys()).toEqual([]);
+    expect(firstFetch.calls).toHaveLength(1);
+  });
+
+  test('when saving the result keeps failing, the same opinion is sent once in 59 seconds', async () => {
+    let now = T0;
+    const store = new FailingUpdateStore();
+    const fetcher = fakeFetch([200]);
+    const { endpoint } = makeEndpoint({ store, fetcher: fetcher.fetcher, now: () => now });
+    await endpoint.run(request(valid));
+    await endpoint.processPending();
+    expect(fetcher.calls).toHaveLength(1);
+    for (const elapsed of [1_000, 10_000, 30_000, 59_000]) {
+      now = T0 + elapsed;
+      await endpoint.processPending();
+      expect(fetcher.calls, `${elapsed}ms`).toHaveLength(1);
+    }
+    now = T0 + 60_000;
+    await endpoint.processPending();
+    endpoint.stop();
+    expect(fetcher.calls).toHaveLength(2);
+  });
+
+  test('the retry timer waits at least 60 seconds before firing', async () => {
+    vi.useFakeTimers();
+    try {
+      let now = T0;
+      const store = new FailingUpdateStore();
+      const fetcher = fakeFetch([200]);
+      const { endpoint } = makeEndpoint({ store, fetcher: fetcher.fetcher, now: () => now });
+      await endpoint.run(request(valid));
+      await endpoint.processPending();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetcher.calls).toHaveLength(1);
+
+      now = T0 + 60_000;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetcher.calls).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await endpoint.processPending();
+      endpoint.stop();
+      expect(fetcher.calls).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('network failure and timeout count as retryable (status 0 logged)', async () => {
@@ -454,6 +630,9 @@ describe('feedback forwarding outcomes and retries', () => {
       subject: SUBJECT,
       createdAt: new Date(T0).toISOString(),
       status: 'failed',
+      body: 'hello there',
+      category: 'bug',
+      attempts: 1,
     });
   });
 

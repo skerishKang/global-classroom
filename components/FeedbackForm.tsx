@@ -120,7 +120,7 @@ const FeedbackForm: React.FC<FeedbackFormProps> = ({ t, accountId = '', startLog
                 </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2" role="group" aria-label={t.dialogs.feedbackInputLabel}>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label={t.dialogs.feedbackTitle}>
                 {CATEGORY_ORDER.map(({ value, labelKey }) => {
                     const selected = category === value;
                     return (
