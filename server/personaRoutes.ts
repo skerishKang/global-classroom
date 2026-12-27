@@ -36,18 +36,20 @@ export function createPersonaEndpoints(store: PersonaStore, options: { now?: () 
   const hostAllowed = (request: ApiRequest): boolean => PERSONA_HOSTS.includes(request.clientHost);
   const clientKey = (request: ApiRequest): string => `${(request.headers['x-nf-client-connection-ip'] || 'unknown').slice(0, 64)}|${request.clientHost}`;
 
-  const guarded = (request: ApiRequest): ApiResponse | null => {
+  const hostGuard = (request: ApiRequest): ApiResponse | null => {
     if (!hostAllowed(request)) return json(503, { error: '시험 회원 키 기능을 사용할 수 없습니다.', code: 'persona_unavailable' });
-    const wait = limiter.blocked(clientKey(request));
-    if (wait > 0) {
-      return json(429, { error: '시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.', code: 'persona_rate_limited' }, { 'retry-after': String(wait) });
-    }
     return null;
   };
 
   const login = async (request: ApiRequest): Promise<ApiResponse> => {
-    const blocked = guarded(request);
-    if (blocked) return blocked;
+    const hostBlocked = hostGuard(request);
+    if (hostBlocked) return hostBlocked;
+    // Only wrong-key login attempts are counted. A live session's check must
+    // keep working from the same address while someone is guessing keys there.
+    const wait = limiter.blocked(clientKey(request));
+    if (wait > 0) {
+      return json(429, { error: '시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.', code: 'persona_rate_limited' }, { 'retry-after': String(wait) });
+    }
     const fields = fieldsOf(request.body);
     if (!fields || !onlyKeys(fields, ['key']) || typeof fields.key !== 'string') {
       limiter.fail(clientKey(request));
@@ -62,12 +64,12 @@ export function createPersonaEndpoints(store: PersonaStore, options: { now?: () 
   };
 
   const check = async (request: ApiRequest): Promise<ApiResponse> => {
-    const blocked = guarded(request);
-    if (blocked) return blocked;
+    const hostBlocked = hostGuard(request);
+    if (hostBlocked) return hostBlocked;
+    // The check never reads or feeds the login failure limiter.
     const fields = fieldsOf(request.body);
     if (!fields || !onlyKeys(fields, ['keyId', 'subject'])
       || typeof fields.keyId !== 'string' || typeof fields.subject !== 'string') {
-      limiter.fail(clientKey(request));
       return json(400, { error: '요청 형식이 올바르지 않습니다.', code: 'persona_request_invalid' });
     }
     return json(200, { active: store.check(fields.keyId, fields.subject) });

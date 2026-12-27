@@ -546,6 +546,49 @@ describe('persona sign-in helper script', () => {
   });
 });
 
+describe('a blocked login never blocks persona-check', () => {
+  const IP = '198.51.100.9';
+
+  test('wrong keys block only further logins; an existing session stays active and revoke still signs it out', async () => {
+    await startApi();
+    try {
+      const issued = store.issue('tester-1', 'Name One');
+      const { personaKey, auth } = pages(origin);
+      const withIp = { 'cf-connecting-ip': IP };
+      const login = (key: string) => personaKey(new Request(`${PROD}/api/auth/persona-key`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...withIp },
+        body: JSON.stringify({ key }),
+      }));
+
+      const first = await login(issued.key);
+      expect(first.status).toBe(200);
+      const cookie = `${COOKIE_SESSION}=${first.headers.getSetCookie()
+        .find((line) => line.startsWith(`${COOKIE_SESSION}=`))!.slice(COOKIE_SESSION.length + 1).split(';')[0]}`;
+      const me = () => auth(new Request(`${PROD}/auth/me`, { headers: { cookie, ...withIp } }));
+
+      for (let i = 0; i < 10; i += 1) {
+        expect((await login(WRONG_KEY)).status, String(i)).toBe(401);
+      }
+      expect((await login(WRONG_KEY)).status).toBe(429);
+
+      const check = await signedCall('/api/_internal/persona-check',
+        { keyId: issued.summary.id, subject: issued.summary.subject }, { ip: IP });
+      expect(check.status).toBe(200);
+      expect(check.body).toEqual({ active: true });
+
+      const still = await me();
+      expect(still.status).toBe(200);
+      expect((await still.json()).user.name).toBe('Name One');
+
+      store.revoke(issued.summary.id);
+      const gone = await me();
+      expect(gone.status).toBe(401);
+      expect(gone.headers.getSetCookie().some((line) => line.startsWith('gc_session=;'))).toBe(true);
+    } finally { await stopApi(); }
+  });
+});
+
 describe('feedback keeps its payload and marks persona accounts', () => {
   const memoryStore = () => {
     const data = new Map<string, string>();
