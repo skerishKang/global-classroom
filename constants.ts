@@ -72,19 +72,20 @@ export const VOICE_OPTIONS: VoiceOption[] = [
 ];
 
 export const MODEL_LIVE = 'gemini-2.5-flash-native-audio-preview-09-2025';
-// 기본 번역 모델을 경량 모델로 설정 (무료 쿼터 확보용)
-export const MODEL_TRANSLATE = 'gemini-2.5-flash-lite';
 export const MODEL_VISION = 'gemini-3.5-flash-lite';
 export const MODEL_TTS = 'gemini-2.5-flash-preview-tts';
 
-// 번역에 사용 가능한 모델들 (무료 제한량 많은 순서)
+// 번역에 사용 가능한 모델들
 export const TRANSLATION_MODELS = [
-  { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite', desc: '무료 1,000+ RPD, 빠름', recommended: true },
-  { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', desc: 'GA 안정 버전', recommended: false },
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', desc: '최신, 고품질', recommended: false },
+  { id: 'auto', name: 'Auto' },
+  { id: 'openai/gpt-oss-20b', name: 'GPT-OSS 20B' },
+  { id: 'openai/gpt-oss-120b', name: 'GPT-OSS 120B' },
+  { id: 'qwen/qwen3.8-27b', name: 'Qwen3.8 27B' },
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite' },
+  { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite' },
 ] as const;
 
-export const DEFAULT_TRANSLATION_MODEL = 'gemini-2.5-flash-lite';
+export const DEFAULT_TRANSLATION_MODEL = 'auto';
 
 export const TRANSLATIONS: Record<string, TranslationMap> = {
   ko, en, ja, zh, vi, es, fr, de, ru, th, id, ar, hi, tl, mn, uz,

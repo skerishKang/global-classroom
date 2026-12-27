@@ -45,14 +45,18 @@ test('아랍어 화면에서도 대화 원문과 번역 방향은 따로 정해�
     await check();
 });
 
-test('아랍어 설정에서도 설명 속 버전 번호가 이름 왼쪽에 놓인다', async ({ page }) => {
+test('아랍어 설정에서도 모델 이름 속 버전 번호가 이름 왼쪽에 놓인다', async ({ page }) => {
     await page.goto('/?mode=interview');
     await page.getByRole('button', { name: 'إعدادات المقابلة', exact: true }).click();
-    const hint = page.getByRole('dialog').locator('p').filter({ hasText: '2.5 Flash' });
+    const dialog = page.getByRole('dialog');
+    const hint = dialog.locator('p').filter({ hasText: 'إذا لم يستجب النموذج المختار' });
     await expect(hint).toHaveCSS('direction', 'rtl');
+    await dialog.locator('#translation-model').selectOption('gemini-3.5-flash-lite');
+    const modelLabel = dialog.locator('#translation-model-details');
+    await expect(modelLabel).toHaveText('Gemini 3.5 Flash Lite');
     for (const width of [390, 1024]) {
         await page.setViewportSize({ width, height: 844 });
-        const order = await hint.evaluate(async element => {
+        const order = await modelLabel.evaluate(async element => {
             await document.fonts.ready;
             const text = element.firstChild!;
             const bounds = (word: string) => {
@@ -62,7 +66,7 @@ test('아랍어 설정에서도 설명 속 버전 번호가 이름 왼쪽에 놓
                 range.setEnd(text, start + word.length);
                 return range.getBoundingClientRect();
             };
-            const version = bounds('2.5');
+            const version = bounds('3.5');
             const name = bounds('Flash');
             return { versionRight: version.right, nameLeft: name.left, lineGap: Math.abs(version.top - name.top) };
         });

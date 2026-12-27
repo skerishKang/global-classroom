@@ -28,7 +28,7 @@ type GroqRoute = {
 
 // Speed-first order for interview translation.
 // Free-plan limits are model-specific, so exhausting one model can fall through to the next.
-const GROQ_MODELS: GroqRoute[] = [
+export const GROQ_MODELS: GroqRoute[] = [
   { id: 'openai/gpt-oss-20b', reasoningEffort: 'low' },   // ~1000 t/s, production
   { id: 'openai/gpt-oss-120b', reasoningEffort: 'low' },  // ~500 t/s, production
   { id: 'qwen/qwen3.8-27b', reasoningEffort: 'none' },     // ~450+ t/s, strong multilingual
@@ -37,7 +37,7 @@ const GROQ_MODELS: GroqRoute[] = [
 // Google-family fallbacks after Groq, in the owner-approved order.
 // Owner instruction (2026-10-12): the pool is the three Groq routes plus these
 // two Gemini Flash-Lite fallbacks; the Gemma 4 entries were removed from it.
-const GOOGLE_MODELS = [
+export const GOOGLE_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
 ];
@@ -164,8 +164,9 @@ export const handler = async (event: any) => {
   if (parsedBody.ok === false) return parsedBody.response;
   const body = parsedBody.body;
 
-  // NOTE (#36): a caller-provided "model" field is intentionally ignored.
-  // Models are selected server-side from the allowlists below.
+  // A caller-provided "model" is honoured only when it exactly matches an entry
+  // in the server allowlists below; a missing or unknown value keeps the default
+  // order. The matched allowlist entry is what gets called.
   const text = typeof body.text === 'string' ? body.text : '';
   const from = typeof body.from === 'string' ? body.from : '';
   const to = typeof body.to === 'string' ? body.to : '';
@@ -212,17 +213,21 @@ export const handler = async (event: any) => {
     };
   };
 
-  // 1) Groq first: lowest latency for the interview path.
-  if (groqApiKey) {
-    // maxRetries 0: a retry inside one route would double the latency of a model
-    // that already failed, while the next route is a genuine fallback.
-    const groq = new Groq({ apiKey: groqApiKey, maxRetries: 0 });
+  // maxRetries 0: a retry inside one route would double the latency of a model
+  // that already failed, while the next route is a genuine fallback.
+  const groq = groqApiKey ? new Groq({ apiKey: groqApiKey, maxRetries: 0 }) : null;
 
-    for (const route of GROQ_MODELS) {
+  const runGroqRoutes = async (
+    routes: GroqRoute[],
+    googleCandidatesRemaining: number,
+  ): Promise<any | null> => {
+    if (!groq) return null;
+
+    for (const route of routes) {
       const plan = planAttempt({
         provider: 'groq',
         elapsedMs: telemetry.elapsedMs,
-        googleCandidatesRemaining: geminiApiKey ? GOOGLE_MODELS.length : 0,
+        googleCandidatesRemaining,
       });
       if (plan.state === 'skip') {
         telemetry.skipped('groq', route.id, plan.reason);
@@ -260,15 +265,21 @@ export const handler = async (event: any) => {
       if (attempt.state === 'ok') return succeed(attempt.value, 'groq', route.id);
       lastDetail = attempt.outcome;
     }
-  }
 
-  // 2) Google-family fallbacks after the Groq pool.
-  if (geminiApiKey) {
-    for (const [index, model] of GOOGLE_MODELS.entries()) {
+    return null;
+  };
+
+  const runGoogleModels = async (
+    models: string[],
+    googleCandidatesRemaining: (model: string) => number,
+  ): Promise<any | null> => {
+    if (!geminiApiKey) return null;
+
+    for (const model of models) {
       const plan = planAttempt({
         provider: 'google',
         elapsedMs: telemetry.elapsedMs,
-        googleCandidatesRemaining: GOOGLE_MODELS.length - index,
+        googleCandidatesRemaining: googleCandidatesRemaining(model),
       });
       if (plan.state === 'skip') {
         telemetry.skipped('google', model, plan.reason);
@@ -299,7 +310,41 @@ export const handler = async (event: any) => {
       if (attempt.state === 'ok') return succeed(attempt.value, 'google', model);
       lastDetail = attempt.outcome;
     }
+
+    return null;
+  };
+
+  const requestedModel = typeof body.model === 'string' ? body.model : '';
+  const requestedGroq = GROQ_MODELS.find((route) => route.id === requestedModel);
+  const requestedGoogle = GOOGLE_MODELS.find((model) => model === requestedModel);
+
+  // 0) A chosen Google-family model gets its own first attempt.
+  if (requestedGoogle) {
+    const first = await runGoogleModels([requestedGoogle], () => 1);
+    if (first) return first;
   }
+
+  // 1) Groq next: lowest latency for the interview path. A chosen Groq model
+  // moves to the front of its own pool; the rest keep the approved order.
+  const groqRoutes = requestedGroq
+    ? [requestedGroq, ...GROQ_MODELS.filter((route) => route.id !== requestedGroq.id)]
+    : GROQ_MODELS;
+  const groqGoogleRemaining = requestedGoogle
+    ? (geminiApiKey ? GOOGLE_MODELS.length - 1 : 0)
+    : (geminiApiKey ? GOOGLE_MODELS.length : 0);
+  const groqResponse = await runGroqRoutes(groqRoutes, groqGoogleRemaining);
+  if (groqResponse) return groqResponse;
+
+  // 2) Google-family fallbacks. A chosen Google model already ran above, so
+  // only the other Google models remain, each tried at most once.
+  const remainingGoogleModels = requestedGoogle
+    ? GOOGLE_MODELS.filter((model) => model !== requestedGoogle)
+    : GOOGLE_MODELS;
+  const googleResponse = await runGoogleModels(
+    remainingGoogleModels,
+    (model) => (requestedGoogle ? 1 : GOOGLE_MODELS.length - GOOGLE_MODELS.indexOf(model)),
+  );
+  if (googleResponse) return googleResponse;
 
   console.info(telemetry.summary({ statusCode: 500, provider: null, model: null }));
   return {

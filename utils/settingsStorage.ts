@@ -1,4 +1,4 @@
-import { DEFAULT_TRANSLATION_MODEL, SETTINGS_KEY } from '../constants';
+import { DEFAULT_TRANSLATION_MODEL, SETTINGS_KEY, TRANSLATION_MODELS } from '../constants';
 import { AppSettings, AudioInputMode } from '../types';
 import { getDefaultTargets, normalizeInterviewTargets } from './interviewLanguageRouting';
 
@@ -55,12 +55,10 @@ export function parseStoredSettings(raw: string | null): AppSettings {
   try {
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
 
-    // 마이그레이션: gemini-2.5-flash 사용자는 flash-lite로 강제 이동 (무료 쿼터 소진 방지)
-    let migratedModel = parsed.translationModel;
-    if (migratedModel === 'gemini-2.5-flash') {
-      migratedModel = DEFAULT_TRANSLATION_MODEL; // gemini-2.5-flash-lite
-      console.log('[Settings Migration] Upgraded translationModel from gemini-2.5-flash to flash-lite');
-    }
+    // 저장된 번역 모델이 현재 목록에 없으면(옛 값 포함) 자동으로 되돌린다.
+    const storedModel = parsed.translationModel;
+    const translationModel =
+      TRANSLATION_MODELS.find(model => model.id === storedModel)?.id ?? DEFAULT_TRANSLATION_MODEL;
 
     const storedTargets = normalizeInterviewTargets(
       Array.isArray(parsed.interviewTargets)
@@ -75,7 +73,7 @@ export function parseStoredSettings(raw: string | null): AppSettings {
       audioInputMode: normalizeAudioInputMode(parsed.audioInputMode),
       // 로컬에 입력된 개인 키만 사용한다. cloud profile 값은 여기로 유입될 수 없다 (#32).
       userApiKey: typeof parsed.userApiKey === 'string' ? parsed.userApiKey : '',
-      translationModel: migratedModel || DEFAULT_TRANSLATION_MODEL,
+      translationModel,
       interviewTargets: storedTargets,
       // 즐겨찾기 키 슬롯도 저장소에서 복원하되 신뢰하지 않고 sanitize 한다 (#32).
       savedApiKeys: sanitizeApiKeySlots(parsed.savedApiKeys),

@@ -62,16 +62,22 @@ for (const [lang, openSettings, audio, closeSettings, history, clear] of locales
             await expect(dialog.getByText('반에서 함께 쓰는 키', { exact: true })).toBeVisible();
             await expect(dialog).toContainText('입력된 키는 이 브라우저에 저장됩니다');
             await expect(dialog).toContainText('Firestore 사용자 프로필에는 저장되지 않습니다');
-            await expect(dialog.locator('option')).toHaveText([/⭐ - 무료 1,000\+ RPD, 빠름$/, /GA 안정 버전$/, /최신, 고품질$/]);
+            await expect(dialog.locator('option')).toHaveText([
+                '자동 (추천)', 'GPT-OSS 20B', 'GPT-OSS 120B', 'Qwen3.8 27B', 'Gemini 3.5 Flash Lite', 'Gemini 3.1 Flash Lite',
+            ]);
+            await expect(dialog).toContainText('고른 모델이 응답하지 않으면 다른 모델로 자동 번역합니다.');
         }
         if (lang === 'en') {
             const model = dialog.getByRole('combobox', { name: 'AI translation model' });
-            await expect(model.locator('option')).toHaveText([/⭐ - 1,000\+ free requests per day, fast$/, /Stable GA release$/, /Latest, high quality$/]);
-            for (const index of [0, 1, 2]) {
+            await expect(model.locator('option')).toHaveText([
+                'Auto (recommended)', 'GPT-OSS 20B', 'GPT-OSS 120B', 'Qwen3.8 27B', 'Gemini 3.5 Flash Lite', 'Gemini 3.1 Flash Lite',
+            ]);
+            for (const index of [0, 1, 2, 3, 4, 5]) {
                 await model.selectOption({ index });
                 const selected = await model.locator('option:checked').innerText();
                 await expect(dialog.locator('#translation-model-details')).toHaveText(selected);
             }
+            await expect(dialog).toContainText('If the selected model does not respond, another model translates automatically.');
             await expect(dialog).toContainText('Keys saved in this browser');
             await expect(dialog).toContainText('Key shared by your class');
             await expect(dialog).toContainText('may be sent to the server');
