@@ -152,6 +152,43 @@ export function classifyProviderError(error: unknown): AttemptOutcome {
   return 'unknown';
 }
 
+/**
+ * Response code every personal-key endpoint returns when Google refused the
+ * caller's own key. The screen maps this code to one fixed translated sentence,
+ * so no provider text ever reaches the user.
+ */
+export const USER_KEY_REJECTED = 'user_key_rejected';
+
+// Google answers a bad key with 400 INVALID_ARGUMENT / API_KEY_INVALID, and
+// with 401 or 403 when the key may not use the API. Only these shapes count;
+// a 400 for any other reason keeps its existing answer.
+const GOOGLE_KEY_MESSAGE = /API key not valid|API_KEY_INVALID|API key is invalid|API key expired|invalid api key/i;
+
+function errorTextOf(error: Record<string, any>): string {
+  const candidates = [
+    error.message,
+    error.error?.message,
+    error.response?.data?.error?.message,
+    error.response?.body,
+    typeof error.body === 'string' ? error.body : undefined,
+    error.details,
+  ];
+  return candidates.filter((value) => typeof value === 'string').join(' ');
+}
+
+/**
+ * True only when Google rejected the request because the API key itself is not
+ * usable. Shared by every personal-key endpoint so the judgement exists once.
+ */
+export function isGoogleKeyRejection(error: unknown): boolean {
+  if (error === null || typeof error !== 'object') return false;
+  const record = error as Record<string, any>;
+  const status = statusCodeOf(record);
+  if (status === 401 || status === 403) return true;
+  if (status !== 400) return false;
+  return GOOGLE_KEY_MESSAGE.test(errorTextOf(record));
+}
+
 function statusCodeOf(error: Record<string, any>): number | null {
   const candidates = [
     error.status,

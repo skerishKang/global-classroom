@@ -25,6 +25,7 @@ const id = {
     interviewLimit: "Batas penggunaan tercapai. Coba lagi nanti.",
     interviewTrialLimit: "Batas penggunaan gratis tercapai. Hubungi administrator untuk melanjutkan.",
     interviewKeyMissing: "Kunci untuk pengenalan ucapan belum diatur. Minta administrator untuk mengaturnya.",
+    interviewKeyRejected: "Kunci pribadi Anda tidak dapat digunakan. Periksa kunci di Setelan.",
     interviewConnection: "Tidak dapat terhubung. Periksa koneksi internet Anda, lalu coba lagi.",
     interviewOther: "Ucapan tidak dikenali. Coba lagi atau ketik teks Anda.",
     settingsTitle: "Setelan",
@@ -96,7 +97,7 @@ const id = {
     settingsGetKey: "Dapatkan kunci",
     settingsKeyExample: "Kunci dari AI Studio",
     settingsAddKey: "Tambahkan kunci saat ini",
-    settingsKeyHint: "Setelah kuota gratis habis, masukkan kunci API pribadi untuk melanjutkan. Kunci disimpan di browser ini. Saat Anda menggunakan suatu fitur, kunci mungkin dikirim ke server untuk memproses permintaan API, tetapi tidak disimpan di profil pengguna Anda di Firestore.",
+    settingsKeyHint: "Dengan kunci pribadi, fitur AI memakai kunci itu dan tidak memakai kunci bersama. Kunci disimpan hanya di browser ini. Kunci hanya melewati server saat Anda memakai fitur AI dan tidak disimpan di server.",
     settingsPersonalGroq: "Kunci API Groq pribadi (opsional)",
     settingsGetGroqKey: "Dapatkan kunci Groq",
     settingsGroqKeyExample: "Kunci dari Groq Console",
@@ -443,6 +444,7 @@ const id = {
     dictRate: "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.",
     dictLimit: "Batas transkripsi telah tercapai. Coba lagi nanti.",
     dictAccess: "Permintaan transkripsi ditolak. Minta administrator memeriksa hak akses Anda.",
+    dictKeyRejected: "Kunci pribadi Anda tidak dapat digunakan. Periksa kunci di Setelan.",
     dictTimeout: "Waktu tunggu respons habis. Coba lagi sebentar lagi.",
     dictBusy: "Layanan transkripsi sedang sibuk. Tunggu sebentar, lalu coba lagi.",
     dictUnavailable: "Saat ini tidak dapat terhubung. Minta administrator memeriksa pengaturan transkripsi.",
@@ -542,6 +544,7 @@ const id = {
     speechSystemStopped: "Penerjemahan lisan berhenti karena metode pengenalan ucapan lain tidak mendukung audio komputer.",
     speechTranslationError: "Kesalahan penerjemahan",
     speechUsageLimit: "Anda telah mencapai batas penggunaan sementara fitur AI. Silakan coba lagi nanti.",
+    speechUserKeyRejected: "Kunci pribadi Anda tidak dapat digunakan. Periksa kunci di Setelan.",
     speechTranslationTrialLimit: "Kuota gratis untuk kunci terjemahan bawaan telah habis. Atur kunci API pribadi Anda atau masuk, lalu coba lagi.",
     speechTrialLimit: "Kesempatan uji coba gratis Anda telah habis. Tambahkan kunci API pribadi di Pengaturan untuk melanjutkan."
   }

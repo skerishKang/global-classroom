@@ -25,6 +25,7 @@ const fr = {
     interviewLimit: "Vous avez atteint la limite d’utilisation. Réessayez plus tard.",
     interviewTrialLimit: "Vous avez atteint la limite d’utilisation gratuite. Contactez votre administrateur pour continuer.",
     interviewKeyMissing: "La clé de reconnaissance vocale n’est pas configurée. Demandez à votre administrateur de la configurer.",
+    interviewKeyRejected: "Votre clé personnelle ne peut pas être utilisée. Vérifiez la clé dans Paramètres.",
     interviewConnection: "Connexion impossible. Vérifiez votre connexion Internet et réessayez.",
     interviewOther: "La reconnaissance vocale a échoué. Réessayez ou saisissez votre texte.",
     settingsTitle: "Paramètres",
@@ -96,7 +97,7 @@ const fr = {
     settingsGetKey: "Obtenir une clé",
     settingsKeyExample: "Clé obtenue dans AI Studio",
     settingsAddKey: "Ajouter la clé actuelle",
-    settingsKeyHint: "Une fois le quota gratuit épuisé, saisissez votre clé API personnelle pour continuer. La clé est enregistrée dans ce navigateur. Lorsque vous utilisez une fonctionnalité, elle peut être transmise au serveur pour traiter les requêtes API, mais elle n’est pas enregistrée dans votre profil utilisateur Firestore.",
+    settingsKeyHint: "Avec une clé personnelle, les fonctions d’IA utilisent cette clé et jamais la clé partagée. La clé est enregistrée uniquement dans ce navigateur. Elle ne passe par le serveur que lorsque vous utilisez une fonction d’IA et n’y est pas enregistrée.",
     settingsPersonalGroq: "Clé API Groq personnelle (facultative)",
     settingsGetGroqKey: "Obtenir une clé Groq",
     settingsGroqKeyExample: "Clé de Groq Console",
@@ -443,6 +444,7 @@ const fr = {
     dictRate: "Trop de demandes. Patientez un instant et réessayez.",
     dictLimit: "La limite de transcription est atteinte. Réessayez plus tard.",
     dictAccess: "La demande de transcription a été refusée. Demandez à l’administrateur de vérifier vos droits d’accès.",
+    dictKeyRejected: "Votre clé personnelle ne peut pas être utilisée. Vérifiez la clé dans Paramètres.",
     dictTimeout: "Le délai de réponse est dépassé. Réessayez dans un instant.",
     dictBusy: "Le service de transcription est très sollicité. Réessayez dans un instant.",
     dictUnavailable: "Connexion impossible pour le moment. Demandez à l’administrateur de vérifier les paramètres de transcription.",
@@ -542,6 +544,7 @@ const fr = {
     speechSystemStopped: "L’interprétation s’est arrêtée, car les autres méthodes de reconnaissance vocale ne prennent pas en charge le son de l’ordinateur.",
     speechTranslationError: "Erreur de traduction",
     speechUsageLimit: "Vous avez atteint la limite temporaire d’utilisation des fonctions d’IA. Veuillez réessayer plus tard.",
+    speechUserKeyRejected: "Votre clé personnelle ne peut pas être utilisée. Vérifiez la clé dans Paramètres.",
     speechTranslationTrialLimit: "Le quota gratuit de la clé de traduction par défaut est épuisé. Configurez votre propre clé d’API ou connectez-vous, puis réessayez.",
     speechTrialLimit: "Vous avez épuisé votre essai gratuit. Ajoutez votre clé d’API personnelle dans les paramètres pour continuer."
   }

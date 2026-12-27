@@ -25,6 +25,7 @@ const uz = {
     interviewLimit: "Foydalanish limitiga yetdingiz. Keyinroq qayta urinib koʻring.",
     interviewTrialLimit: "Bepul foydalanish limiti tugadi. Davom etish uchun administratorga murojaat qiling.",
     interviewKeyMissing: "Nutqni tanish uchun kalit sozlanmagan. Administratordan kalitni sozlashni soʻrang.",
+    interviewKeyRejected: "Shaxsiy kalitingizdan foydalanib boʻlmadi. Kalitni sozlamalarda tekshiring.",
     interviewConnection: "Ulanib boʻlmadi. Internet aloqasini tekshirib, qayta urinib koʻring.",
     interviewOther: "Nutqni tanib boʻlmadi. Qayta urinib koʻring yoki matnni oʻzingiz kiriting.",
     settingsTitle: "Sozlamalar",
@@ -96,7 +97,7 @@ const uz = {
     settingsGetKey: "Kalit olish",
     settingsKeyExample: "AI Studio orqali olingan kalit",
     settingsAddKey: "Joriy kalitni qoʻshish",
-    settingsKeyHint: "Bepul limit tugagach, davom etish uchun shaxsiy API kalitingizni kiriting. Kalit shu brauzerda saqlanadi. Biror funksiyadan foydalanganingizda API soʻrovlarini qayta ishlash uchun kalit serverga yuborilishi mumkin, lekin Firestore profilingizda saqlanmaydi.",
+    settingsKeyHint: "Shaxsiy kalit kiritilsa, AI funksiyalari shu kalitdan foydalanadi va umumiy kalitdan foydalanmaydi. Kalit faqat shu brauzerda saqlanadi. U faqat AI funksiyasidan foydalanganda server orqali oʻtadi va serverda saqlanmaydi.",
     settingsPersonalGroq: "Shaxsiy Groq API kaliti (majburiy emas)",
     settingsGetGroqKey: "Groq kalitini olish",
     settingsGroqKeyExample: "Groq Console’dan olingan kalit",
@@ -443,6 +444,7 @@ const uz = {
     dictRate: "Soʻrovlar juda koʻp. Biroz kutib, qayta urinib koʻring.",
     dictLimit: "Nutqni matnga aylantirish limiti tugadi. Keyinroq qayta urinib koʻring.",
     dictAccess: "Nutqni matnga aylantirish soʻrovi rad etildi. Administratordan ruxsatlaringizni tekshirishni soʻrang.",
+    dictKeyRejected: "Shaxsiy kalitingizdan foydalanib boʻlmadi. Kalitni sozlamalarda tekshiring.",
     dictTimeout: "Javobni kutish vaqti tugadi. Birozdan soʻng qayta urinib koʻring.",
     dictBusy: "Nutqni matnga aylantirish xizmati band. Birozdan soʻng qayta urinib koʻring.",
     dictUnavailable: "Hozir ulanib boʻlmayapti. Administratordan nutqni matnga aylantirish sozlamalarini tekshirishni soʻrang.",
@@ -542,6 +544,7 @@ const uz = {
     speechSystemStopped: "Kompyuter ovozi ishlatilganda nutqni aniqlashning boshqa usuliga o‘tib bo‘lmaydi, shuning uchun og‘zaki tarjima to‘xtatildi.",
     speechTranslationError: "Tarjima xatosi",
     speechUsageLimit: "Sun’iy intellekt funksiyalaridan foydalanish bo‘yicha vaqtinchalik cheklovga yetdingiz. Keyinroq qayta urinib ko‘ring.",
+    speechUserKeyRejected: "Shaxsiy kalitingizdan foydalanib boʻlmadi. Kalitni sozlamalarda tekshiring.",
     speechTranslationTrialLimit: "Standart tarjima kalitining bepul limiti tugadi. Shaxsiy API kalitingizni sozlang yoki tizimga kiring, so‘ng qayta urinib ko‘ring.",
     speechTrialLimit: "Bepul sinov imkoniyatlaringiz tugadi. Davom etish uchun sozlamalarda shaxsiy API kalitingizni kiriting."
   }

@@ -284,6 +284,8 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
 
   // --- Translation Helpers ---
   const t = TRANSLATIONS[uiLangCode] || TRANSLATIONS['ko'];
+  // The refused-key notice is shown once per burst of failing requests.
+  const keyNoticeRef = useRef('');
 
   // --- Custom Service: Translation & API ---
   const {
@@ -300,6 +302,14 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     playTTS: (text, id) => playTTS(text, id),
     MODEL_TRANSLATE: settings.translationModel || DEFAULT_TRANSLATION_MODEL,
     onQuotaExhausted: limit => {
+      if (limit === 'key') {
+        // One refused key usually fails several requests at once; show it once.
+        if (keyNoticeRef.current === t.screen.speechUserKeyRejected) return;
+        keyNoticeRef.current = t.screen.speechUserKeyRejected;
+        enqueueToast(t.screen.speechUserKeyRejected, 'warning', 6000);
+        window.setTimeout(() => { keyNoticeRef.current = ''; }, 6000);
+        return;
+      }
       enqueueToast(limit === 'trial' ? t.screen.speechTranslationTrialLimit : t.screen.speechUsageLimit, 'warning', 6000);
     }
   });

@@ -60,8 +60,8 @@ for (const [lang, openSettings, audio, closeSettings, history, clear] of locales
         if (lang === 'ko') {
             await expect(dialog.getByText('이 브라우저에 저장한 키', { exact: true })).toBeVisible();
             await expect(dialog.getByText('반에서 함께 쓰는 키', { exact: true })).toBeVisible();
-            await expect(dialog).toContainText('입력된 키는 이 브라우저에 저장됩니다');
-            await expect(dialog).toContainText('Firestore 사용자 프로필에는 저장되지 않습니다');
+            await expect(dialog).toContainText('개인 키를 넣으면 AI 기능을 이 키로 사용하며, 공용 키는 쓰지 않습니다.');
+            await expect(dialog).toContainText('키는 이 브라우저에만 저장됩니다.');
             await expect(dialog.locator('option')).toHaveText([
                 '자동 (추천)', 'GPT-OSS 20B', 'GPT-OSS 120B', 'Qwen3.8 27B', 'Gemini 3.5 Flash Lite', 'Gemini 3.1 Flash Lite',
             ]);
@@ -80,7 +80,7 @@ for (const [lang, openSettings, audio, closeSettings, history, clear] of locales
             await expect(dialog).toContainText('If the selected model does not respond, another model translates automatically.');
             await expect(dialog).toContainText('Keys saved in this browser');
             await expect(dialog).toContainText('Key shared by your class');
-            await expect(dialog).toContainText('may be sent to the server');
+            await expect(dialog).toContainText('AI features use that key and never the shared key');
         }
         await dialog.getByRole('button', { name: closeSettings, exact: true }).click();
         await expect(dialog).toHaveCount(0);

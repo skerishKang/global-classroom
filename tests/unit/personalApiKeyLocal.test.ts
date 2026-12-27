@@ -158,16 +158,19 @@ describe('#32 personal api keys stay local', () => {
   });
 
   describe('UI_COPY_MATCHES_ACTUAL_CONTRACT', () => {
-    test('UI copy: browser storage yes, Firestore profile no, no false server-transmission denial', () => {
+    test('UI copy: browser storage yes, no Firestore mention, no false server-transmission denial', () => {
       const uiSource = readSource('components/SettingsModal.tsx');
       expect(uiSource).toContain('{t.dialogs.settingsKeyHint}');
       const hint = TRANSLATIONS.ko.dialogs.settingsKeyHint;
 
       // LOCAL_BROWSER_STORAGE=YES
-      expect(hint).toContain('입력된 키는 이 브라우저에 저장됩니다');
+      expect(hint).toContain('키는 이 브라우저에만 저장됩니다');
+      // The hint no longer describes the retired Firestore storage path.
+      expect(hint).not.toContain('Firestore');
+      // A personal key replaces the shared key instead of merely continuing past a quota.
+      expect(hint).toContain('공용 키는 쓰지 않습니다');
       // FIRESTORE_PROFILE_WRITE=0 / FIRESTORE_PROFILE_READ=0, stated accurately to the user
-      expect(hint).toContain('Firestore 사용자 프로필에는 저장되지 않습니다');
-      expect(hint).toContain('서버 함수에 전달될 수 있지만');
+      expect(hint).toContain('AI 기능을 쓸 때만 서버를 거쳐 전달되고, 서버에는 저장되지 않습니다');
       expect(hint).not.toContain('전송·저장되지 않습니다');
       expect(hint).not.toMatch(/서버[^\n]{0,40}전송되지 않/);
       // The copy must not deny the (unchanged) server-side request forwarding.

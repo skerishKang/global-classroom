@@ -14,6 +14,7 @@ import {
 } from './_aiGuards';
 import { AI_RATE_LIMITS, enforceAiUsageGate } from './_rateLimit';
 import { resolveUserKeys } from './_userKeys';
+import { isGoogleKeyRejection, USER_KEY_REJECTED } from './_providerBudget';
 import {
   TranslationTelemetry,
   classifyProviderError,
@@ -204,6 +205,10 @@ export const handler = async (event: any) => {
   const prompt = translationPrompt(text, from, to, glossary);
   const telemetry = new TranslationTelemetry(() => Date.now());
   let lastDetail = 'unknown';
+  // A personal key that Google refuses is reported as such, but only when every
+  // Google attempt was a key refusal (usage limits and timeouts stay as they are).
+  let googleFailures = 0;
+  let googleKeyRejections = 0;
 
   const succeed = (translated: string, provider: TranslationProvider, model: string) => {
     console.info(telemetry.summary({ statusCode: 200, provider, model }));
@@ -296,6 +301,7 @@ export const handler = async (event: any) => {
         httpOptions: { timeout: plan.timeoutMs, retryOptions: { attempts: 1 } },
       });
 
+      let attemptKeyRejected = false;
       const attempt = await withDeadline({
         provider: 'google',
         model,
@@ -305,10 +311,18 @@ export const handler = async (event: any) => {
           model,
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           config: { abortSignal: signal },
-        }).then((response) => response.text?.trim() || null),
+        }).then(
+          (response) => response.text?.trim() || null,
+          (error) => {
+            attemptKeyRejected = isGoogleKeyRejection(error);
+            throw error;
+          },
+        ),
       });
 
       if (attempt.state === 'ok') return succeed(attempt.value, 'google', model);
+      googleFailures += 1;
+      if (attemptKeyRejected) googleKeyRejections += 1;
       lastDetail = attempt.outcome;
     }
 
@@ -346,6 +360,18 @@ export const handler = async (event: any) => {
     (model) => (requestedGoogle ? 1 : GOOGLE_MODELS.length - GOOGLE_MODELS.indexOf(model)),
   );
   if (googleResponse) return googleResponse;
+
+  if (keys.personal && googleFailures > 0 && googleKeyRejections === googleFailures) {
+    console.info(telemetry.summary({ statusCode: 401, provider: null, model: null }));
+    return {
+      statusCode: 401,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        error: '개인 API 키를 사용할 수 없습니다. 설정에서 키를 확인해 주세요.',
+        code: USER_KEY_REJECTED,
+      }),
+    };
+  }
 
   console.info(telemetry.summary({ statusCode: 500, provider: null, model: null }));
   return {

@@ -25,6 +25,7 @@ const tl = {
     interviewLimit: "Naabot mo na ang limitasyon sa paggamit. Subukan ulit mamaya.",
     interviewTrialLimit: "Naubos mo na ang libreng paggamit. Makipag-ugnayan sa iyong administrator para magpatuloy.",
     interviewKeyMissing: "Wala pang nakatakdang key para sa pagkilala sa pagsasalita. Hilingin sa iyong administrator na magtakda nito.",
+    interviewKeyRejected: "Hindi magagamit ang iyong personal na key. Suriin ang key sa Mga Setting.",
     interviewConnection: "Hindi makakonekta. Tingnan ang koneksyon sa internet at subukan ulit.",
     interviewOther: "Hindi matukoy ang sinabi. Subukan ulit o i-type ang teksto.",
     settingsTitle: "Mga setting",
@@ -96,7 +97,7 @@ const tl = {
     settingsGetKey: "Kumuha ng key",
     settingsKeyExample: "Key mula sa AI Studio",
     settingsAddKey: "Idagdag ang kasalukuyang key",
-    settingsKeyHint: "Kapag ubos na ang libreng paggamit, ilagay ang sarili mong API key para magpatuloy. Sa browser na ito ise-save ang key. Kapag gumamit ka ng isang feature, maaaring ipadala ang key sa server para iproseso ang mga kahilingan sa API, pero hindi ito ise-save sa iyong profile sa Firestore.",
+    settingsKeyHint: "Kapag may personal na key, ginagamit ng mga feature ng AI ang key na iyon at hindi ang shared key. Nakaimbak ang key sa browser na ito lamang. Dumadaan lang ito sa server kapag gumagamit ng feature ng AI at hindi ito nakaimbak sa server.",
     settingsPersonalGroq: "Personal na Groq API key (opsyonal)",
     settingsGetGroqKey: "Kumuha ng Groq key",
     settingsGroqKeyExample: "Key mula sa Groq Console",
@@ -443,6 +444,7 @@ const tl = {
     dictRate: "Napakaraming kahilingan. Maghintay sandali at subukang muli.",
     dictLimit: "Naabot na ang limitasyon sa transkripsiyon. Subukang muli mamaya.",
     dictAccess: "Tinanggihan ang kahilingan sa transkripsiyon. Ipasuri sa tagapangasiwa ang iyong pahintulot.",
+    dictKeyRejected: "Hindi magagamit ang iyong personal na key. Suriin ang key sa Mga Setting.",
     dictTimeout: "Lumampas sa takdang oras ang paghihintay ng tugon. Subukang muli pagkaraan ng ilang sandali.",
     dictBusy: "Abala ang serbisyo ng transkripsiyon. Maghintay sandali at subukang muli.",
     dictUnavailable: "Hindi makakonekta ngayon. Ipasuri sa tagapangasiwa ang mga setting ng transkripsiyon.",
@@ -542,6 +544,7 @@ const tl = {
     speechSystemStopped: "Huminto ang pasalitang pagsasalin dahil hindi magamit ang ibang paraan ng pagkilala sa pagsasalita kapag sa computer galing ang tunog.",
     speechTranslationError: "May problema sa pagsasalin",
     speechUsageLimit: "Naabot mo na ang pansamantalang limitasyon sa paggamit ng mga tampok na AI. Pakisubukang muli mamaya.",
+    speechUserKeyRejected: "Hindi magagamit ang iyong personal na key. Suriin ang key sa Mga Setting.",
     speechTranslationTrialLimit: "Naubos na ang libreng quota ng default na susi sa pagsasalin. Itakda ang sarili mong API key o mag-sign in, pagkatapos ay subukang muli.",
     speechTrialLimit: "Naubos mo na ang mga libreng pagsubok. Idagdag ang sarili mong API key sa Mga Setting para magpatuloy."
   }

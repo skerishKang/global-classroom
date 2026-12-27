@@ -1,5 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { getTranscribeKey, parseTranscribeAccount } from './_transcribeAccounts';
+import { resolveUserKeys } from './_userKeys';
+import { isGoogleKeyRejection, USER_KEY_REJECTED } from './_providerBudget';
 
 const MODEL = 'gemini-3.5-transcribe';
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -70,14 +72,18 @@ export default async (req: Request) => {
 
   let file: File | null = null;
   let apiKey = '';
+  let personalKey = false;
   try {
     const data = await req.formData();
     const candidate = data.get('audio');
     if (candidate instanceof File) file = candidate;
     const account = parseTranscribeAccount(data.get('account'));
     if (!account) return json(400, { error: '계정 선택이 올바르지 않습니다.' });
-    const key = getTranscribeKey(account);
+    // A request carrying its own key uses only that key, whatever account it names.
+    const keys = resolveUserKeys(req.headers);
+    const key = keys.personal ? keys.gemini : getTranscribeKey(account);
     if (!key) return json(503, { error: `계정 ${account}에 Gemini API 키가 등록되지 않았습니다.` });
+    personalKey = keys.personal;
     // Key is validated inside the request and never sent to the client.
     apiKey = key;
   } catch {
@@ -109,6 +115,9 @@ export default async (req: Request) => {
     }
     return json(200, { ...normalized, model: MODEL });
   } catch (error) {
+    if (personalKey && isGoogleKeyRejection(error)) {
+      return json(401, { error: '개인 API 키를 사용할 수 없습니다. 설정에서 키를 확인해 주세요.', code: USER_KEY_REJECTED });
+    }
     const e = error as { status?: number; message?: string };
     const status = e.status === 429 ? 429 : e.status === 401 || e.status === 403 ? 503 : 502;
     return json(status, { error: status === 429
@@ -125,4 +134,7 @@ export default async (req: Request) => {
 export const config = {
   path: '/api/transcribe-file',
   rateLimit: { windowSize: 60, windowLimit: 2, aggregateBy: ['ip', 'domain'] },
+  // Requests that bring their own key are counted in their own window, so they
+  // never use up the shared allowance (or the other way round).
+  userKeyRateLimit: { windowSize: 60, windowLimit: 10, aggregateBy: ['ip', 'domain'] },
 };
