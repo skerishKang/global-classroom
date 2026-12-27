@@ -165,3 +165,11 @@ export function trialRemaining(): number {
 export function isTrialCall(settings?: ApiKeySettings | null): boolean {
   return resolveApiKey(settings) === '';
 }
+
+/**
+ * 개인·반 Gemini 키는 있는데 개인 Groq 키는 없는 경우.
+ * 이런 요청은 자기 Gemini 키만 쓸 수 있으므로 Groq 음성 인식 단계를 돌릴 수 없다.
+ */
+export function needsGroqKey(settings?: ApiKeySettings | null): boolean {
+  return resolveApiKey(settings) !== '' && !(settings?.userGroqApiKey || '').trim();
+}

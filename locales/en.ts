@@ -26,6 +26,7 @@ const en = {
     interviewTrialLimit: "You’ve reached the free usage limit. Contact your administrator to continue.",
     interviewKeyMissing: "The key for speech recognition hasn’t been set up. Ask your administrator to set it up.",
     interviewKeyRejected: "Your personal key can’t be used. Check the key in Settings.",
+    interviewGroqKeyNeeded: "In this browser, speech recognition also needs a Groq key. Add your personal Groq key in Settings.",
     interviewConnection: "Couldn’t connect. Check your internet connection and try again.",
     interviewOther: "Couldn’t recognize speech. Try again or type your text.",
     settingsTitle: "Settings",

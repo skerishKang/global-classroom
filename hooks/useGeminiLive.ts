@@ -3,6 +3,7 @@ import { GoogleGenAI, Modality } from '@google/genai';
 import { AudioInputMode, ConnectionStatus, Language, type TranslationMap } from '../types';
 import { captureAudioInput, type CapturedAudioInput } from '../utils/inputSource';
 import { classifyInterviewIssue } from '../utils/interviewIssue';
+import { needsGroqKey } from '../utils/apiKey';
 import { speechIssueText, type SpeechMessage, type SpeechReason } from '../utils/speechIssue';
 import { float32ToInt16, arrayBufferToBase64, base64ToUint8Array, decodeAudioData, pcm16Base64ToWavBlob } from '../utils/audioUtils';
 import {
@@ -21,7 +22,12 @@ interface UseGeminiLiveProps {
     onTranscriptReceived: (text: string, isFinal: boolean) => void;
     onAudioReceived: (base64: string) => void;
     postApi: <T>(endpoint: string, body: any) => Promise<T>;
-    settings: { recordOriginalEnabled: boolean; audioInputMode?: AudioInputMode };
+    settings: {
+        recordOriginalEnabled: boolean;
+        audioInputMode?: AudioInputMode;
+        userApiKey?: string | null;
+        userGroqApiKey?: string | null;
+    };
 }
 
 export const GLOBAL_TRANSCRIBE_MODEL = LIVE_TRANSCRIBE_MODEL;
@@ -88,6 +94,8 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
     const geminiReconnectAttemptRef = useRef(0);
     const geminiMicDesiredRef = useRef(false);
     const isGeminiConnectingRef = useRef(false);
+    // Why the last attempt stopped before the Groq step. Cleared on every new start.
+    const stopReasonRef = useRef<SpeechReason | ''>('');
     const geminiConnectIdRef = useRef(0);
 
     // Original Recording Refs
@@ -260,6 +268,20 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
 
     const startGroqFallback = useCallback(async () => {
         if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
+        if (needsGroqKey(settings)) {
+            // Only this browser's own keys may be used, so the Groq step cannot run.
+            // Stop here, do not retry, and say what is actually wrong.
+            geminiMicDesiredRef.current = false;
+            fallbackActiveRef.current = true;
+            setIsMicOn(false);
+            setStatus(ConnectionStatus.ERROR);
+            cleanupAudio();
+            stopOriginalRecording();
+            setSpeechMessage(stopReasonRef.current === 'interviewKeyRejected'
+                ? 'interviewKeyRejected'
+                : 'interviewGroqKeyNeeded');
+            return;
+        }
         fallbackActiveRef.current = true;
 
         try {
@@ -355,7 +377,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             const issue = classifyInterviewIssue(error, 'mic');
             setSpeechMessage(issue === 'interviewOther' ? 'speechMicStartFailed' : issue);
         }
-    }, [onTranscriptReceived, postGroqTranscribe, startOriginalRecording]);
+    }, [onTranscriptReceived, postGroqTranscribe, startOriginalRecording, settings, cleanupAudio, stopOriginalRecording]);
 
     const startBrowserFallback = useCallback(() => {
         if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
@@ -437,6 +459,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
 
     const beginFallback = useCallback((reason: SpeechReason) => {
         if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
+        stopReasonRef.current = reason;
         if ((settings.audioInputMode ?? 'mic') !== 'mic') {
             // fallback은 마이크를 다시 잡는다. 시스템 소리 입력에서는 다른 소리를
             // 전사하게 되므로 조용히 중단하고 안내한다 (#114).
@@ -461,6 +484,13 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
 
     const recoverTurnWithGroq = useCallback(async () => {
         if (currentTurnPcmBytesRef.current <= 0) {
+            beginFallback('speechNoTranscript');
+            return;
+        }
+        if (needsGroqKey(settings)) {
+            // Without a Groq key the extra Groq attempt cannot be made; keep
+            // going to browser speech recognition exactly as before.
+            clearTurnAudio();
             beginFallback('speechNoTranscript');
             return;
         }
@@ -490,7 +520,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         }
 
         beginFallback('speechNoTranscript');
-    }, [beginFallback, onTranscriptReceived, postGroqTranscribe, clearTurnAudio]);
+    }, [beginFallback, onTranscriptReceived, postGroqTranscribe, clearTurnAudio, settings]);
 
     const connectToGemini = useCallback(async (opts?: { isRetry?: boolean }) => {
         let connectId = 0;
@@ -500,6 +530,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             const isRetry = opts?.isRetry === true;
             if (!isRetry) {
                 setSpeechMessage('');
+                stopReasonRef.current = '';
                 geminiMicDesiredRef.current = true;
                 geminiReconnectAttemptRef.current = 0;
             }

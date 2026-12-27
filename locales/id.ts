@@ -26,6 +26,7 @@ const id = {
     interviewTrialLimit: "Batas penggunaan gratis tercapai. Hubungi administrator untuk melanjutkan.",
     interviewKeyMissing: "Kunci untuk pengenalan ucapan belum diatur. Minta administrator untuk mengaturnya.",
     interviewKeyRejected: "Kunci pribadi Anda tidak dapat digunakan. Periksa kunci di Setelan.",
+    interviewGroqKeyNeeded: "Di browser ini, pengenalan ucapan juga memerlukan kunci Groq. Tambahkan kunci Groq pribadi Anda di Setelan.",
     interviewConnection: "Tidak dapat terhubung. Periksa koneksi internet Anda, lalu coba lagi.",
     interviewOther: "Ucapan tidak dikenali. Coba lagi atau ketik teks Anda.",
     settingsTitle: "Setelan",

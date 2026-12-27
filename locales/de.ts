@@ -26,6 +26,7 @@ const de = {
     interviewTrialLimit: "Sie haben das Limit für die kostenlose Nutzung erreicht. Wenden Sie sich an Ihre Administration, um fortzufahren.",
     interviewKeyMissing: "Der Schlüssel für die Spracherkennung fehlt. Bitten Sie Ihre Administration, ihn einzurichten.",
     interviewKeyRejected: "Dein persönlicher Schlüssel kann nicht verwendet werden. Prüfe den Schlüssel in den Einstellungen.",
+    interviewGroqKeyNeeded: "In diesem Browser braucht die Spracherkennung auch einen Groq-Schlüssel. Füge deinen persönlichen Groq-Schlüssel in den Einstellungen hinzu.",
     interviewConnection: "Verbindung fehlgeschlagen. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
     interviewOther: "Die Sprache konnte nicht erkannt werden. Versuchen Sie es erneut oder geben Sie den Text ein.",
     settingsTitle: "Einstellungen",

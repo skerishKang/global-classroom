@@ -12,7 +12,7 @@ import {
   type TranslationSessionRequest,
 } from '../utils/interviewTranslationSessions';
 import type { TranslationTarget } from '../utils/interviewTranslationRouter';
-import { buildAiHeaders, type ApiKeySettings } from '../utils/apiKey';
+import { buildAiHeaders, needsGroqKey, type ApiKeySettings } from '../utils/apiKey';
 import {
   LIVE_AUDIO_HANDOFF_FRAMES,
   LIVE_SESSION_ROTATE_MS,
@@ -158,6 +158,8 @@ export function useInterviewLive({
   const [backend, setBackend] = useState<'idle' | 'gemini' | 'browser' | 'groq'>('idle');
   const desiredRef = useRef(false);
   const fallbackStartedRef = useRef(false);
+  // Why the last attempt stopped before the Groq step. Cleared on every new start.
+  const stopIssueRef = useRef<InterviewIssue | null>(null);
   const browserRecognitionRef = useRef<any>(null);
   const browserRestartTimerRef = useRef<number | null>(null);
   const groqRecorderRef = useRef<MediaRecorder | null>(null);
@@ -442,6 +444,7 @@ export function useInterviewLive({
   const stop = useCallback(() => {
     desiredRef.current = false;
     fallbackStartedRef.current = false;
+    stopIssueRef.current = null;
     cleanup();
     setStatus('idle');
   }, [cleanup]);
@@ -462,6 +465,15 @@ export function useInterviewLive({
 
   const startGroqFallback = useCallback(async () => {
     if (!desiredRef.current || groqRecorderRef.current || groqActiveRef.current) return;
+    if (needsGroqKey(apiKeySettingsRef.current)) {
+      // Only this browser's own keys may be used, so the Groq step cannot run.
+      // Stop here, do not retry, and say what is actually wrong.
+      const stoppedByKey = stopIssueRef.current === 'interviewKeyRejected';
+      stop();
+      setStatus('error');
+      onFatalError?.(stoppedByKey ? 'interviewKeyRejected' : 'interviewGroqKeyNeeded');
+      return;
+    }
     groqActiveRef.current = true;
 
     try {
@@ -557,7 +569,7 @@ export function useInterviewLive({
       setStatus('error');
       onFatalError?.(reportInterviewIssue(error, 'mic'));
     }
-  }, [onFatalError, onWarning, postGroqTranscribe, resolveLanguageCode]);
+  }, [onFatalError, onWarning, postGroqTranscribe, resolveLanguageCode, stop]);
 
   const startBrowserFallback = useCallback(() => {
     if (!desiredRef.current) return;
@@ -650,6 +662,7 @@ export function useInterviewLive({
   const beginFallback = useCallback((error: unknown, context = '음성 인식 연결', source: 'connect' | 'other' = 'connect') => {
     if (!desiredRef.current || fallbackStartedRef.current) return;
     const issue = reportInterviewIssue(error, source);
+    stopIssueRef.current = issue;
     if ((audioInputModeRef.current ?? 'mic') !== 'mic') {
       // fallback은 마이크를 다시 잡는다. 시스템 소리 입력에서는 다른 소리를 전사하게
       // 되므로 자동 전환하지 않고 중단한다(#116).
@@ -946,6 +959,7 @@ export function useInterviewLive({
     if (desiredRef.current) return;
     desiredRef.current = true;
     fallbackStartedRef.current = false;
+    stopIssueRef.current = null;
     setBackend('idle');
     setStatus('connecting');
     cleanup();

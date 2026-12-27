@@ -26,6 +26,7 @@ const es = {
     interviewTrialLimit: "Has alcanzado el límite de uso gratuito. Ponte en contacto con el administrador para continuar.",
     interviewKeyMissing: "No se ha configurado la clave de reconocimiento de voz. Pide al administrador que la configure.",
     interviewKeyRejected: "No se puede usar tu clave personal. Revisa la clave en Configuración.",
+    interviewGroqKeyNeeded: "En este navegador, el reconocimiento de voz también necesita una clave de Groq. Añade tu clave personal de Groq en Configuración.",
     interviewConnection: "No se pudo establecer la conexión. Comprueba tu conexión a internet e inténtalo de nuevo.",
     interviewOther: "No se pudo reconocer la voz. Vuelve a intentarlo o escribe el texto.",
     settingsTitle: "Configuración",

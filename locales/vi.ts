@@ -26,6 +26,7 @@ const vi = {
     interviewTrialLimit: "Bạn đã đạt giới hạn sử dụng miễn phí. Hãy liên hệ với quản trị viên để tiếp tục.",
     interviewKeyMissing: "Chưa thiết lập khóa cần thiết để nhận dạng giọng nói. Hãy nhờ quản trị viên thiết lập khóa.",
     interviewKeyRejected: "Không thể dùng khóa cá nhân của bạn. Hãy kiểm tra khóa trong Cài đặt.",
+    interviewGroqKeyNeeded: "Trong trình duyệt này, nhận dạng giọng nói cũng cần khóa Groq. Hãy nhập khóa Groq cá nhân trong Cài đặt.",
     interviewConnection: "Không thể kết nối. Hãy kiểm tra kết nối Internet rồi thử lại.",
     interviewOther: "Không nhận dạng được giọng nói. Hãy thử lại hoặc nhập văn bản.",
     settingsTitle: "Cài đặt",

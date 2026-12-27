@@ -26,6 +26,7 @@ const zh = {
     interviewTrialLimit: "已达到免费使用上限。如需继续使用，请联系管理员。",
     interviewKeyMissing: "尚未设置语音识别所需的密钥。请联系管理员进行设置。",
     interviewKeyRejected: "无法使用个人密钥。请在设置中检查密钥。",
+    interviewGroqKeyNeeded: "在此浏览器中，语音识别还需要 Groq 密钥。请在设置中填入个人 Groq 密钥。",
     interviewConnection: "无法连接。请检查网络连接后重试。",
     interviewOther: "无法识别语音。请重试或直接输入文字。",
     settingsTitle: "设置",

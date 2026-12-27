@@ -26,6 +26,7 @@ const tl = {
     interviewTrialLimit: "Naubos mo na ang libreng paggamit. Makipag-ugnayan sa iyong administrator para magpatuloy.",
     interviewKeyMissing: "Wala pang nakatakdang key para sa pagkilala sa pagsasalita. Hilingin sa iyong administrator na magtakda nito.",
     interviewKeyRejected: "Hindi magagamit ang iyong personal na key. Suriin ang key sa Mga Setting.",
+    interviewGroqKeyNeeded: "Sa browser na ito, kailangan din ng Groq key ang pagkilala sa pagsasalita. Ilagay ang iyong personal na Groq key sa Mga Setting.",
     interviewConnection: "Hindi makakonekta. Tingnan ang koneksyon sa internet at subukan ulit.",
     interviewOther: "Hindi matukoy ang sinabi. Subukan ulit o i-type ang teksto.",
     settingsTitle: "Mga setting",

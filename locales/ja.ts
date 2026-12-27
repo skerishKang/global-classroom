@@ -26,6 +26,7 @@ const ja = {
     interviewTrialLimit: "無料利用の上限に達しました。引き続き利用するには管理者にお問い合わせください。",
     interviewKeyMissing: "音声認識に必要なキーが設定されていません。管理者に設定を依頼してください。",
     interviewKeyRejected: "個人キーを使用できません。設定でキーを確認してください。",
+    interviewGroqKeyNeeded: "このブラウザでは音声認識に Groq キーも必要です。設定で個人の Groq キーを入力してください。",
     interviewConnection: "接続できませんでした。インターネット接続を確認してもう一度お試しください。",
     interviewOther: "音声を認識できませんでした。もう一度試すか、文字を入力してください。",
     settingsTitle: "設定",
