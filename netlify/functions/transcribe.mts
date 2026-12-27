@@ -1,5 +1,6 @@
 import { redactSecrets } from './_aiGuards';
 import { AI_RATE_LIMITS, enforceAiUsageGate } from './_rateLimit';
+import { resolveUserKeys } from './_userKeys';
 
 const STT_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
@@ -142,7 +143,16 @@ export default async (req: Request) => {
   }
 
   const startedAt = Date.now();
-  const groqApiKey = (globalThis as any).Netlify?.env?.get?.('GROQ_API_KEY') || '';
+  const envValue = (name: 'GEMINI_API_KEY' | 'API_KEY' | 'GROQ_API_KEY') => {
+    const fromNetlify = (globalThis as any).Netlify?.env?.get?.(name);
+    return typeof fromNetlify === 'string' ? fromNetlify : process.env[name];
+  };
+  const keys = resolveUserKeys(req.headers, {
+    GEMINI_API_KEY: envValue('GEMINI_API_KEY'),
+    API_KEY: envValue('API_KEY'),
+    GROQ_API_KEY: envValue('GROQ_API_KEY'),
+  });
+  const groqApiKey = keys.groq || '';
   if (!groqApiKey) {
     return json(500, { error: 'GROQ_API_KEY가 설정되지 않았습니다.' });
   }

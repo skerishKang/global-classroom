@@ -92,7 +92,7 @@ describe('#62 interview answer assist endpoint', () => {
 
     const huge = await handler(postEvent(
       { text: 'x'.repeat(5000), answerLanguage: 'en' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(huge.statusCode).toBe(413);
   });
@@ -107,7 +107,7 @@ describe('#62 interview answer assist endpoint', () => {
         answerLanguageName: 'English',
         sourceLanguage: 'en',
       },
-      { 'x-user-api-key': 'user-key' },
+      { 'x-user-api-key': 'user-key', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(englishQuestion.statusCode).toBe(200);
     expect(JSON.parse(englishQuestion.body)).toEqual({
@@ -130,7 +130,7 @@ describe('#62 interview answer assist endpoint', () => {
         answerLanguageName: '한국어 (Korean)',
         sourceLanguage: 'ko',
       },
-      { 'x-user-api-key': 'user-key' },
+      { 'x-user-api-key': 'user-key', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(JSON.parse(koreanQuestion.body).language).toBe('ko');
   });
@@ -144,7 +144,7 @@ describe('#62 interview answer assist endpoint', () => {
         answerLanguageName: 'English',
         sourceLanguage: 'en',
       },
-      { 'x-user-api-key': 'user-key' },
+      { 'x-user-api-key': 'user-key', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(result.statusCode).toBe(200);
     expect(JSON.parse(result.body).shouldAnswer).toBe(true);
@@ -170,7 +170,7 @@ describe('#62 interview answer assist endpoint', () => {
         sourceLanguage: 'en',
         recentContext: ['Mercor training is free and self-paced.'],
       },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(response.statusCode).toBe(200);
     expect(JSON.parse(response.body)).toMatchObject({ shouldAnswer: true, language: 'en' });
@@ -186,13 +186,13 @@ describe('#62 interview answer assist endpoint', () => {
     groqReply('{"shouldAnswer":true,"answer":"answer text","language":"en"}');
     const res = await handler(postEvent(
       { text: 'Explain GC.', answerLanguage: 'ko', sourceLanguage: 'en' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(JSON.parse(res.body).language).toBe('ko');
 
     // A missing answerLanguage still answers deterministically.
     groqReply('{"shouldAnswer":true,"answer":"answer text"}');
-    const defaulted = await handler(postEvent({ text: 'Explain GC.' }, { 'x-user-api-key': 'k' }));
+    const defaulted = await handler(postEvent({ text: 'Explain GC.' }, { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' }));
     expect(JSON.parse(defaulted.body).language).toBe('en');
   });
 
@@ -200,7 +200,7 @@ describe('#62 interview answer assist endpoint', () => {
     groqReply('{"shouldAnswer":true,"answer":"ok"}');
     const res = await handler(postEvent(
       { text: 'Explain GC.', answerLanguage: 'ko-KR', sourceLanguage: 'en-US' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(JSON.parse(res.body).language).toBe('ko');
     expect(promptOf()).toContain('(ko)');
@@ -210,7 +210,7 @@ describe('#62 interview answer assist endpoint', () => {
     groqReply('{"shouldAnswer":true,"answer":"ok"}');
     await handler(postEvent(
       { text: 'Explain GC.', answerLanguage: 'ko' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(ANSWER_PRIMARY_MODEL).toBe('openai/gpt-oss-20b');
     expect(mocks.groqCreate.mock.calls[0]?.[0]?.model).toBe('openai/gpt-oss-20b');
@@ -236,7 +236,7 @@ describe('#62 interview answer assist endpoint', () => {
     googleReply('{"shouldAnswer":true,"answer":"ok"}');
     const res = await handler(postEvent(
       { text: 'Explain GC.', answerLanguage: 'ko' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(res.statusCode).toBe(200);
     expect(mocks.groqCreate.mock.calls[1]?.[0]?.model).toBe('openai/gpt-oss-120b');
@@ -252,7 +252,7 @@ describe('#62 interview answer assist endpoint', () => {
 
     const res = await handler(postEvent(
       { text: 'Explain GC.', answerLanguage: 'ko' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
 
     expect(res.statusCode).toBe(200);
@@ -271,28 +271,28 @@ describe('#62 interview answer assist endpoint', () => {
     groqReply('Sorry, I cannot help with that.');
     const prose = await handler(postEvent(
       { text: 'hello', answerLanguage: 'ko' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(JSON.parse(prose.body)).toEqual({ shouldAnswer: false, answer: '', language: 'ko' });
 
     groqReply('{"shouldAnswer":true,"answer":"","language":"ko"}');
     const emptyAnswer = await handler(postEvent(
       { text: 'hello', answerLanguage: 'ko' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(JSON.parse(emptyAnswer.body).shouldAnswer).toBe(false);
 
     groqReply('{ not json at all');
     const broken = await handler(postEvent(
       { text: 'hello', answerLanguage: 'ko' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(JSON.parse(broken.body)).toEqual({ shouldAnswer: false, answer: '', language: 'ko' });
 
     groqReply('');
     const emptyRaw = await handler(postEvent(
       { text: 'hello', answerLanguage: 'ko' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     expect(emptyRaw.statusCode).toBe(502);
   });
@@ -301,7 +301,7 @@ describe('#62 interview answer assist endpoint', () => {
     groqReply('{"shouldAnswer":false,"answer":""}');
     const res = await handler(postEvent(
       { text: 'Okay, thank you.', answerLanguage: 'ko' },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     const payload = JSON.parse(res.body);
     expect(payload.shouldAnswer).toBe(false);
@@ -319,7 +319,7 @@ describe('#62 interview answer assist endpoint', () => {
     const recentContext = Array.from({ length: 9 }, (_, i) => `turn ${i}`);
     await handler(postEvent(
       { text: 'What about production?', answerLanguage: 'en', recentContext },
-      { 'x-user-api-key': 'k' },
+      { 'x-user-api-key': 'k', 'x-user-groq-key': 'grok-server-key' },
     ));
     const prompt = promptOf();
     expect(prompt).toContain('turn 8');
@@ -332,11 +332,12 @@ describe('#62 interview answer assist endpoint', () => {
     mocks.groqCreate.mockRejectedValue(new Error('provider exploded'));
     const res = await handler(postEvent(
       { text: 'Explain GC.', answerLanguage: 'en' },
-      { 'x-user-api-key': 'secret-value' },
+      { 'x-user-api-key': 'secret-value', 'x-user-groq-key': 'gsk_personal_secret_value' },
     ));
     expect(res.statusCode).toBe(502);
     expect(res.body).not.toContain('secret-value');
     expect(res.body).not.toContain('gsk_server_secret_value');
+    expect(res.body).not.toContain('gsk_personal_secret_value');
   });
 });
 

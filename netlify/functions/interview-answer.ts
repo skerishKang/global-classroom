@@ -7,6 +7,7 @@ import {
     readJsonBody,
 } from './_aiGuards';
 import { AI_RATE_LIMITS, enforceAiUsageGate, withTrialHeaders } from './_rateLimit';
+import { resolveUserKeys } from './_userKeys';
 import {
     ProviderTelemetry,
     createProviderBudget,
@@ -164,11 +165,9 @@ export const handler = async (event: any) => {
     const gate = await enforceAiUsageGate(event, AI_RATE_LIMITS.interviewAnswer, 'interview-answer');
     if (gate.blocked) return gate.blocked;
 
-    // Same key resolution as translate.ts: a personal key supplies Google
-    // credentials, Groq runs on the server-side key (#32 forwarding contract).
-    const userApiKey = event.headers['x-user-api-key'];
-    const googleApiKey = userApiKey || process.env.GEMINI_API_KEY || process.env.API_KEY;
-    const groqApiKey = process.env.GROQ_API_KEY;
+    const keys = resolveUserKeys(event.headers);
+    const googleApiKey = keys.gemini;
+    const groqApiKey = keys.groq;
     if (!googleApiKey && !groqApiKey) {
         return errorResponse(500, 'API 키가 설정되지 않았습니다.');
     }

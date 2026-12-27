@@ -192,9 +192,12 @@ describe('#32 personal api keys stay local', () => {
       expect(serviceSource).toMatch(/settings\.userApiKey/);
 
       const endpoints = ['translate', 'detect-language', 'summarize', 'vision', 'tts', 'live-token'];
+      const keyResolver = readSource('netlify/functions/_userKeys.ts');
+      expect(keyResolver).toMatch(/x-user-api-key/);
+      expect(keyResolver).toMatch(/x-user-groq-key/);
       for (const endpoint of endpoints) {
         const src = readSource(`netlify/functions/${endpoint}.ts`);
-        expect(src, endpoint).toMatch(/x-user-api-key/);
+        expect(src, endpoint).toMatch(/resolveUserKeys/);
       }
     });
   });

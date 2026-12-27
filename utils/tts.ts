@@ -65,6 +65,7 @@ export const generateTtsBase64 = async (
     voiceName: string,
     model: string,
     userApiKey?: string,
+    userGroqApiKey?: string,
 ): Promise<string | null> => {
     try {
         const normalized = String(text || '').replace(/\s+/g, ' ').trim();
@@ -79,7 +80,7 @@ export const generateTtsBase64 = async (
             // trial lane rides with device/session ids for the server counter.
             const headers: Record<string, string> = {
                 'Content-Type': 'application/json',
-                ...buildAiHeaders({ userApiKey }),
+                ...buildAiHeaders({ userApiKey, userGroqApiKey }),
             };
             if (isTrialCall({ userApiKey })) {
                 bumpTrialCount();

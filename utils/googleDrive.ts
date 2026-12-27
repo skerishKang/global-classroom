@@ -14,6 +14,8 @@ export type DriveBackupOptions = {
     notebookLMMode?: boolean;
     /** Personal API key (#32 contract): sent as x-user-api-key to the TTS function. */
     userApiKey?: string;
+    /** Optional Groq key sent together with a Gemini key. */
+    userGroqApiKey?: string;
 };
 
 export type DriveBackupResult = {
@@ -408,7 +410,7 @@ export const backupToDrive = async (accessToken: string, history: ConversationIt
                 if (!audioBase64 && generateMissingAudio) {
                     // Same key policy as the in-app TTS path (#32): the personal
                     // key rides along as x-user-api-key when the user set one.
-                    audioBase64 = await generateTtsBase64(item.translated, voiceName, ttsModel, options?.userApiKey);
+                    audioBase64 = await generateTtsBase64(item.translated, voiceName, ttsModel, options?.userApiKey, options?.userGroqApiKey);
                 }
 
                 if (audioBase64) {

@@ -10,6 +10,7 @@ import {
     MAX_TTS_TEXT_CHARS,
 } from './_aiGuards';
 import { AI_RATE_LIMITS, enforceAiUsageGate } from './_rateLimit';
+import { resolveUserKeys } from './_userKeys';
 
 const DEFAULT_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
 
@@ -26,8 +27,7 @@ export const handler = async (event: any) => {
   const gate = await enforceAiUsageGate(event, AI_RATE_LIMITS.tts, 'tts');
   if (gate.blocked) return gate.blocked;
 
-  const userApiKey = event.headers['x-user-api-key'];
-  const apiKey = userApiKey || process.env.GEMINI_API_KEY || process.env.API_KEY;
+  const apiKey = resolveUserKeys(event.headers).gemini;
   if (!apiKey) {
     return {
       statusCode: 500,

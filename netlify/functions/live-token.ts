@@ -10,6 +10,7 @@ import {
     MAX_LIVE_TOKEN_BODY_BYTES,
 } from './_aiGuards';
 import { AI_RATE_LIMITS, enforceAiUsageGate } from './_rateLimit';
+import { resolveUserKeys } from './_userKeys';
 
 export const handler = async (event: any) => {
   if (event.httpMethod !== 'POST') {
@@ -43,9 +44,7 @@ export const handler = async (event: any) => {
     Object.prototype.hasOwnProperty.call(body, 'account');
   const account = useTranscribeAccount ? parseTranscribeAccount(body.account) : null;
   if (useTranscribeAccount && !account) return errorResponse(400, '계정 선택이 올바르지 않습니다.');
-  const userApiKey = event.headers['x-user-api-key'];
-  const apiKey = useTranscribeAccount ? getTranscribeKey(account!) :
-    (userApiKey || process.env.GEMINI_API_KEY || process.env.API_KEY);
+  const apiKey = useTranscribeAccount ? getTranscribeKey(account!) : resolveUserKeys(event.headers).gemini;
   if (!apiKey) return errorResponse(503, useTranscribeAccount ? '선택한 계정에 API 키가 없습니다.' : 'API 키가 설정되지 않았습니다.');
 
   try {

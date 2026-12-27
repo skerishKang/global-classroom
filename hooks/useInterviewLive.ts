@@ -12,6 +12,7 @@ import {
   type TranslationSessionRequest,
 } from '../utils/interviewTranslationSessions';
 import type { TranslationTarget } from '../utils/interviewTranslationRouter';
+import { buildAiHeaders, type ApiKeySettings } from '../utils/apiKey';
 import {
   LIVE_AUDIO_HANDOFF_FRAMES,
   LIVE_SESSION_ROTATE_MS,
@@ -73,6 +74,8 @@ type UseInterviewLiveOptions = {
    * audioInputMode 값을 공유한다.
    */
   audioInputMode?: AudioInputMode;
+  /** Local-only API keys; the next request always reads the latest value. */
+  apiKeySettings?: ApiKeySettings | null;
 };
 
 const TRANSCRIBE_MODEL = LIVE_TRANSCRIBE_MODEL;
@@ -121,10 +124,10 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-async function fetchLiveToken(model: string) {
+async function fetchLiveToken(model: string, headers: Record<string, string>) {
   const response = await fetch('/api/live-token', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ model }),
   });
   const data = await response.json().catch(() => ({}));
@@ -146,7 +149,10 @@ export function useInterviewLive({
   onFatalError,
   sourceLanguageHint,
   audioInputMode,
+  apiKeySettings,
 }: UseInterviewLiveOptions) {
+  const apiKeySettingsRef = useRef(apiKeySettings);
+  apiKeySettingsRef.current = apiKeySettings;
   const [status, setStatus] = useState<InterviewLiveStatus>('idle');
   const [translatePreviewAvailable, setTranslatePreviewAvailable] = useState(false);
   const [backend, setBackend] = useState<'idle' | 'gemini' | 'browser' | 'groq'>('idle');
@@ -444,7 +450,7 @@ export function useInterviewLive({
     const audioDataUrl = await blobToDataUrl(blob);
     const response = await fetch('/api/transcribe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...buildAiHeaders(apiKeySettingsRef.current) },
       body: JSON.stringify({ audioDataUrl, language: 'auto' }),
     });
     const data = await response.json().catch(() => ({}));
@@ -664,7 +670,7 @@ export function useInterviewLive({
    * ephemeral token: the token endpoint issues single-use tokens.
    */
   const connectTranslationSession = useCallback(async (request: TranslationSessionRequest) => {
-    const token = await fetchLiveToken(TRANSLATE_MODEL);
+    const token = await fetchLiveToken(TRANSLATE_MODEL, buildAiHeaders(apiKeySettingsRef.current));
     const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
 
     const session = await ai.live.connect({
@@ -769,7 +775,7 @@ export function useInterviewLive({
       }, TRANSCRIPT_TURN_STALL_MS + 250);
     };
 
-    const token = await fetchLiveToken(TRANSCRIBE_MODEL);
+    const token = await fetchLiveToken(TRANSCRIBE_MODEL, buildAiHeaders(apiKeySettingsRef.current));
     const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1alpha' } });
     const session = await ai.live.connect({
       model: TRANSCRIBE_MODEL,

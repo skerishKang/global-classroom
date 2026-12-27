@@ -406,6 +406,29 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             </p>
                         </div>
                         <div className="space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label htmlFor="user-groq-api-key" className="text-sm font-bold text-gray-800 flex items-center gap-2">
+                                    <svg className="w-4 h-4 shrink-0 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                                    </svg>
+                                    {t.dialogs.settingsPersonalGroq}
+                                </label>
+                                <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" className="inline-flex items-center min-h-11 min-w-11 text-xs text-indigo-700 font-bold hover:underline">{t.dialogs.settingsGetGroqKey}</a>
+                            </div>
+                            <input
+                                id="user-groq-api-key"
+                                name="userGroqApiKey"
+                                type="password"
+                                placeholder={t.dialogs.settingsGroqKeyExample}
+                                value={settings.userGroqApiKey || ''}
+                                onChange={(e) => setSettings(prev => ({ ...prev, userGroqApiKey: e.target.value }))}
+                                className="w-full min-w-0 px-3 placeholder:text-gray-600 py-3 rounded-xl border border-gray-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                            />
+                            <p className="text-xs text-gray-600 leading-relaxed">
+                                {t.dialogs.settingsGroqKeyHint}
+                            </p>
+                        </div>
+                        <div className="space-y-2">
                             <div className="flex items-center justify-between text-sm font-bold text-gray-800">
                                 <span>{t.dialogs.settingsSavedKeys}</span>
                             </div>

@@ -72,7 +72,7 @@ describe('#120 trial headers at /translate', () => {
   });
 
   test('개인·반 키 번역 성공 응답에는 맛보기 머리글이 없다', async () => {
-    const response: any = await handler(event({ [USER_KEY_HEADER]: 'test-key' }));
+    const response: any = await handler(event({ [USER_KEY_HEADER]: 'test-key', 'x-user-groq-key': 'test-groq-key' }));
     expect(response.statusCode).toBe(200);
     expect(response.headers[TRIAL_REMAINING_HEADER]).toBeUndefined();
     expect(response.headers[TRIAL_STORE_HEADER]).toBeUndefined();

@@ -126,6 +126,7 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
                     voiceName: selectedVoice.name,
                     ttsModel: MODEL_TTS,
                     userApiKey: settings.userApiKey || undefined,
+                    userGroqApiKey: settings.userGroqApiKey || undefined,
                 });
                 // No automatic popup: the result surface offers the folder as an
                 // explicit action the user chooses to follow (#66).
@@ -144,6 +145,7 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
                     generateMissingAudio: false,
                     notebookLMMode: true,
                     userApiKey: settings.userApiKey || undefined,
+                    userGroqApiKey: settings.userGroqApiKey || undefined,
                 });
                 if (result?.folderUrl) window.open(result.folderUrl, '_blank');
                 setIsNotebookLMGuideOpen(true);
