@@ -29,3 +29,20 @@ export const ROUTES = new Map([
   ['/api/tts', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
   ['/api/vision', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
 ]);
+
+/**
+ * API-server-only routes. These are NOT in ROUTES, so the Pages proxy answers
+ * them with a JSON 404 from the outside. Only a signed request reaches them.
+ *
+ * @type {ReadonlyMap<string, { method: 'POST', timeoutMs: number }>}
+ */
+export const INTERNAL_ROUTES = new Map([
+  ['/api/_internal/persona-login', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
+  ['/api/_internal/persona-check', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
+]);
+
+/** The only public hosts the persona endpoints answer for (the API server's own hosts). */
+export const PERSONA_HOSTS = Object.freeze([
+  'classroom.padiem.net',
+  'global-classroom-8ff.pages.dev',
+]);

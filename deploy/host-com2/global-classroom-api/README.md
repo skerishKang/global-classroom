@@ -27,6 +27,26 @@
 
 값은 저장소·로그·명령 출력에 남기지 않는다.
 
+## 시험 회원(페르소나) 키
+
+시험 회원은 전용 키로 로그인한다. 키 원문은 어디에도 남지 않고, API 서버의 SQLite 표에는 SHA-256 해시와 앞 8자만 있다. 발급 도구는 같은 DB 파일(`GC_TRIAL_DB`)만 있으면 되고, 서버는 켜지 않는다.
+
+DB 파일 주인과 같은 사용자(서비스 사용자)로 실행한다. root 로 돌리면 파일 주인이 바뀌어 서비스가 쓰지 못할 수 있기에 도구가 거절한다.
+
+```bash
+cd /opt/padiem/global-classroom-api
+sudo -u global-classroom-api env GC_TRIAL_DB=/var/lib/global-classroom-api/trial-usage.sqlite \
+  node server.mjs --persona-key issue --handle test-member-1 --name "Test member" --out /tmp/test-member-1.key
+sudo -u global-classroom-api env GC_TRIAL_DB=/var/lib/global-classroom-api/trial-usage.sqlite \
+  node server.mjs --persona-key list
+sudo -u global-classroom-api env GC_TRIAL_DB=/var/lib/global-classroom-api/trial-usage.sqlite \
+  node server.mjs --persona-key revoke --id pk_...
+```
+
+- `issue` 는 키를 `--out` 파일에만 쓰고(새 파일, 0600, 이미 있으면 거절), 화면에는 id·handle·앞 8자만 낸다. 한 handle 에 살아 있는 키는 하나뿐이다.
+- `revoke` 로 끊으면 다음 확인에서 그 세션은 바로 로그아웃된다. 같은 handle 로 다시 발급하면 같은 계정(subject)을 쓴다.
+- 키 파일은 필요할 때만 들고, 다 쓰면 지운다.
+
 ## 처음 설치
 
 root로, `main`을 받은 폴더에서 실행한다. 필요한 것: `/usr/local/bin/node` 22.13 이상, `npm`, `git`, `curl`, `flock`.

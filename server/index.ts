@@ -3,7 +3,10 @@ import { createApp } from './app';
 import { HOST, readConfig } from './config';
 import { ENDPOINTS } from './handlers';
 import { createFeedbackEndpoint, FEEDBACK_STORE } from './feedback';
-import { closeLocalBlobs, getStore, localBlobsReady, openLocalBlobs } from './localBlobs';
+import { closeLocalBlobs, getStore, localBlobsReady, localDatabase, openLocalBlobs } from './localBlobs';
+import { runPersonaCli } from './personaCli';
+import { openPersonaKeys } from './personaKeys';
+import { createPersonaEndpoints } from './personaRoutes';
 
 const mode = process.argv[2];
 
@@ -11,6 +14,12 @@ function main(): void {
   if (mode === '--preflight') {
     // Reaching this line proves the bundle loads. No configuration is needed.
     console.log('GC_API_PREFLIGHT=PASS');
+    return;
+  }
+
+  if (mode === '--persona-key') {
+    // Operator tool only: it never starts the server.
+    process.exitCode = runPersonaCli(process.argv.slice(3));
     return;
   }
 
@@ -26,12 +35,16 @@ function main(): void {
   (globalThis as any).Netlify ??= { env: { get: (name: string) => process.env[name] } };
 
   openLocalBlobs(config.trialDb);
+  const personaStore = openPersonaKeys(localDatabase()!);
+  const persona = createPersonaEndpoints(personaStore);
   const feedback = createFeedbackEndpoint({
     store: getStore({ name: FEEDBACK_STORE }),
     secret: config.feedbackSecret,
   });
   const endpoints = new Map(ENDPOINTS);
   endpoints.set('/api/feedback', feedback);
+  endpoints.set('/api/_internal/persona-login', { run: (request) => persona.login(request) });
+  endpoints.set('/api/_internal/persona-check', { run: (request) => persona.check(request) });
   const server = createServer(createApp({ secret: config.secret, endpoints, ready: localBlobsReady }));
   server.requestTimeout = 100_000;
   server.listen(config.port, HOST, () => {

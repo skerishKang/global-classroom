@@ -7,11 +7,16 @@ import {
   unseal,
   type SessionData,
 } from './session';
+import { clientIpOf, personaCheck } from './persona';
 
 /**
  * Reads gc_session from the request cookie and returns only the account subject (sub).
  * Missing, malformed, forged or expired cookies return null.
  * A broken GC_SESSION_KEY throws so the proxy can fail closed with 503 auth_unavailable.
+ *
+ * A persona (test member) session is checked with the API server every time:
+ * a revoked key returns null (the caller sees 401 login_required), and a check
+ * that cannot be made throws (503 auth_unavailable).
  */
 export async function sessionSubject(
   request: Request,
@@ -22,5 +27,19 @@ export async function sessionSubject(
   const key = cleanSecret(env?.GC_SESSION_KEY);
   const data = await unseal<SessionData>(key, SESSION_PURPOSE, token);
   const session = asSessionData(data, Math.floor(Date.now() / 1000));
-  return session ? session.sub : null;
+  if (!session) return null;
+  if (!session.persona) return session.sub;
+
+  const state = await personaCheck(
+    { GC_API_ORIGIN: env?.GC_API_ORIGIN, GC_PROXY_SECRET: env?.GC_PROXY_SECRET },
+    {
+      keyId: session.persona.kid,
+      subject: session.sub,
+      clientIp: clientIpOf(request),
+      clientHost: new URL(request.url).host,
+    },
+  );
+  if (state === 'active') return session.sub;
+  if (state === 'inactive') return null;
+  throw new Error('auth_unavailable');
 }
