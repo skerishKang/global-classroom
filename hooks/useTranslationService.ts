@@ -319,6 +319,9 @@ export function useTranslationService({
             }));
 
             if (limits.includes('key')) quotaNoticeRef.current?.('key');
+            else if (limits.includes('login')) quotaNoticeRef.current?.('login');
+            else if (limits.includes('ownkey')) quotaNoticeRef.current?.('ownkey');
+            else if (limits.includes('tiercheck')) quotaNoticeRef.current?.('tiercheck');
             else if (limits.includes('trial')) quotaNoticeRef.current?.('trial');
             else if (limits.includes('rate')) quotaNoticeRef.current?.('rate');
             if (isAutoPlay) {
