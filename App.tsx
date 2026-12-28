@@ -1162,9 +1162,9 @@ setHistory((prev) => [...prev, newItem]);
   };
 
   const handleNewConversationAction = useCallback(() => {
-    stopMicHard();
     stopTTS();
     if (history.length === 0) {
+      stopMicHard();
       handleNewConversation();
       return;
     }

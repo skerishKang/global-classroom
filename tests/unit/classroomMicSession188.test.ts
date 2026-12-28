@@ -76,7 +76,7 @@ type Timer = { id: number; fn: () => void; ms: number; cleared: boolean };
 let timers: Timer[] = [];
 let nextTimerId = 1;
 
-const net = { sessions: [] as any[], connectCalls: 0, failNext: 0, tokenCalls: 0 };
+const net = { sessions: [] as any[], connectCalls: 0, failNext: 0, tokenCalls: 0, holdOpen: false };
 let finals: string[] = [];
 let interims: string[] = [];
 
@@ -143,7 +143,7 @@ function installWindow() {
           }
           const session = makeSession(options);
           net.sessions.push(session);
-          setTimeout(() => session.callbacks.onopen?.({}), 0);
+          if (!net.holdOpen) setTimeout(() => session.callbacks.onopen?.({}), 0);
           return session;
         },
       },
@@ -213,7 +213,17 @@ const pushFrame = (marker: string) => {
   capture.processor?.onaudioprocess?.({ inputBuffer: { getChannelData: () => samples } });
 };
 
+const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+const part = (session: any, text: string) =>
+  session.callbacks.onmessage({ serverContent: { inputTranscription: { text } } });
+
 const rotationTimers = () => timers.filter((t) => !t.cleared && t.ms === LIVE_SESSION_ROTATE_MS);
+
+async function rotate() {
+  const before = net.sessions.length;
+  await fireTimers(LIVE_SESSION_ROTATE_MS);
+  await until(() => net.sessions.length > before && rotationTimers().length === 1);
+}
 
 beforeEach(() => {
   reactRuntime.reset();
@@ -221,6 +231,7 @@ beforeEach(() => {
   net.connectCalls = 0;
   net.failNext = 0;
   net.tokenCalls = 0;
+  net.holdOpen = false;
   finals = [];
   interims = [];
   capture.calls = 0;
@@ -362,21 +373,102 @@ describe('#188 classroom microphone', () => {
   });
 
   test('a close right after a reconnect falls back instead of reconnecting again', async () => {
-    const hook = renderHook();
-    await hook.current.connectToGemini();
-    await settle();
-    await settle();
-    hook.rerun();
-    const first = net.sessions[0];
-    first.closeByProvider(new Error('network'));
-    await settle();
-    await settle();
-    await settle();
-    await until(() => net.sessions.length === 2);
-    await flush(4);
-    const second = net.sessions[1];
-    second.closeByProvider(new Error('network'));
-    await flush(6);
+    await startMic();
+    net.sessions[0].closeByProvider(new Error('network'));
+    await until(() => net.sessions.length === 2 && rotationTimers().length === 1);
+    await wait();
+    net.sessions[1].closeByProvider(new Error('network'));
+    await wait();
     expect(net.connectCalls).toBe(2);
+  });
+
+  test('words of the new session survive the old tail settling', async () => {
+    await startMic();
+    part(net.sessions[0], '앞 문장');
+    await rotate();
+    part(net.sessions[1], '새 문장 앞');
+    await fireTimers(LIVE_TAIL_FLUSH_DRAIN_MS);
+    net.sessions[1].final(' 새 문장 뒤');
+    await settle();
+    expect(finals).toEqual(['앞 문장', '새 문장 앞 새 문장 뒤']);
+  });
+
+  test('rows keep their order when the new session finishes first', async () => {
+    await startMic();
+    part(net.sessions[0], '앞 문장');
+    await rotate();
+    net.sessions[1].final('새 문장');
+    await fireTimers(LIVE_TAIL_FLUSH_DRAIN_MS);
+    expect(finals).toEqual(['앞 문장', '새 문장']);
+  });
+
+  test('the mic can be turned on again after being turned off while connecting', async () => {
+    net.holdOpen = true;
+    const hook = renderHook();
+    void hook.current.connectToGemini();
+    await until(() => net.sessions.length === 1);
+    hook.rerun();
+    hook.current.toggleMic();
+    hook.rerun();
+    net.sessions[0].callbacks.onopen({});
+    await flush();
+    net.holdOpen = false;
+    hook.current.toggleMic();
+    await wait();
+    hook.rerun();
+    expect(net.connectCalls).toBe(2);
+    expect(hook.current.isMicOn).toBe(true);
+  });
+
+  test('a first connection closed before it opens falls back', async () => {
+    let recognitions = 0;
+    (globalThis as any).window.SpeechRecognition = class { start() { recognitions += 1; } stop() {} };
+    net.holdOpen = true;
+    const hook = renderHook();
+    void hook.current.connectToGemini();
+    await until(() => net.sessions.length === 1);
+    net.sessions[0].closeByProvider(new Error('network'));
+    await wait();
+    expect(recognitions).toBe(1);
+  });
+
+  test('a replacement closed before it opens is tried once more', async () => {
+    await startMic();
+    net.holdOpen = true;
+    await fireTimers(LIVE_SESSION_ROTATE_MS);
+    await until(() => net.sessions.length === 2);
+    net.holdOpen = false;
+    net.sessions[1].closeByProvider(new Error('network'));
+    await until(() => rotationTimers().length === 1);
+    expect(net.connectCalls).toBe(3);
+  });
+
+  test('turning the mic off and on during a rotation leaves one session', async () => {
+    const hook = await startMic();
+    net.holdOpen = true;
+    await fireTimers(LIVE_SESSION_ROTATE_MS);
+    await until(() => net.sessions.length === 2);
+    hook.current.toggleMic();
+    hook.rerun();
+    net.holdOpen = false;
+    hook.current.toggleMic();
+    await flush();
+    net.sessions[1].callbacks.onopen({});
+    await wait();
+    await fireTimers(LIVE_TAIL_FLUSH_DRAIN_MS);
+    expect(net.sessions.filter((session) => !session.closed)).toHaveLength(1);
+    expect(rotationTimers()).toHaveLength(1);
+  });
+
+  test.each([
+    ['a quota close', { status: 429 }, 0],
+    ['two failed reconnects', new Error('network'), 2],
+  ])('%s keeps the words already on screen', async (_name, reason, failures) => {
+    await startMic();
+    net.sessions[0].interim('하던 말');
+    net.failNext = failures as number;
+    net.sessions[0].closeByProvider(reason);
+    await flush(20);
+    expect(finals).toEqual(['하던 말']);
   });
 });

@@ -202,6 +202,10 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             }
         }
         liveGenerationRef.current += 1;
+        geminiConnectIdRef.current += 1;
+        rotatingRef.current = false;
+        pendingRotationRef.current = null;
+        isGeminiConnectingRef.current = false;
 
         const pendingSession = sessionPromiseRef.current;
         sessionPromiseRef.current = null;
@@ -511,8 +515,19 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         runRecognition();
     }, [langInput.code, onTranscriptReceived, startGroqFallback]);
 
+    /** Commits what is already on screen before a teardown that is not a new conversation. */
+    const settlePendingSpeech = useCallback(() => {
+        const waiting = tailFlushRef.current;
+        tailFlushRef.current = null;
+        waiting?.flush.cancel();
+        const text = interimRef.current.trim();
+        interimRef.current = '';
+        if (text) onTranscriptReceived(text, true);
+    }, [onTranscriptReceived]);
+
     const beginFallback = useCallback((reason: SpeechReason) => {
         if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
+        settlePendingSpeech();
         stopReasonRef.current = reason;
         if ((settings.audioInputMode ?? 'mic') !== 'mic') {
             // fallback은 마이크를 다시 잡는다. 시스템 소리 입력에서는 다른 소리를
@@ -534,7 +549,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         geminiMicDesiredRef.current = true;
         setSpeechMessage({ reason, action: 'speechSwitching' });
         startBrowserFallback();
-    }, [cleanupAudio, settings.audioInputMode, startBrowserFallback, stopOriginalRecording]);
+    }, [cleanupAudio, settings.audioInputMode, settlePendingSpeech, startBrowserFallback, stopOriginalRecording]);
 
     const recoverTurnWithGroq = useCallback(async () => {
         if (currentTurnPcmBytesRef.current <= 0) {
@@ -579,10 +594,10 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
     const commitTurn = useCallback((text: string) => {
         const finalText = String(text || '').trim();
         if (!finalText) return;
-        turnTracker.reset();
-        clearTurnAudio();
         onTranscriptReceived(finalText, true);
-    }, [onTranscriptReceived, turnTracker, clearTurnAudio]);
+        // The next session may already be captioning; its words stay on screen.
+        if (interimRef.current) onTranscriptReceived(interimRef.current, false);
+    }, [onTranscriptReceived]);
 
     const clearRotateTimer = useCallback(() => {
         if (rotateTimerRef.current) {
@@ -684,6 +699,10 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         }
         if (turn.commit) {
             interimRef.current = '';
+            // Rows keep the order they were spoken in.
+            const waiting = tailFlushRef.current;
+            tailFlushRef.current = null;
+            waiting?.flush.cancel();
             onTranscriptReceived(turn.commit, true);
         }
         if (turn.clearAudio) clearTurnAudio();
@@ -751,16 +770,18 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
                     handleSessionMessage(msg, generation);
                 },
                 onerror: (err: unknown) => {
-                    if (generation !== liveGenerationRef.current && !settled) {
+                    if (!settled) {
                         settled = true;
                         rejectOpen(err);
+                        return;
                     }
                     handleSessionFailure(err, generation);
                 },
                 onclose: (reason: unknown) => {
-                    if (generation !== liveGenerationRef.current && !settled) {
+                    if (!settled) {
                         settled = true;
                         rejectOpen(reason);
+                        return;
                     }
                     handleSessionFailure(reason, generation);
                 },
@@ -790,7 +811,9 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         interimRef.current = '';
         const previousGeneration = liveGenerationRef.current;
         liveGenerationRef.current += 1;
-        geminiConnectIdRef.current += 1;
+        const connectId = geminiConnectIdRef.current;
+        turnTracker.reset();
+        clearTurnAudio();
 
         // Frames produced while the session is swapped wait in the handoff buffer.
         handoffRef.current.start();
@@ -800,12 +823,14 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         for (let attempt = 0; attempt < 2 && !connected; attempt += 1) {
             if (!geminiMicDesiredRef.current || fallbackActiveRef.current) break;
             try {
+                liveGenerationRef.current += 1;
                 const generation = liveGenerationRef.current;
                 const next = await openLiveSession(generation);
                 if (!geminiMicDesiredRef.current || fallbackActiveRef.current || generation !== liveGenerationRef.current) {
                     try {
                         next?.close?.();
                     } catch { /* gone */ }
+                    if (connectId !== geminiConnectIdRef.current) return false;
                     break;
                 }
                 liveSessionRef.current = next;
@@ -817,6 +842,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
                 scheduleRotation();
                 connected = true;
             } catch (error) {
+                if (connectId !== geminiConnectIdRef.current) return false;
                 const issue = classifyInterviewIssue(error, 'connect');
                 if (NO_RECONNECT_ISSUES.has(issue) || attempt === 1) {
                     handoffRef.current.reset();
@@ -842,10 +868,12 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             void replaceSessionRef.current(pending);
         }
         return true;
-    }, [beginFallback, clearRotateTimer, flushTailFor, openLiveSession, scheduleRotation]);
+    }, [beginFallback, clearRotateTimer, clearTurnAudio, flushTailFor, openLiveSession, scheduleRotation, turnTracker]);
 
     replaceSessionRef.current = replaceSession;
     const connectToGemini = useCallback(async (opts?: { isRetry?: boolean }) => {
+        let connectId = -1;
+        const isCurrentAttempt = () => geminiConnectIdRef.current === connectId;
         try {
             const isRetry = opts?.isRetry === true;
             if (!isRetry) {
@@ -864,6 +892,8 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             }
 
             cleanupAudio();
+            isGeminiConnectingRef.current = true;
+            connectId = geminiConnectIdRef.current;
             setStatus(ConnectionStatus.CONNECTING);
             lastReconnectAtRef.current = 0;
 
@@ -873,14 +903,14 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             const inputCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 });
             inputAudioContextRef.current = inputCtx;
             await inputCtx.resume();
+            if (!isCurrentAttempt()) return;
 
             const session = await openLiveSession(generation);
             if (!geminiMicDesiredRef.current || generation !== liveGenerationRef.current) {
                 try {
                     session?.close?.();
                 } catch { /* gone */ }
-                cleanupAudio();
-                isGeminiConnectingRef.current = false;
+                if (isCurrentAttempt()) cleanupAudio();
                 return;
             }
             liveSessionRef.current = session;
@@ -904,6 +934,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
                     onSystemTrackEnded: stopSessionForSystemAudioEnded,
                 });
             } catch (captureError) {
+                if (!isCurrentAttempt()) return;
                 // 공유 취소·오디오 미공유·미지원 브라우저: 세션을 닫고 안내를 보인다.
                 // errorMessage는 ERROR 상태에서만 렌더링하므로 ERROR로 되돌린다 (#114).
                 geminiMicDesiredRef.current = false;
@@ -913,6 +944,10 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
                 const issue = classifyInterviewIssue(captureError, settings.audioInputMode ?? 'mic');
                 setSpeechMessage(issue === 'interviewOther' ? 'speechInputFailed' : issue);
                 cleanupAudio();
+                return;
+            }
+            if (!isCurrentAttempt()) {
+                capture.stop();
                 return;
             }
             streamRef.current = capture.stream;
@@ -928,7 +963,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             try {
                 const warmup = new Float32Array(1600); // 100ms @16kHz
                 const pcm16 = float32ToInt16(warmup);
-                sendLiveFrame(session, {
+                sendLiveFrame(liveSessionRef.current, {
                     data: arrayBufferToBase64(pcm16.buffer),
                     mimeType: 'audio/pcm;rate=16000',
                 });
@@ -972,7 +1007,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         } catch (err) {
             const issue = classifyInterviewIssue(err, 'connect');
             console.error('Transcription connection failed:', issue);
-            if (geminiMicDesiredRef.current) {
+            if (isCurrentAttempt() && geminiMicDesiredRef.current) {
                 isGeminiConnectingRef.current = false;
                 if (NO_RECONNECT_ISSUES.has(issue)) {
                     setIsMicOn(false);
@@ -1040,6 +1075,12 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             const previousGeneration = liveGenerationRef.current;
             liveGenerationRef.current += 1;
             geminiConnectIdRef.current += 1;
+            isGeminiConnectingRef.current = false;
+            rotatingRef.current = false;
+            pendingRotationRef.current = null;
+            handoffRef.current.reset();
+            turnTracker.reset();
+            clearTurnAudio();
             const pendingText = interimRef.current;
             interimRef.current = '';
             flushTailFor(session, pendingText, previousGeneration);

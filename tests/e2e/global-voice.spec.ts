@@ -91,6 +91,10 @@ test.describe('Global Classroom normal-mode voice transcription (#58)', () => {
           callbacks?.onmessage?.({ serverContent: { generationComplete: true } });
           if (turnCompleteFollows) callbacks?.onmessage?.({ serverContent: { turnComplete: true } });
         },
+        /** Text of a turn that is still open. */
+        emitPartial(text: string) {
+          callbacks?.onmessage?.({ serverContent: { inputTranscription: { text } } });
+        },
         feedAudio() {
           const samples = new Float32Array(1024);
           samples.fill(0.05);
@@ -177,5 +181,37 @@ test.describe('Global Classroom normal-mode voice transcription (#58)', () => {
     await page.evaluate(() => (window as any).__globalVoiceMock.emitEmptyTurn());
 
     await expect(page.getByText('복구된 음성', { exact: true })).toBeVisible({ timeout: 5000 });
+  });
+
+  test('turning the mic off right after speaking keeps the last words and translates once (#188)', async ({ page }) => {
+    const requests: string[] = [];
+    page.on('request', request => {
+      if (/\/translate$/.test(new URL(request.url()).pathname)) requests.push(JSON.parse(request.postData() || '{}').text);
+    });
+    await page.evaluate(() => (window as any).__globalVoiceMock.emitPartial('오늘 수업은'));
+    await page.getByTitle(/마이크 끄기/).first().click();
+    await page.evaluate(() => (window as any).__globalVoiceMock.emitFinal(' 여기까지입니다'));
+
+    await expect(page.getByText('translated:오늘 수업은 여기까지입니다', { exact: true })).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(requests).toEqual(['오늘 수업은 여기까지입니다']);
+  });
+
+  test('cancelling a new conversation leaves the mic on, accepting it turns the mic off (#188)', async ({ page }) => {
+    await page.evaluate(() => (window as any).__globalVoiceMock.emitFinal('안녕하세요'));
+    await expect(page.getByText('translated:안녕하세요', { exact: true })).toBeVisible();
+    const open = page.locator('header button[title*="새 대화"]');
+    const dialog = page.getByRole('alertdialog', { name: '새 대화' });
+
+    await open.click();
+    await dialog.getByRole('button', { name: '취소' }).click();
+    await expect(page.getByTitle(/마이크 끄기/).first()).toBeVisible();
+
+    await page.evaluate(() => (window as any).__globalVoiceMock.emitPartial('버려질 말'));
+    await open.click();
+    await dialog.getByRole('button', { name: '새 대화', exact: true }).click();
+    await expect(page.getByTitle(/마이크 켜기/).first()).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page.getByText('버려질 말')).toHaveCount(0);
   });
 });
