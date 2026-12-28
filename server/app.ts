@@ -3,12 +3,15 @@ import { INTERNAL_ROUTES, MAX_REQUEST_BYTES, ROUTES } from '../functions/_lib/ro
 import { verifyProof } from '../functions/_lib/proof.js';
 import { createWindowLimiter } from './windowLimit';
 import type { Endpoint } from './handlers';
+import type { TierGate } from './tierGate';
 
 export interface AppOptions {
   secret: string;
   endpoints: ReadonlyMap<string, Endpoint>;
   ready: () => boolean;
   now?: () => number;
+  /** Member tier gate; absent or disabled means every request behaves as before. */
+  tierGate?: TierGate;
 }
 
 // Only these reach the function code. Client IP headers sent by anyone else are dropped.
@@ -67,7 +70,7 @@ function isDirectLocal(req: IncomingMessage): boolean {
 // counted in a second window that never stores or names the key itself.
 const USER_KEY_LIMIT_PREFIX = 'userkey|';
 
-export function createApp({ secret, endpoints, ready, now = Date.now }: AppOptions) {
+export function createApp({ secret, endpoints, ready, now = Date.now, tierGate }: AppOptions) {
   const limiters = new Map([...endpoints]
     .filter(([, endpoint]) => endpoint.rateLimit)
     .map(([path, endpoint]) => [path, createWindowLimiter(endpoint.rateLimit!, now)]));
@@ -105,6 +108,23 @@ export function createApp({ secret, endpoints, ready, now = Date.now }: AppOptio
         return sendError(res, 401, 'login_required', '로그인이 필요합니다.');
       }
 
+      // The tier gate runs before any AI work and before the per-minute windows.
+      // A refused request still has its body read and thrown away.
+      if (tierGate && tierGate.applies(path)) {
+        const carriesOwnKey = typeof getHeader('x-user-api-key') === 'string'
+          && getHeader('x-user-api-key')!.trim() !== '';
+        const refusal = await tierGate.refuse({
+          clientIp: client.clientIp ?? '',
+          clientHost: client.clientHost,
+          ...(client.subject ? { subject: client.subject } : {}),
+          ...(client.role ? { role: client.role } : {}),
+        }, carriesOwnKey);
+        if (refusal) {
+          await discardBody(req);
+          return sendError(res, refusal.status, refusal.code, refusal.error, refusal.headers ?? {});
+        }
+      }
+
       // Same aggregation as the declared platform limit: client IP and domain.
       const bucket = `${client.clientIp || 'unknown'}|${client.clientHost}`;
       const userKeyLimiter = userKeyLimiters.get(path);
@@ -136,6 +156,7 @@ export function createApp({ secret, endpoints, ready, now = Date.now }: AppOptio
         body,
         clientHost: client.clientHost,
         ...(client.subject ? { subject: client.subject } : {}),
+        ...(client.role ? { role: client.role } : {}),
       });
       send(res, result.status, result.headers, result.body);
     } catch (error) {

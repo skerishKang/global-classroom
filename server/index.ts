@@ -7,6 +7,8 @@ import { closeLocalBlobs, getStore, localBlobsReady, localDatabase, openLocalBlo
 import { runPersonaCli } from './personaCli';
 import { openPersonaKeys } from './personaKeys';
 import { createPersonaEndpoints } from './personaRoutes';
+import { createMemberTier } from './memberTier';
+import { createMembershipEndpoint, createTierGate } from './tierGate';
 
 const mode = process.argv[2];
 
@@ -41,11 +43,18 @@ function main(): void {
     store: getStore({ name: FEEDBACK_STORE }),
     secret: config.feedbackSecret,
   });
+  const memberTier = createMemberTier({ key: config.tierKey });
+  const tierGate = createTierGate({
+    enabled: config.tierGate,
+    tierOf: (account, clientHost) => memberTier.lookup(account, clientHost),
+    personaActive: (keyId, subject) => personaStore.check(keyId, subject),
+  });
   const endpoints = new Map(ENDPOINTS);
   endpoints.set('/api/feedback', feedback);
+  endpoints.set('/api/membership', createMembershipEndpoint(tierGate));
   endpoints.set('/api/_internal/persona-login', { run: (request) => persona.login(request) });
   endpoints.set('/api/_internal/persona-check', { run: (request) => persona.check(request) });
-  const server = createServer(createApp({ secret: config.secret, endpoints, ready: localBlobsReady }));
+  const server = createServer(createApp({ secret: config.secret, endpoints, ready: localBlobsReady, tierGate }));
   server.requestTimeout = 100_000;
   // 앞의 통로가 쉬는 연결을 90초쯤 다시 쓰므로, 서버가 5초 만에 먼저 닫으면
   // 그 순간의 요청이 끊긴다. 그보다 길게 유지한다.
@@ -53,6 +62,7 @@ function main(): void {
   server.listen(config.port, HOST, () => {
     console.log(`GC_API=LISTENING host=${HOST} port=${config.port}`);
     console.log(`GC_FEEDBACK=${config.feedbackSecret ? 'ON' : 'OFF'}`);
+    console.log(`GC_TIER_GATE=${config.tierGate ? (config.tierKeyReady ? 'ON' : 'ON_NO_KEY') : 'OFF'}`);
   });
   feedback.start();
 

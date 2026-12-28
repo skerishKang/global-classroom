@@ -23,7 +23,7 @@ function setup(reply: (url: string, init: any) => Promise<Response> | Response =
 describe('#125 proxy routing', () => {
   test('the route table matches the function files', () => {
     const files = readdirSync(path.join(ROOT, 'netlify/functions')).filter((name) => !name.startsWith('_'));
-    const serverOnly = new Set(['/api/feedback']);
+    const serverOnly = new Set(['/api/feedback', '/api/membership']);
     expect([...ROUTES.keys()].filter((path) => !serverOnly.has(path)).sort())
       .toEqual(files.map((name) => `/api/${name.replace(/\.m?ts$/, '')}`).sort());
   });

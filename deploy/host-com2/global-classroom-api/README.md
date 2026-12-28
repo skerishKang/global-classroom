@@ -24,8 +24,19 @@
 | 서버 `.env` | `GEMINI_API_KEY_ACCOUNT_1`, `GEMINI_API_KEY_ACCOUNT_2` | 선택. 전사 화면의 계정별 키 |
 | 서버 `.env` | `GC_LIMITS_OPEN` | 선택. 정확히 `1`이면 앱 사용 한도 해제 |
 | 서버 `.env` | `GC_FEEDBACK_SECRET` | 선택. 32자 이상이면 설정 창의 의견 보내기를 켜고 운영센터로 전달한다. 없으면 이 기능만 꺼진다 |
+| 서버 `.env` | `GC_TIER_GATE` | 선택. 정확히 `1`일 때만 회원 등급 기준을 켠다. 비어 있으면 모든 요청이 지금과 같다 |
+| 서버 `.env` | `PADIEM_TIER_READ_KEY` | 32자 이상. 등급을 읽을 때만 쓴다. 없으면 등급 확인이 늘 실패로 끝난다 |
 
 값은 저장소·로그·명령 출력에 남기지 않는다.
+
+## 회원 등급 기준 (기본 꺼짐)
+
+`GC_TIER_GATE=1` 일 때만 켜진다. 켜지면 AI 를 쓰는 모든 `/api/*` 경로에서 회원 등급을 확인한다(의견 보내기, 받아쓰기 계정 상태, `/api/membership`, 안쪽 경로는 빠진다). 켜져 있으면 체험 횟수(`체험 남음`)도 세지 않는다.
+
+- 켜기: 서버 `.env` 에 `GC_TIER_GATE=1` 과 `PADIEM_TIER_READ_KEY`(32자 이상)를 넣고 서비스를 다시 시작한다. 시작 로그(`journalctl -u global-classroom-api`)에 `GC_TIER_GATE=ON` 이 한 번 나오면 켜진 것이다. 열쇠가 없으면 `ON_NO_KEY` 로 남고, 등급을 확인할 수 없어 503 이 된다.
+- 끄기: `GC_TIER_GATE` 를 지우거나 다른 값으로 두고 다시 시작한다. 시작 로그에 `GC_TIER_GATE=OFF` 가 남는다.
+- 순서: 켤 때는 API 서버를 먼저 설치하고 그다음 화면을 배포한다. 되돌릴 때는 화면을 먼저 되돌리고 나서 서버를 되돌린다.
+- 서버 주소가 `classroom.padiem.net`, `global-classroom-8ff.pages.dev` 가 아닌 요청은 등급을 묻지 않고 free 로 본다.
 
 ## 시험 회원(페르소나) 키
 

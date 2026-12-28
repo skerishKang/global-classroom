@@ -20,6 +20,7 @@ export const ROUTES = new Map([
   ['/api/feedback', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS, login: true }],
   ['/api/interview-answer', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
   ['/api/live-token', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
+  ['/api/membership', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
   ['/api/session-metadata', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
   ['/api/summarize', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
   ['/api/transcribe', { method: 'POST', timeoutMs: TRANSCRIBE_TIMEOUT_MS }],
@@ -29,6 +30,27 @@ export const ROUTES = new Map([
   ['/api/tts', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
   ['/api/vision', { method: 'POST', timeoutMs: DEFAULT_TIMEOUT_MS }],
 ]);
+
+/**
+ * Routes the member tier gate covers when GC_TIER_GATE=1: every AI route.
+ * The feedback endpoint, the transcribe account status, /api/membership and the
+ * internal routes are not gated.
+ */
+export const TIER_ROUTES = Object.freeze([
+  '/api/detect-language',
+  '/api/interview-answer',
+  '/api/live-token',
+  '/api/session-metadata',
+  '/api/summarize',
+  '/api/transcribe',
+  '/api/transcribe-file',
+  '/api/translate',
+  '/api/tts',
+  '/api/vision',
+]);
+
+/** Paths whose request the proxy signs with the account (and role when it has one). */
+export const SIGNED_ACCOUNT_ROUTES = new Set([...TIER_ROUTES, '/api/membership']);
 
 /**
  * API-server-only routes. These are NOT in ROUTES, so the Pages proxy answers
