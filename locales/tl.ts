@@ -14,6 +14,7 @@ const tl = {
     erasePrompt: "Mabubura ang lahat ng usapan at naka-save na audio sa browser na ito. Magpapatuloy ka ba?",
     summaryTooShort: "Masyadong maikli ang usapan para ibuod.",
     readAloudFailed: "Hindi mabasa nang malakas ang teksto. Subukan ulit.",
+    ttsNoVoice: "Walang boses na {language} ang device na ito, kaya hindi mababasa nang malakas.",
     saveAudioFailed: "Hindi ma-save ang audio bilang file.",
     googlePreparing: "Inihahanda ang koneksyon sa Google. Subukan ulit mamaya.",
     interviewMicDenied: "Naka-block ang mikropono. Sa mga setting ng browser, payagan ang site na ito na gamitin ang mikropono.",

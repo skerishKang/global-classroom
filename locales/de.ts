@@ -14,6 +14,7 @@ const de = {
     erasePrompt: "Alle Gespräche und gespeicherten Audiodateien in diesem Browser werden gelöscht. Fortfahren?",
     summaryTooShort: "Das Gespräch ist für eine Zusammenfassung zu kurz.",
     readAloudFailed: "Der Text konnte nicht vorgelesen werden. Bitte erneut versuchen.",
+    ttsNoVoice: "Dieses Gerät hat keine {language}-Stimme, daher kann nicht vorgelesen werden.",
     saveAudioFailed: "Die Audiodatei konnte nicht gespeichert werden.",
     googlePreparing: "Die Verbindung zu Google wird vorbereitet. Bitte versuchen Sie es gleich noch einmal.",
     interviewMicDenied: "Der Mikrofonzugriff ist blockiert. Erlauben Sie dieser Website in den Browsereinstellungen, das Mikrofon zu verwenden.",

@@ -385,27 +385,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </p>
                     </div>
 
-                    {/* 저장된 음성 */}
-                    <div className="space-y-2">
-                        <div className="text-sm font-bold text-gray-800 flex items-center justify-between">
-                            <span>{t.dialogs.settingsAudioSaved}</span>
-                        </div>
-                        <button
-                            aria-pressed={Boolean(settings.audioCacheEnabled)}
-                            onClick={() => setSettings(prev => ({ ...prev, audioCacheEnabled: !prev.audioCacheEnabled }))}
-                            className={`w-full min-h-11 flex flex-wrap gap-2 items-center justify-between text-left px-4 py-3 rounded-xl border transition-all active:scale-[0.98] shadow-sm ${settings.audioCacheEnabled
-                                ? 'bg-indigo-600 border-indigo-700 text-white shadow-indigo-100'
-                                : 'bg-white border-gray-200 text-gray-700 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600'
-                                }`}
-                        >
-                            <span className="text-sm font-bold">{t.dialogs.settingsAudioUse}</span>
-                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${settings.audioCacheEnabled ? 'bg-indigo-800 text-white' : 'bg-gray-100 text-gray-600'}`}>{settings.audioCacheEnabled ? t.dialogs.settingsOn : t.dialogs.settingsOff}</span>
-                        </button>
-                        <p className="text-xs text-gray-600 leading-relaxed">
-                            {t.dialogs.settingsAudioSavedHint}
-                        </p>
-                    </div>
-
                     {/* 개인 API 키 */}
                     <div className="space-y-3 pt-4 border-t border-gray-100">
                         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -14,6 +14,7 @@ const ja = {
     erasePrompt: "このブラウザのすべての会話と保存済みの音声が削除されます。続けますか？",
     summaryTooShort: "会話が短すぎるため、要約できません。",
     readAloudFailed: "読み上げに失敗しました。もう一度お試しください。",
+    ttsNoVoice: "この端末には{language}の音声がないため、読み上げられません。",
     saveAudioFailed: "音声ファイルを保存できませんでした。",
     googlePreparing: "Google への接続を準備しています。しばらくしてからもう一度お試しください。",
     interviewMicDenied: "マイクの使用がブロックされています。ブラウザの設定でこのサイトにマイクの使用を許可してください。",
