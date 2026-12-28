@@ -15,7 +15,6 @@ import { downloadTranscriptLocally } from './utils/fileExport';
 import { Language, ConnectionStatus, VoiceOption, ConversationItem, ConversationSession, VisionResult, GlossaryEntry } from './types';
 import {
   SUPPORTED_LANGUAGES,
-  MODEL_LIVE,
   MODEL_VISION,
   MODEL_TTS,
   DEFAULT_TRANSLATION_MODEL,
@@ -429,6 +428,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     isRecordingOriginal,
     connectToGemini,
     toggleMic,
+    stopMicHard,
     cleanupAudio,
     playPCM,
     stopPCM,
@@ -463,7 +463,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     outputLanguageCode: langOutput.code,
   });
   // Leaving the screen stops anything being read aloud.
-  useEffect(() => () => { stopTTS(); }, [stopTTS]);
+  useEffect(() => () => { stopTTS(); stopMicHard(); }, [stopTTS, stopMicHard]);
 
   // 자동 읽기 토글 시 오디오 컨텍스트를 즉시 깨워서 브라우저 자동재생 차단을 회피
   const handleToggleAutoPlay = useCallback(async () => {
@@ -1162,6 +1162,7 @@ setHistory((prev) => [...prev, newItem]);
   };
 
   const handleNewConversationAction = useCallback(() => {
+    stopMicHard();
     stopTTS();
     if (history.length === 0) {
       handleNewConversation();
@@ -1180,6 +1181,7 @@ setHistory((prev) => [...prev, newItem]);
     }
     if (confirmation !== 'new') return;
 
+    stopMicHard();
     stopTTS();
     // The saving logic is already handled by the auto-sync in useConversationHistory
     handleNewConversation();
@@ -1274,6 +1276,7 @@ setHistory((prev) => [...prev, newItem]);
     if (!selectedLocalSessionId) return;
     const target = sessions.find(s => s.id === selectedLocalSessionId);
     if (target) {
+      stopMicHard();
       loadSession(target);
       setIsHistoryModalOpen(false);
     }
