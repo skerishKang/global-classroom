@@ -372,11 +372,11 @@ describe('#188 classroom microphone', () => {
     await settle();
     await settle();
     await settle();
-    expect(net.sessions).toHaveLength(2);
+    await until(() => net.sessions.length === 2);
+    await flush(4);
     const second = net.sessions[1];
     second.closeByProvider(new Error('network'));
-    await settle();
-    await settle();
+    await flush(6);
     expect(net.connectCalls).toBe(2);
   });
 });

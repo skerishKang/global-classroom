@@ -320,6 +320,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
 
     const startGroqFallback = useCallback(async () => {
         if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
+        if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
         if (needsGroqKey(settings)) {
             // Only this browser's own keys may be used, so the Groq step cannot run.
             // Stop here, do not retry, and say what is actually wrong.
@@ -433,6 +434,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
 
     const startBrowserFallback = useCallback(() => {
         if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
+        if (typeof window === 'undefined') return;
 
         const SpeechRecognition =
             (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
