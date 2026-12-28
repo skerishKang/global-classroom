@@ -121,8 +121,8 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
         try {
             if (type === 'drive') {
                 const result = await backupToDrive(accessToken, history, {
-                    includeAudio: true,
-                    generateMissingAudio: true,
+                    includeAudio: false,
+                    generateMissingAudio: false,
                     voiceName: selectedVoice.name,
                     ttsModel: MODEL_TTS,
                     userApiKey: settings.userApiKey || undefined,

@@ -1,14 +1,11 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { ConversationItem, VoiceOption, AppSettings, TranslationMap } from '../types';
-import { getCachedAudioBase64, setCachedAudioBase64 } from '../utils/idbAudioCache';
-import { base64ToUint8Array, arrayBufferToBase64 } from '../utils/audioUtils';
+import { base64ToUint8Array } from '../utils/audioUtils';
 import { mergeAudioBlobs } from '../utils/audioMixer';
-import {
-    buildAudioCacheKey,
-    buildAudioProvenance,
-    canReuseItemAudio,
-    resolveTtsVariant,
-} from '../utils/ttsAudioVariant';
+import { resolveTtsVariant } from '../utils/ttsAudioVariant';
+import { detectSourceLanguageHeuristic } from '../utils/interviewLanguageRouting';
+import { SUPPORTED_LANGUAGES } from '../constants';
+import { cancelSpeech, loadVoices, pickVoiceFor, speakOne, speechAvailable } from '../utils/browserSpeech';
 
 interface UseAudioPlayerProps {
     history: ConversationItem[];
@@ -21,6 +18,8 @@ interface UseAudioPlayerProps {
     MODEL_TTS: string;
     t: TranslationMap;
     notify: (message: string, type: 'error' | 'info') => void;
+    /** The screen's output language code, used only when nothing else tells the language. */
+    outputLanguageCode?: string;
 }
 
 export function useAudioPlayer({
@@ -33,8 +32,14 @@ export function useAudioPlayer({
     stopPCM,
     MODEL_TTS,
     notify,
-    t
+    t,
+    outputLanguageCode = '',
 }: UseAudioPlayerProps) {
+    void selectedVoice; void settings; void postApi; void playPCM; void stopPCM; void MODEL_TTS;
+
+    const runSeq = useRef(0);
+    const missingNotified = useRef<Set<string>>(new Set());
+
     const splitTextForTts = (text: string, maxLen: number): string[] => {
         const normalized = String(text || '').replace(/\s+/g, ' ').trim();
         if (!normalized || normalized.length <= maxLen) return normalized ? [normalized] : [];
@@ -82,89 +87,84 @@ export function useAudioPlayer({
         return chunks;
     };
 
+    const updateStatus = (id: string | undefined, status: 'playing' | 'error' | undefined) => {
+        if (!id) return;
+        setHistory(prev => prev.map(item => item.id === id ? { ...item, ttsStatus: status } : item));
+    };
+
+    const languageOf = (target: string, text: string): string =>
+        (target || detectSourceLanguageHeuristic(text) || outputLanguageCode || '').trim();
+
+    const languageName = (code: string): string =>
+        SUPPORTED_LANGUAGES.find((language) => language.code === code)?.name || code;
+
     const playTTS = async (text: string, id?: string, notifyOnErrorValue: boolean = false): Promise<void> => {
         const requestedText = String(text || '').trim();
         if (!requestedText) return;
 
-        // One audio variant = active target + exact spoken text + voice + model (#34).
-        // The item is only consulted for the active target and its stored audio;
-        // the spoken text is what the caller (the UI / the just-finished
-        // translation) asked to speak.
+        // The line's own translation language wins; the screen output language is only a last resort.
         const item = id ? history.find(i => i.id === id) : undefined;
         const variant = resolveTtsVariant(item, requestedText);
         if (!variant.text) return;
-        const provenance = buildAudioProvenance(variant, selectedVoice.name, MODEL_TTS);
-        const cacheKey = id ? buildAudioCacheKey(id, variant, selectedVoice.name, MODEL_TTS) : null;
 
-        const updateStatus = (status: 'loading' | 'playing' | 'paused' | 'error' | undefined) => {
-            if (id) {
-                setHistory(prev => prev.map(item => item.id === id ? { ...item, ttsStatus: status } : item));
-            }
-        };
+        cancelSpeech();
+        ++runSeq.current;
+        const token = runSeq.current;
 
-        // In-memory audio is only replayed when its provenance proves it was
-        // generated for exactly this variant (target/text/voice/model).
-        if (item && canReuseItemAudio(item, variant, selectedVoice.name, MODEL_TTS)) {
-            updateStatus('playing');
-            await playPCM(item.audioBase64!);
-            updateStatus(undefined);
+        if (!speechAvailable()) {
+            updateStatus(id, 'error');
+            notify(t.dialogs.readAloudFailed, 'error');
+            setTimeout(() => updateStatus(id, undefined), 3000);
             return;
         }
 
-        if (id && cacheKey && settings.audioCacheEnabled) {
-            const cached = await getCachedAudioBase64(cacheKey);
-            if (cached) {
-                setHistory(prev => prev.map(item => item.id === id ? { ...item, audioBase64: cached, audioProvenance: provenance, ttsStatus: 'playing' } : item));
-                await playPCM(cached);
-                updateStatus(undefined);
+        const langCode = languageOf(variant.target, variant.text);
+        const voices = await loadVoices();
+        if (token !== runSeq.current) return;
+
+        const voice = pickVoiceFor(langCode, voices);
+        if (!voice) {
+            // Never read with another language's voice and never fall back to a server model.
+            if (notifyOnErrorValue || !missingNotified.current.has(langCode)) {
+                missingNotified.current.add(langCode);
+                notify(t.dialogs.ttsNoVoice.replace('{language}', languageName(langCode)), 'error');
+            }
+            updateStatus(id, 'error');
+            setTimeout(() => updateStatus(id, undefined), 3000);
+            return;
+        }
+
+        updateStatus(id, 'playing');
+        for (const chunk of splitTextForTts(variant.text, 200)) {
+            if (token !== runSeq.current) { updateStatus(id, undefined); return; }
+            const end = await speakOne(chunk, voice.lang, voice);
+            if (end === 'canceled' || token !== runSeq.current) { updateStatus(id, undefined); return; }
+            if (end === 'error') {
+                updateStatus(id, 'error');
+                if (notifyOnErrorValue) notify(t.dialogs.readAloudFailed, 'error');
+                setTimeout(() => updateStatus(id, undefined), 3000);
                 return;
             }
         }
-
-        updateStatus('loading');
-        const chunks = splitTextForTts(variant.text, 200);
-        try {
-            const pcmChunks: Uint8Array[] = [];
-            for (const chunk of chunks) {
-                const data = await postApi<{ audioBase64: string }>('tts', {
-                    text: chunk,
-                    voiceName: selectedVoice.name,
-                    model: MODEL_TTS,
-                });
-                if (data.audioBase64) {
-                    pcmChunks.push(base64ToUint8Array(data.audioBase64));
-                    updateStatus('playing');
-                    await playPCM(data.audioBase64);
-                }
-            }
-            if (id && pcmChunks.length > 0) {
-                const totalLen = pcmChunks.reduce((sum, x) => sum + x.byteLength, 0);
-                const merged = new Uint8Array(totalLen);
-                let offset = 0;
-                for (const x of pcmChunks) { merged.set(x, offset); offset += x.byteLength; }
-                const mergedBase64 = arrayBufferToBase64(merged.buffer);
-                setHistory(prev => prev.map(item => item.id === id ? { ...item, audioBase64: mergedBase64, audioProvenance: provenance, ttsStatus: undefined } : item));
-                if (cacheKey && settings.audioCacheEnabled) await setCachedAudioBase64(cacheKey, mergedBase64);
-            } else {
-                updateStatus(undefined);
-            }
-        } catch (e) {
-            console.error("TTS failed", e);
-            updateStatus('error');
-            if (notifyOnErrorValue) notify(t.dialogs.readAloudFailed, 'error');
-            setTimeout(() => updateStatus(undefined), 3000);
-        }
+        updateStatus(id, undefined);
     };
 
     const stopTTS = useCallback(() => {
+        runSeq.current += 1;
+        cancelSpeech();
         stopPCM();
         setHistory(prev => prev.map(item => item.ttsStatus === 'playing' ? { ...item, ttsStatus: undefined } : item));
-    }, [stopPCM, setHistory]);
+    }, [setHistory, stopPCM]);
 
     const playAll = async () => {
+        await stopTTS();
+        ++runSeq.current;
+        const token = runSeq.current;
         for (const item of history) {
+            if (token !== runSeq.current) return;
             if (item.translated) {
-                await playTTS(item.translated, item.id);
+                await playTTS(item.translated, item.id, false);
+                if (token !== runSeq.current) return;
                 await new Promise(r => setTimeout(r, 500));
             }
         }

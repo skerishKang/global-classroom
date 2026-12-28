@@ -14,6 +14,7 @@ const zh = {
     erasePrompt: "将删除此浏览器中的所有对话和已保存的音频。要继续吗？",
     summaryTooShort: "对话太短，无法生成摘要。",
     readAloudFailed: "无法朗读文本，请重试。",
+    ttsNoVoice: "此设备没有{language}语音，无法朗读。",
     saveAudioFailed: "无法保存音频文件。",
     googlePreparing: "正在准备连接 Google，请稍后重试。",
     interviewMicDenied: "麦克风访问已被阻止。请在浏览器设置中允许此网站使用麦克风。",

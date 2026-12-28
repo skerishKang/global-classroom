@@ -213,14 +213,6 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
                                                 </span>
                                                 {selectedLocalSessionId === s.id && <span className="block text-xs font-bold text-indigo-700">{t.dialogs.historySelected}</span>}
                                             </button>
-                                            <button
-                                                onClick={() => handleDownloadSessionAudio(s)}
-                                                className="grid size-11 shrink-0 place-items-center bg-white border border-gray-200 rounded-lg shadow-sm hover:bg-indigo-600 hover:text-white text-gray-600"
-                                                title={t.dialogs.historyDownload}
-                                                aria-label={t.dialogs.historyDownload}
-                                            >
-                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0L8 8m4-4v12" /></svg>
-                                            </button>
                                         </div>
                                     ))}
                             </div>

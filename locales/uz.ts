@@ -14,6 +14,7 @@ const uz = {
     erasePrompt: "Bu brauzerdagi barcha suhbatlar va saqlangan audioyozuvlar oʻchiriladi. Davom etasizmi?",
     summaryTooShort: "Suhbat juda qisqa, uni umumlashtirib boʻlmaydi.",
     readAloudFailed: "Matnni ovoz chiqarib oʻqib boʻlmadi. Qayta urinib koʻring.",
+    ttsNoVoice: "Bu qurilmada {language} ovozi yo‘q, shuning uchun ovoz chiqarib o‘qib bo‘lmaydi.",
     saveAudioFailed: "Audiofaylni saqlab boʻlmadi.",
     googlePreparing: "Google hisobini ulashga tayyorgarlik koʻrilmoqda. Birozdan soʻng qayta urinib koʻring.",
     interviewMicDenied: "Mikrofondan foydalanish bloklangan. Brauzer sozlamalarida bu saytga mikrofondan foydalanishga ruxsat bering.",

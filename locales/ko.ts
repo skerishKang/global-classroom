@@ -14,6 +14,7 @@ const ko = {
     erasePrompt: "이 브라우저의 모든 대화와 저장된 음성이 지워집니다. 계속하시겠습니까?",
     summaryTooShort: "대화 내용이 너무 적어 요약할 수 없습니다.",
     readAloudFailed: "소리 내어 읽지 못했습니다. 다시 시도해 주세요.",
+    ttsNoVoice: "이 기기에는 {language} 목소리가 없어 읽을 수 없습니다.",
     saveAudioFailed: "음성을 파일로 저장하지 못했습니다.",
     googlePreparing: "Google 연결을 준비하고 있습니다. 잠시 후 다시 시도해 주세요.",
     interviewMicDenied: "마이크 사용이 차단되었습니다. 브라우저에서 이 사이트의 마이크 사용을 허용해 주세요.",

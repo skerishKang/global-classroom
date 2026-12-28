@@ -14,6 +14,7 @@ const id = {
     erasePrompt: "Semua percakapan dan audio yang tersimpan di browser ini akan dihapus. Lanjutkan?",
     summaryTooShort: "Percakapan terlalu singkat untuk diringkas.",
     readAloudFailed: "Teks tidak dapat dibacakan. Coba lagi.",
+    ttsNoVoice: "Perangkat ini tidak punya suara {language}, jadi tidak bisa dibacakan.",
     saveAudioFailed: "File audio tidak dapat disimpan.",
     googlePreparing: "Koneksi ke Google sedang disiapkan. Coba beberapa saat lagi.",
     interviewMicDenied: "Akses mikrofon diblokir. Izinkan situs ini menggunakan mikrofon di setelan browser.",

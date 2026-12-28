@@ -14,6 +14,7 @@ const es = {
     erasePrompt: "Se eliminarán todas las conversaciones y el audio guardado en este navegador. ¿Continuar?",
     summaryTooShort: "La conversación es demasiado corta para resumirla.",
     readAloudFailed: "No se pudo leer el texto en voz alta. Inténtalo de nuevo.",
+    ttsNoVoice: "Este dispositivo no tiene voz de {language}, así que no se puede leer.",
     saveAudioFailed: "No se pudo guardar el archivo de audio.",
     googlePreparing: "Preparando la conexión a Google. Vuelve a intentarlo en un momento.",
     interviewMicDenied: "El acceso al micrófono está bloqueado. Permite que este sitio use el micrófono en la configuración del navegador.",

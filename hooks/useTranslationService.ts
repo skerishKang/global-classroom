@@ -201,6 +201,7 @@ export function useTranslationService({
                 item.id === id ? {
                     ...item,
                     translated,
+                    activeTarget: toLang.code,
                     isTranslating: false,
                     translationKind: 'manual',
                     translationStale: false,

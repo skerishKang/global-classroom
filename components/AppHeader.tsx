@@ -246,22 +246,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             <div className={`${guestInterview ? 'contents lg:flex' : 'flex flex-col gap-2'} lg:gap-1.5 lg:flex-row lg:items-center lg:justify-between`}>
                 <ServiceNav active={interviewMode ? 'interview' : 'classroom'} labels={h} compact={guestInterview} />
                 <div data-testid="tools" className="col-span-full flex items-center justify-between gap-1 lg:gap-1.5">
-                    <label className="flex items-center rounded-xl bg-slate-100 px-1 text-xs font-semibold text-slate-700 focus-within:ring-2 focus-within:ring-indigo-600">
-                        <span className="hidden sm:block sm:px-1">{t.voiceLabel}</span>
-                        <select
-                            aria-label={t.voiceLabel}
-                            value={selectedVoice.name}
-                            onChange={(e) => {
-                                const v = VOICE_OPTIONS.find(v => v.name === e.target.value);
-                                if (v) setSelectedVoice(v);
-                            }}
-                            className="min-h-11 min-w-16 cursor-pointer text-indigo-700 outline-none lg:min-h-9"
-                        >
-                            {VOICE_OPTIONS.map(v => (
-                                <option key={v.name} value={v.name}>{v.label}</option>
-                            ))}
-                        </select>
-                    </label>
                     <button
                         onClick={handleSummarize}
                         className={`${toolClass} border-indigo-100 bg-indigo-50 text-indigo-700`}

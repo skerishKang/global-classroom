@@ -14,6 +14,7 @@ const vi = {
     erasePrompt: "Mọi cuộc trò chuyện và âm thanh đã lưu trong trình duyệt này sẽ bị xóa. Tiếp tục?",
     summaryTooShort: "Cuộc trò chuyện quá ngắn để tóm tắt.",
     readAloudFailed: "Không đọc được văn bản thành tiếng. Vui lòng thử lại.",
+    ttsNoVoice: "Thiết bị này không có giọng {language} nên không thể đọc thành tiếng.",
     saveAudioFailed: "Không lưu được tệp âm thanh.",
     googlePreparing: "Đang chuẩn bị kết nối với Google. Vui lòng thử lại sau ít phút.",
     interviewMicDenied: "Quyền truy cập micrô đã bị chặn. Hãy cho phép trang này sử dụng micrô trong phần cài đặt trình duyệt.",

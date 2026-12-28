@@ -14,6 +14,7 @@ const en = {
     erasePrompt: "All conversations and saved audio in this browser will be deleted. Continue?",
     summaryTooShort: "The conversation is too short to summarize.",
     readAloudFailed: "Could not read the text aloud. Please try again.",
+    ttsNoVoice: "This device has no {language} voice, so it can’t be read aloud.",
     saveAudioFailed: "Could not save the audio file.",
     googlePreparing: "Getting ready to connect to Google. Please try again shortly.",
     interviewMicDenied: "Microphone access is blocked. Allow this site to use your microphone in your browser settings.",

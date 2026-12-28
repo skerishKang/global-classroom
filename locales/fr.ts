@@ -14,6 +14,7 @@ const fr = {
     erasePrompt: "Toutes les conversations et tous les enregistrements audio de ce navigateur seront supprimés. Continuer ?",
     summaryTooShort: "La conversation est trop courte pour être résumée.",
     readAloudFailed: "Impossible de lire le texte à voix haute. Réessayez.",
+    ttsNoVoice: "Cet appareil n’a pas de voix {language} ; la lecture est impossible.",
     saveAudioFailed: "Impossible d’enregistrer le fichier audio.",
     googlePreparing: "Préparation de la connexion à Google. Réessayez dans un instant.",
     interviewMicDenied: "L’accès au micro est bloqué. Dans les paramètres du navigateur, autorisez ce site à utiliser le micro.",

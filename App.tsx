@@ -459,8 +459,11 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     stopPCM,
     MODEL_TTS,
     notify: enqueueToast,
-    t
+    t,
+    outputLanguageCode: langOutput.code,
   });
+  // Leaving the screen stops anything being read aloud.
+  useEffect(() => () => { stopTTS(); }, [stopTTS]);
 
   // 자동 읽기 토글 시 오디오 컨텍스트를 즉시 깨워서 브라우저 자동재생 차단을 회피
   const handleToggleAutoPlay = useCallback(async () => {
@@ -1159,6 +1162,7 @@ setHistory((prev) => [...prev, newItem]);
   };
 
   const handleNewConversationAction = useCallback(() => {
+    stopTTS();
     if (history.length === 0) {
       handleNewConversation();
       return;
@@ -1176,6 +1180,7 @@ setHistory((prev) => [...prev, newItem]);
     }
     if (confirmation !== 'new') return;
 
+    stopTTS();
     // The saving logic is already handled by the auto-sync in useConversationHistory
     handleNewConversation();
     setCurrentTurnText('');
@@ -1353,7 +1358,7 @@ setHistory((prev) => [...prev, newItem]);
         handleLogout={handleLogout}
         isProfileMenuOpen={isProfileMenuOpen}
         setIsProfileMenuOpen={setIsProfileMenuOpen}
-        setIsHistoryModalOpen={setIsHistoryModalOpen}
+        setIsHistoryModalOpen={(open: boolean) => { if (open) stopTTS(); setIsHistoryModalOpen(open); }}
         setIsSettingsModalOpen={setIsSettingsModalOpen}
         setIsAdminPanelOpen={setIsAdminPanelOpen}
         requestLogin={requestLogin}
