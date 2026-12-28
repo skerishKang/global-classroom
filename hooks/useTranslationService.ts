@@ -14,6 +14,36 @@ import {
 import { buildAiHeaders, bumpTrialCount, isTrialCall, rememberTrialRemaining } from '../utils/apiKey';
 import { apiRequestError, apiUsageLimit, TRANSLATION_ERROR, type UsageLimit } from '../utils/speechIssue';
 
+/** A single short retry when a translate request is interrupted for a moment. */
+const TRANSLATE_RETRY_DELAY_MS = 700;
+const TRANSLATE_RETRY_STATUS = 502;
+
+/** Waits, unless the caller cancels while waiting. */
+function retryDelay(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const onAbort = () => {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', onAbort);
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        };
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
+        if (signal?.aborted) {
+            onAbort();
+            return;
+        }
+        signal?.addEventListener('abort', onAbort);
+    });
+}
+
+/** True when the caller cancelled, so no retry may be started. */
+function wasCanceled(error: unknown, signal?: AbortSignal): boolean {
+    const name = (error as { name?: unknown } | null)?.name;
+    return signal?.aborted === true || name === 'AbortError';
+}
+
 interface UseTranslationServiceProps {
     settings: AppSettings;
     history: ConversationItem[];
@@ -54,12 +84,38 @@ export function useTranslationService({
         if (isTrialCall(settings)) {
             bumpTrialCount();
         }
-        const resp = await fetch(`/api/${endpoint}`, {
+        const attempt = () => fetch(`/api/${endpoint}`, {
             method: "POST",
             headers,
             body: JSON.stringify(body),
             signal: options?.signal,
         });
+
+        // Only a translate request that failed with 502, or that lost its
+        // connection before any answer (fetch TypeError), gets one more try
+        // after 0.7s. Every other status, path and cancellation stays as it was.
+        let resp: Response;
+        let retried = false;
+        for (;;) {
+            try {
+                resp = await attempt();
+            } catch (error) {
+                const retryable = endpoint === 'translate' && !retried
+                    && !wasCanceled(error, options?.signal) && error instanceof TypeError;
+                if (!retryable) throw error;
+                retried = true;
+                await retryDelay(TRANSLATE_RETRY_DELAY_MS, options?.signal);
+                continue;
+            }
+            if (endpoint === 'translate' && !retried && resp.status === TRANSLATE_RETRY_STATUS
+                && options?.signal?.aborted !== true) {
+                await resp.text().catch(() => undefined);
+                retried = true;
+                await retryDelay(TRANSLATE_RETRY_DELAY_MS, options?.signal);
+                continue;
+            }
+            break;
+        }
         // The server's remaining count is authoritative when present; the
         // local bump above only covers the window before the response.
         rememberTrialRemaining(resp.headers);
