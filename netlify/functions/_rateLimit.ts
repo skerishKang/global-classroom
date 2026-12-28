@@ -368,7 +368,8 @@ let limitsOpenLogged = false;
 
 /** 정확히 '1'일 때만 켜지는 임시 해제 스위치. 그 외 값은 모두 꺼짐이다. */
 export function limitsOpen(): boolean {
-  return process.env.GC_LIMITS_OPEN === '1';
+  // With the member tier gate on, no shared trial usage is counted either.
+  return process.env.GC_LIMITS_OPEN === '1' || process.env.GC_TIER_GATE === '1';
 }
 
 export async function enforceAiUsageGate(

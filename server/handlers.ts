@@ -23,6 +23,8 @@ export interface ApiRequest {
   clientHost: string;
   /** Account subject verified from gc_session by the proxy (only on login routes). */
   subject?: string;
+  /** Signed role for the AI routes: "admin" or "persona:pk_...". */
+  role?: string;
 }
 
 export interface ApiResponse {

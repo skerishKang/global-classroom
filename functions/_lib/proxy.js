@@ -8,7 +8,7 @@
 //   costs no edge CPU time.
 // - HTML, redirects and other non-JSON upstream answers become a JSON 502, and a
 //   missed deadline becomes a JSON 504.
-import { MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, ROUTES } from './routes.js';
+import { MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, ROUTES, SIGNED_ACCOUNT_ROUTES } from './routes.js';
 import { signProof, usableSecret } from './proof.js';
 
 const REQUEST_HEADERS = ['content-type', 'accept', 'x-user-api-key', 'x-user-groq-key', 'x-device-id', 'x-trial-session'];
@@ -43,9 +43,10 @@ function upstreamOrigin(value) {
  *   fetcher?: typeof fetch,
  *   timeoutMs?: number,
  *   sessionSubject?: (request: Request, env: Record<string, unknown>) => Promise<string | null>,
+ *   sessionIdentity?: (request: Request, env: Record<string, unknown>) => Promise<{ subject: string, role?: string } | null>,
  * }} [options] timeoutMs overrides every route deadline (tests).
  */
-export function createProxy({ fetcher = (input, init) => fetch(input, init), timeoutMs, sessionSubject } = {}) {
+export function createProxy({ fetcher = (input, init) => fetch(input, init), timeoutMs, sessionSubject, sessionIdentity } = {}) {
   /** @param {{ request: Request, env: Record<string, unknown> }} context */
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
@@ -76,6 +77,27 @@ export function createProxy({ fetcher = (input, init) => fetch(input, init), tim
       if (!subject) return jsonError(401, 'login_required', '로그인이 필요합니다.');
     }
 
+    // The AI routes and /api/membership carry the account in the signature when
+    // the caller came from this very site with a readable session cookie.
+    // Anything else is signed without an account: the server does the blocking.
+    let signedSubject = null;
+    let signedRole = null;
+    if (SIGNED_ACCOUNT_ROUTES.has(incoming.pathname) && typeof sessionIdentity === 'function') {
+      const requestOrigin = request.headers.get('origin');
+      if (requestOrigin && requestOrigin === incoming.origin) {
+        try {
+          const identity = await sessionIdentity(request, env);
+          if (identity && typeof identity.subject === 'string') {
+            signedSubject = identity.subject;
+            signedRole = typeof identity.role === 'string' ? identity.role : null;
+          }
+        } catch {
+          signedSubject = null;
+          signedRole = null;
+        }
+      }
+    }
+
     if (Number(request.headers.get('content-length')) > MAX_REQUEST_BYTES) {
       return jsonError(413, 'request_too_large', '요청 본문이 너무 큽니다.');
     }
@@ -92,6 +114,8 @@ export function createProxy({ fetcher = (input, init) => fetch(input, init), tim
       clientIp: (request.headers.get('cf-connecting-ip') ?? '').trim().slice(0, 64),
       clientHost: incoming.host,
       ...(subject ? { subject } : {}),
+      ...(!subject && signedSubject ? { subject: signedSubject } : {}),
+      ...(!subject && signedSubject && signedRole ? { role: signedRole } : {}),
     });
     for (const [name, value] of Object.entries(proof)) headers.set(name, value);
 

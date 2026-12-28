@@ -1,5 +1,6 @@
 import {
   COOKIE_SESSION,
+  type EnvReader,
   SESSION_PURPOSE,
   asSessionData,
   cleanSecret,
@@ -8,6 +9,7 @@ import {
   type SessionData,
 } from './session';
 import { clientIpOf, personaCheck } from './persona';
+import { isAdminSub } from './padiem';
 
 /**
  * Reads gc_session from the request cookie and returns only the account subject (sub).
@@ -42,4 +44,33 @@ export async function sessionSubject(
   if (state === 'active') return session.sub;
   if (state === 'inactive') return null;
   throw new Error('auth_unavailable');
+}
+
+export interface SessionIdentity {
+  subject: string;
+  /** Only administrators and persona sessions carry a role. */
+  role?: string;
+}
+
+/**
+ * Identity for the proxy's signed-account routes (the AI routes and
+ * /api/membership). Nothing is asked upstream: a revoked persona key is still
+ * signed, and the API server decides with its own table.
+ * Missing, malformed, expired or unreadable cookies return null (the proxy then
+ * signs the request without an account and the server does the blocking).
+ */
+export async function sessionIdentity(
+  request: Request,
+  env: Record<string, unknown>,
+): Promise<SessionIdentity | null> {
+  const token = parseCookies(request.headers.get('cookie'))[COOKIE_SESSION];
+  if (!token) return null;
+  const key = cleanSecret(env?.GC_SESSION_KEY);
+  const data = await unseal<SessionData>(key, SESSION_PURPOSE, token);
+  const session = asSessionData(data, Math.floor(Date.now() / 1000));
+  if (!session) return null;
+  if (session.persona) return { subject: session.sub, role: `persona:${session.persona.kid}` };
+  const readEnv: EnvReader = (name) => cleanSecret(env?.[name]);
+  if (isAdminSub(readEnv, session.sub)) return { subject: session.sub, role: 'admin' };
+  return { subject: session.sub };
 }
