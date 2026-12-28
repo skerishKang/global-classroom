@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { listDriveSessions, listCourses } from '../utils/googleWorkspace';
 import { aiFetch } from '../utils/aiFetch';
+import { MODEL_TTS } from '../constants';
 import { clearCachedAudio, getCachedAudioBase64, setCachedAudioBase64 } from '../utils/idbAudioCache';
 
 type AdminPanelModalProps = {
@@ -177,7 +178,7 @@ export default function AdminPanelModal({
                     const data = await postApi<{ audioBase64: string }>('tts', {
                       text: '관리자 모드 TTS 테스트입니다.',
                       voiceName: 'Kore',
-                      model: 'gemini-2.5-flash-preview-tts',
+                      model: MODEL_TTS,
                     });
                     appendLog(`tts: audioBase64 ${data.audioBase64 ? 'OK' : 'EMPTY'}`);
                   })

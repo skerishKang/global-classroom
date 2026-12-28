@@ -419,7 +419,7 @@ describe('keyless requests keep the existing model order', () => {
   test('tts: default model with the server key', async () => {
     const response = await runners.tts({});
     expect(response.status).toBe(200);
-    expect(mocks.generateContent.mock.calls[0][0].model).toBe('gemini-2.5-flash-preview-tts');
+    expect(mocks.generateContent.mock.calls[0][0].model).toBe('gemini-3.8-flash-lite-tts');
     expect(mocks.googleCtorKeys).toEqual([SERVER_GEMINI]);
   });
 
