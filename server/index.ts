@@ -47,6 +47,9 @@ function main(): void {
   endpoints.set('/api/_internal/persona-check', { run: (request) => persona.check(request) });
   const server = createServer(createApp({ secret: config.secret, endpoints, ready: localBlobsReady }));
   server.requestTimeout = 100_000;
+  // 앞의 통로가 쉬는 연결을 90초쯤 다시 쓰므로, 서버가 5초 만에 먼저 닫으면
+  // 그 순간의 요청이 끊긴다. 그보다 길게 유지한다.
+  server.keepAliveTimeout = 120_000;
   server.listen(config.port, HOST, () => {
     console.log(`GC_API=LISTENING host=${HOST} port=${config.port}`);
     console.log(`GC_FEEDBACK=${config.feedbackSecret ? 'ON' : 'OFF'}`);
