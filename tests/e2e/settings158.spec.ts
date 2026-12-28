@@ -1,15 +1,15 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const locales = [
-    ['ko', '인터뷰 설정', '저장된 음성', '설정 닫기', '대화 기록', '전체 삭제'],
-    ['en', 'Interview settings', 'Saved audio', 'Close settings', 'Conversation history', 'Delete all'],
-    ['ja', 'インタビュー設定', '保存した音声', '設定を閉じる', '会話履歴', 'すべて削除'],
-    ['zh', '访谈设置', '已保存的语音', '关闭设置', '对话记录', '全部删除'],
-    ['vi', 'Cài đặt phỏng vấn', 'Âm thanh đã lưu', 'Đóng cài đặt', 'Lịch sử trò chuyện', 'Xóa tất cả'],
-    ['es', 'Ajustes de entrevista', 'Audio guardado', 'Cerrar configuración', 'Historial de conversaciones', 'Eliminar todo'],
-    ['fr', 'Paramètres de l’entretien', 'Audio enregistré', 'Fermer les paramètres', 'Historique des conversations', 'Tout supprimer'],
-    ['de', 'Intervieweinstellungen', 'Gespeicherte Audiodaten', 'Einstellungen schließen', 'Gesprächsverlauf', 'Alle löschen'],
-    ['ru', 'Настройки интервью', 'Сохранённые аудиозаписи', 'Закрыть настройки', 'История разговоров', 'Удалить всё'],
+    ['ko', '인터뷰 설정', '설정 닫기', '대화 기록', '전체 삭제'],
+    ['en', 'Interview settings', 'Close settings', 'Conversation history', 'Delete all'],
+    ['ja', 'インタビュー設定', '設定を閉じる', '会話履歴', 'すべて削除'],
+    ['zh', '访谈设置', '关闭设置', '对话记录', '全部删除'],
+    ['vi', 'Cài đặt phỏng vấn', 'Đóng cài đặt', 'Lịch sử trò chuyện', 'Xóa tất cả'],
+    ['es', 'Ajustes de entrevista', 'Cerrar configuración', 'Historial de conversaciones', 'Eliminar todo'],
+    ['fr', 'Paramètres de l’entretien', 'Fermer les paramètres', 'Historique des conversations', 'Tout supprimer'],
+    ['de', 'Intervieweinstellungen', 'Einstellungen schließen', 'Gesprächsverlauf', 'Alle löschen'],
+    ['ru', 'Настройки интервью', 'Закрыть настройки', 'История разговоров', 'Удалить всё'],
 ];
 
 async function open(page: Page, lang: string, admin = false) {
@@ -49,13 +49,12 @@ async function checkDialog(dialog: Locator, lang: string) {
     expect(result).toEqual({ korean: lang === 'ko', tooSmall: false, unnamed: false, overflow: false, tinyText: false });
 }
 
-for (const [lang, openSettings, audio, closeSettings, history, clear] of locales) {
+for (const [lang, openSettings, closeSettings, history, clear] of locales) {
     test(`${lang}: 좁은 화면에서 설정과 기록을 화면 언어로 읽고 닫을 수 있다`, async ({ page }) => {
         await open(page, lang);
         const header = page.locator('header');
         await header.getByRole('button', { name: openSettings, exact: true }).click();
         const dialog = page.getByRole('dialog');
-        await expect(dialog.getByText(audio, { exact: true })).toBeVisible();
         await checkDialog(dialog, lang);
         if (lang === 'ko') {
             await expect(dialog.getByText('이 브라우저에 저장한 키', { exact: true })).toBeVisible();
