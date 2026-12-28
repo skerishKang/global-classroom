@@ -3,6 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { float32ToInt16, arrayBufferToBase64 } from '../utils/audioUtils';
 import { userKeyOnlyHeaders } from '../utils/apiKey';
 import { loadSettings } from '../utils/settingsStorage';
+import { aiFetch } from '../utils/aiFetch';
 
 export type LiveLine = { id: string; text: string; receivedAt: number };
 const MODEL = 'gemini-3.5-transcribe-live';
@@ -11,6 +12,9 @@ const ROTATE_AFTER_MS = 9 * 60_000 + 20_000;
 // Only fixed issue codes enter UI state, never a response body or an exception message.
 export function transcribeRequestIssue({ status, headers }: Response, source: 'file' | 'live', code?: unknown) {
   if (status === 401 && code === 'user_key_rejected') return 'keyRejected';
+  if (code === 'login_required') return 'login';
+  if (code === 'own_key_required') return 'ownKey';
+  if (code === 'member_check_failed') return 'memberCheckFailed';
   if (status === 429) {
     // A session can reach its trial limit while the device still has uses left.
     if (headers.has('x-trial-remaining')) return 'trial';
@@ -68,7 +72,7 @@ export function useTranscribeRecorder(account: '1' | '2', options?: { sendUserKe
     setStatus('connecting');
     try {
       const keyHeaders = sendUserKey ? userKeyOnlyHeaders(loadSettings()) : {};
-      const tokenResponse = await fetch('/api/live-token', {
+      const tokenResponse = await aiFetch('/api/live-token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...keyHeaders },
         body: JSON.stringify({ model: MODEL, account }),

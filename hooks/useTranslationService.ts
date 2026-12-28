@@ -13,6 +13,7 @@ import {
 } from '../utils/interviewAnswer';
 import { buildAiHeaders, bumpTrialCount, isTrialCall, rememberTrialRemaining } from '../utils/apiKey';
 import { apiRequestError, apiUsageLimit, TRANSLATION_ERROR, type UsageLimit } from '../utils/speechIssue';
+import { aiFetch } from '../utils/aiFetch';
 
 /** A single short retry when a translate request is interrupted for a moment. */
 const TRANSLATE_RETRY_DELAY_MS = 700;
@@ -84,7 +85,7 @@ export function useTranslationService({
         if (isTrialCall(settings)) {
             bumpTrialCount();
         }
-        const attempt = () => fetch(`/api/${endpoint}`, {
+        const attempt = () => aiFetch(`/api/${endpoint}`, {
             method: "POST",
             headers,
             body: JSON.stringify(body),

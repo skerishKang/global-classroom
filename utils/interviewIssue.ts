@@ -13,6 +13,9 @@ export type InterviewIssue =
   | 'interviewKeyMissing'
   | 'interviewKeyRejected'
   | 'interviewGroqKeyNeeded'
+  | 'interviewLoginRequired'
+  | 'interviewOwnKeyRequired'
+  | 'interviewMemberCheckFailed'
   | 'interviewConnection'
   | 'interviewOther';
 
@@ -27,7 +30,7 @@ class InterviewRequestError extends Error {
 const requestCodes = new Set([
   'rate_limited', 'trial_exhausted', 'api_not_configured', 'upstream_timeout',
   'upstream_unreachable', 'upstream_invalid_response', 'internal_error', 'proxy_proof_required',
-  'user_key_rejected',
+  'user_key_rejected', 'login_required', 'own_key_required', 'member_check_failed',
 ]);
 const inputErrorNames = new Set([
   'NotAllowedError', 'NotFoundError', 'NotReadableError', 'SecurityError', 'AbortError',
@@ -48,6 +51,12 @@ export function interviewRequestError(
   if (code === 'user_key_rejected') {
     // The server already decided this is the caller's own refused key.
     issue = 'interviewKeyRejected';
+  } else if (code === 'login_required') {
+    issue = 'interviewLoginRequired';
+  } else if (code === 'own_key_required') {
+    issue = 'interviewOwnKeyRequired';
+  } else if (code === 'member_check_failed') {
+    issue = 'interviewMemberCheckFailed';
   } else if (code === 'trial_exhausted' || (status === 429 && headers?.get('x-trial-remaining') === '0')) {
     issue = 'interviewTrialLimit';
   } else if (status === 429 || code === 'rate_limited') {
@@ -71,6 +80,9 @@ export function classifyInterviewIssue(error: unknown, source: Source = 'other')
   const failure = error as { name?: unknown; status?: unknown; code?: unknown; error?: unknown } | null;
   const name = failure?.name;
   if (failure?.code === 'user_key_rejected') return 'interviewKeyRejected';
+  if (failure?.code === 'login_required') return 'interviewLoginRequired';
+  if (failure?.code === 'own_key_required') return 'interviewOwnKeyRequired';
+  if (failure?.code === 'member_check_failed') return 'interviewMemberCheckFailed';
   if (failure?.status === 429 || failure?.code === 429) return 'interviewLimit';
   if (name === 'NetworkError' || name === 'TimeoutError' || failure?.error === 'network') return 'interviewConnection';
   if (source === 'connect') return 'interviewConnection';

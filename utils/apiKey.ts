@@ -148,6 +148,18 @@ export function rememberTrialRemaining(headers: { get(name: string): string | nu
 }
 
 /** Prefer the server's last count; fall back to the local optimistic counter. */
+/** The last remaining count the server actually sent, or null when it never did. */
+export function trialServerRemaining(): number | null {
+  try {
+    const stored = localStorage.getItem(TRIAL_SERVER_REMAINING_STORAGE_KEY);
+    if (stored === null) return null;
+    const value = Number(stored);
+    return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function trialRemaining(): number {
   try {
     const stored = localStorage.getItem(TRIAL_SERVER_REMAINING_STORAGE_KEY);
@@ -159,6 +171,11 @@ export function trialRemaining(): number {
     /* fall through to the local counter */
   }
   return Math.max(0, TRIAL_DEVICE_LIMIT - trialCount());
+}
+
+/** True when this browser has a personal or class key. */
+export function hasAnyApiKey(settings?: ApiKeySettings | null): boolean {
+  return (settings?.userApiKey || '').trim() !== '' || getClassApiKey() !== '';
 }
 
 /** 키가 없을 때만 참: 이 호출이 공용 맛보기로 간다. */

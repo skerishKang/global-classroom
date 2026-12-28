@@ -7,6 +7,8 @@ import { transcribeRequestIssue, useTranscribeRecorder, type TranscribeIssue } f
 import { fetchPadiemUser } from '../utils/padiemSession';
 import { resolveApiKey, userKeyOnlyHeaders } from '../utils/apiKey';
 import { loadSettings } from '../utils/settingsStorage';
+import { useMembership } from '../hooks/useMembership';
+import { aiFetch } from '../utils/aiFetch';
 
 type TranscriptLine = { speaker: string; text: string; start: number | null; end: number | null };
 type ApiWord = TranscriptLine;
@@ -94,6 +96,7 @@ export default function TranscribePage() {
   // else sends a personal or class key from this browser's settings when they
   // have one, read fresh for every request.
   const live = useTranscribeRecorder(account, { sendUserKey: !isAdmin });
+  const { membership, refreshNow } = useMembership({ authReady: true, user: null });
   const [tab, setTab] = useState<'live' | 'file'>('file');
   const [file, setFile] = useState<File | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -124,6 +127,9 @@ export default function TranscribePage() {
     limit: t.screen.dictLimit,
     access: t.screen.dictAccess,
     keyRejected: t.screen.dictKeyRejected,
+    login: t.screen.dictLoginRequired,
+    ownKey: t.screen.dictOwnKeyRequired,
+    memberCheckFailed: t.screen.dictMemberCheckFailed,
     timeout: t.screen.dictTimeout,
     busy: t.screen.dictBusy,
     unavailable: t.screen.dictUnavailable,
@@ -218,6 +224,15 @@ export default function TranscribePage() {
       ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
       : 'border-indigo-100 bg-indigo-50 text-indigo-700';
 
+  /** The tier gate would refuse a transcription right now. */
+  function gateProblem(): 'login' | 'ownKey' | null {
+    if (!membership.gate) return null;
+    if (!membership.signedIn) return 'login';
+    const hasKey = !isAdmin && resolveApiKey(loadSettings()) !== '';
+    if (membership.access === 'own_key' && !hasKey) return 'ownKey';
+    return null;
+  }
+
   function pickFile(candidate: File | null) {
     if (processing || !candidate) return;
     const problem = fileProblem(candidate);
@@ -259,7 +274,7 @@ export default function TranscribePage() {
     localStorage.setItem(counterKey(account), String(updated));
     setAttempts(updated);
     try {
-      const response = await fetch('/api/transcribe-file', { method: 'POST', headers: keyHeaders, body: form });
+      const response = await aiFetch('/api/transcribe-file', { method: 'POST', headers: keyHeaders, body: form });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         setRequestFailed(true);
@@ -375,7 +390,13 @@ export default function TranscribePage() {
           {tab === 'live' ? (
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => live.status === 'idle' ? void live.start() : live.stop()}
+                <button type="button" onClick={() => {
+                  if (live.status === 'idle') {
+                    const blocked = gateProblem();
+                    if (blocked) { refreshNow(); setError(blocked); return; }
+                  }
+                  if (live.status === 'idle') void live.start(); else live.stop();
+                }}
                   disabled={live.status === 'connecting' || !accountUsable}
                   className={primaryButtonClass}>
                   {live.status === 'recording' || live.status === 'error' ? t.screen.dictStop : live.status === 'connecting' ? `${t.screen.dictConnecting}…` : t.screen.dictStart}
@@ -413,7 +434,11 @@ export default function TranscribePage() {
                 </div>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-3">
-                <button type="button" disabled={!file || processing || !accountUsable} onClick={() => file && void transcribeFile(file)}
+                <button type="button" disabled={!file || processing || !accountUsable} onClick={() => {
+                  const blocked = gateProblem();
+                  if (blocked) { refreshNow(); setError(blocked); return; }
+                  if (file) void transcribeFile(file);
+                }}
                   className={primaryButtonClass}>
                   {t.screen.dictStart}
                 </button>
