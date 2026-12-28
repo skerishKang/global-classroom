@@ -71,7 +71,6 @@ export const VOICE_OPTIONS: VoiceOption[] = [
   { name: 'Zephyr', label: 'Zephyr', gender: 'Female', style: 'Energetic' },
 ];
 
-export const MODEL_LIVE = 'gemini-2.5-flash-native-audio-preview-09-2025';
 export const MODEL_VISION = 'gemini-3.5-flash-lite';
 export const MODEL_TTS = 'gemini-2.5-flash-preview-tts';
 

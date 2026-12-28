@@ -30,7 +30,7 @@ vi.mock('groq-sdk', () => ({
   },
 }));
 
-import { MODEL_LIVE, MODEL_TTS, MODEL_VISION } from '../../constants';
+import { MODEL_TTS, MODEL_VISION } from '../../constants';
 import {
   ALLOWED_LIVE_MODELS,
   ALLOWED_TTS_MODELS,
@@ -244,7 +244,7 @@ describe('#36 model allowlists', () => {
   test('allowlists cover exactly the models this repo uses', () => {
     expect(ALLOWED_TTS_MODELS).toContain(MODEL_TTS);
     expect(ALLOWED_VISION_MODELS).toContain(MODEL_VISION);
-    expect(ALLOWED_LIVE_MODELS).toContain(MODEL_LIVE);
+    expect(ALLOWED_LIVE_MODELS).toContain('gemini-2.5-flash-native-audio-preview-09-2025');
     expect(ALLOWED_LIVE_MODELS).toContain('gemini-3.5-transcribe-live');
     expect(ALLOWED_LIVE_MODELS).toContain('gemini-3.5-live-translate-preview');
   });
@@ -330,7 +330,7 @@ describe('#36 model allowlists', () => {
 });
 
 describe('#36 live token model binding', () => {
-  test.each([MODEL_LIVE, 'gemini-3.5-transcribe-live', 'gemini-3.5-live-translate-preview'])(
+  test.each(['gemini-2.5-flash-native-audio-preview-09-2025', 'gemini-3.5-transcribe-live', 'gemini-3.5-live-translate-preview'])(
     'allowed model %s receives a token bound via liveConnectConstraints',
     async (model) => {
       const res = parseResponse(await liveTokenHandler(makeEvent({ model })));
@@ -355,7 +355,7 @@ describe('#36 live token model binding', () => {
   });
 
   test('anonymous request (no x-user-api-key header) still works with env key', async () => {
-    const res = parseResponse(await liveTokenHandler(makeEvent({ model: MODEL_LIVE })));
+    const res = parseResponse(await liveTokenHandler(makeEvent({ model: 'gemini-2.5-flash-native-audio-preview-09-2025' })));
     expect(res.statusCode).toBe(200);
   });
 });

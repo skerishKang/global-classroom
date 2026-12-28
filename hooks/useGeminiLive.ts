@@ -9,12 +9,30 @@ import { float32ToInt16, arrayBufferToBase64, base64ToUint8Array, decodeAudioDat
 import {
     LIVE_TRANSCRIBE_MODEL,
     LIVE_VAD_SILENCE_MS,
+    LIVE_AUDIO_HANDOFF_FRAMES,
+    LIVE_SESSION_ROTATE_MS,
+    createAudioHandoffBuffer,
     createLiveTurnTracker,
+    flushLiveTranscriptTail,
     mergeLiveTranscriptChunk,
     shouldCutGroqChunk,
     startSpeechSilenceProbe,
+    type LiveTailFlush,
     type SpeechSilenceProbe,
 } from '../utils/liveTranscriptTurn';
+
+type LiveFrame = { data: string; mimeType: string };
+
+/** Issues that must not open another Live connection. */
+const NO_RECONNECT_ISSUES = new Set([
+    'interviewLimit',
+    'interviewTrialLimit',
+    'interviewKeyMissing',
+    'interviewKeyRejected',
+    'interviewLoginRequired',
+    'interviewOwnKeyRequired',
+    'interviewMemberCheckFailed',
+]);
 
 interface UseGeminiLiveProps {
     t: TranslationMap;
@@ -98,6 +116,20 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
     const stopReasonRef = useRef<SpeechReason | ''>('');
     const geminiConnectIdRef = useRef(0);
 
+    // #188: the Live session outlives one micro-phone press and rotates before its
+    // time limit. Callbacks carry the generation of the session they belong to.
+    const liveSessionRef = useRef<any>(null);
+    const liveGenerationRef = useRef(0);
+    const rotateTimerRef = useRef<number | null>(null);
+    const handoffRef = useRef(createAudioHandoffBuffer<LiveFrame>(LIVE_AUDIO_HANDOFF_FRAMES));
+    const tailFlushRef = useRef<{ id: number; generation: number; dropped: boolean; flush: LiveTailFlush } | null>(null);
+    const tailSeqRef = useRef(0);
+    const interimRef = useRef('');
+    const rotatingRef = useRef(false);
+    const pendingRotationRef = useRef<'scheduled' | 'closed' | 'goAway' | null>(null);
+    const lastReconnectAtRef = useRef(0);
+    const replaceSessionRef = useRef<(reason: 'scheduled' | 'closed' | 'goAway') => Promise<boolean>>(async () => false);
+
     // Original Recording Refs
     const originalMediaRecorderRef = useRef<MediaRecorder | null>(null);
     const originalAudioChunksRef = useRef<Blob[]>([]);
@@ -150,6 +182,30 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         currentTurnPcmChunksRef.current = [];
         currentTurnPcmBytesRef.current = 0;
         turnTracker.reset();
+        if (rotateTimerRef.current) {
+            window.clearTimeout(rotateTimerRef.current);
+            rotateTimerRef.current = null;
+        }
+        if (tailFlushRef.current) {
+            tailFlushRef.current.dropped = true;
+            tailFlushRef.current = null;
+        }
+        handoffRef.current.reset();
+        interimRef.current = '';
+        const liveSession = liveSessionRef.current;
+        liveSessionRef.current = null;
+        if (liveSession) {
+            try {
+                liveSession.close?.();
+            } catch {
+                // already gone
+            }
+        }
+        liveGenerationRef.current += 1;
+        geminiConnectIdRef.current += 1;
+        rotatingRef.current = false;
+        pendingRotationRef.current = null;
+        isGeminiConnectingRef.current = false;
 
         const pendingSession = sessionPromiseRef.current;
         sessionPromiseRef.current = null;
@@ -268,6 +324,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
 
     const startGroqFallback = useCallback(async () => {
         if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
+        if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
         if (needsGroqKey(settings)) {
             // Only this browser's own keys may be used, so the Groq step cannot run.
             // Stop here, do not retry, and say what is actually wrong.
@@ -381,6 +438,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
 
     const startBrowserFallback = useCallback(() => {
         if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
+        if (typeof window === 'undefined') return;
 
         const SpeechRecognition =
             (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -457,8 +515,19 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         runRecognition();
     }, [langInput.code, onTranscriptReceived, startGroqFallback]);
 
+    /** Commits what is already on screen before a teardown that is not a new conversation. */
+    const settlePendingSpeech = useCallback(() => {
+        const waiting = tailFlushRef.current;
+        tailFlushRef.current = null;
+        waiting?.flush.cancel();
+        const text = interimRef.current.trim();
+        interimRef.current = '';
+        if (text) onTranscriptReceived(text, true);
+    }, [onTranscriptReceived]);
+
     const beginFallback = useCallback((reason: SpeechReason) => {
         if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
+        settlePendingSpeech();
         stopReasonRef.current = reason;
         if ((settings.audioInputMode ?? 'mic') !== 'mic') {
             // fallback은 마이크를 다시 잡는다. 시스템 소리 입력에서는 다른 소리를
@@ -480,7 +549,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         geminiMicDesiredRef.current = true;
         setSpeechMessage({ reason, action: 'speechSwitching' });
         startBrowserFallback();
-    }, [cleanupAudio, settings.audioInputMode, startBrowserFallback, stopOriginalRecording]);
+    }, [cleanupAudio, settings.audioInputMode, settlePendingSpeech, startBrowserFallback, stopOriginalRecording]);
 
     const recoverTurnWithGroq = useCallback(async () => {
         if (currentTurnPcmBytesRef.current <= 0) {
@@ -522,10 +591,289 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         beginFallback('speechNoTranscript');
     }, [beginFallback, onTranscriptReceived, postGroqTranscribe, clearTurnAudio, settings]);
 
-    const connectToGemini = useCallback(async (opts?: { isRetry?: boolean }) => {
-        let connectId = 0;
-        const isCurrentAttempt = () => geminiConnectIdRef.current === connectId;
+    const commitTurn = useCallback((text: string) => {
+        const finalText = String(text || '').trim();
+        if (!finalText) return;
+        onTranscriptReceived(finalText, true);
+        // The next session may already be captioning; its words stay on screen.
+        if (interimRef.current) onTranscriptReceived(interimRef.current, false);
+    }, [onTranscriptReceived]);
 
+    const clearRotateTimer = useCallback(() => {
+        if (rotateTimerRef.current) {
+            window.clearTimeout(rotateTimerRef.current);
+            rotateTimerRef.current = null;
+        }
+    }, []);
+
+    const sendLiveFrame = (session: any, frame: LiveFrame): boolean => {
+        try {
+            if (!session || typeof session.sendRealtimeInput !== 'function') return false;
+            session.sendRealtimeInput({ media: frame });
+            return true;
+        } catch {
+            return false;
+        }
+    };
+
+    /**
+     * #188: drain what the outgoing session still holds and commit it once.
+     * `pendingText` is the undecided interim caption that belongs to that session.
+     */
+    const flushTailFor = useCallback((session: any, pendingText: string, generation: number) => {
+        if (tailFlushRef.current) {
+            const previous = tailFlushRef.current;
+            tailFlushRef.current = null;
+            previous.flush.cancel();
+        }
+        if (!session) {
+            commitTurn(pendingText);
+            return;
+        }
+        const id = tailSeqRef.current + 1;
+        tailSeqRef.current = id;
+        const entry: { id: number; generation: number; dropped: boolean; flush: LiveTailFlush } = {
+            id,
+            generation,
+            dropped: false,
+            flush: null as any,
+        };
+        entry.flush = flushLiveTranscriptTail(session, {
+            setTimer: (callback: () => void, ms: number) => window.setTimeout(callback, ms) as unknown as ReturnType<typeof setTimeout>,
+            clearTimer: (id: ReturnType<typeof setTimeout>) => window.clearTimeout(id as unknown as number),
+            onSettled: (tail) => {
+                if (entry.dropped) return;
+                if (tailFlushRef.current === entry) tailFlushRef.current = null;
+                commitTurn(mergeLiveTranscriptChunk(pendingText, tail || ''));
+            },
+        });
+        tailFlushRef.current = entry;
+    }, [commitTurn]);
+
+    const scheduleRotation = useCallback(() => {
+        clearRotateTimer();
+        rotateTimerRef.current = window.setTimeout(() => {
+            void replaceSessionRef.current('scheduled');
+        }, LIVE_SESSION_ROTATE_MS);
+    }, [clearRotateTimer]);
+
+    const handleSessionMessage = useCallback((msg: any, generation: number) => {
+        if (msg?.goAway) {
+            if (generation === liveGenerationRef.current) void replaceSessionRef.current('goAway');
+            return;
+        }
+        const content = msg?.serverContent;
+        const interim = content?.interimInputTranscription?.text;
+        const final = content?.inputTranscription;
+
+        if (generation !== liveGenerationRef.current) {
+            // A drained session still hands over the words it holds.
+            const entry = tailFlushRef.current;
+            if (entry && entry.generation === generation) {
+                if (final?.text) {
+                    entry.flush.accept({
+                        text: String(final.text),
+                        finished: Boolean(final.finished || content?.turnComplete || content?.generationComplete),
+                    });
+                } else if (interim) {
+                    entry.flush.accept({ text: String(interim) });
+                }
+            }
+            return;
+        }
+
+        if (interim) {
+            interimRef.current = String(interim).trim();
+            onTranscriptReceived(interimRef.current, false);
+        }
+
+        const turn = turnTracker.receive({
+            text: final?.text,
+            finished: final?.finished,
+            generationComplete: content?.generationComplete,
+            turnComplete: content?.turnComplete,
+        });
+        if (turn.transcript) {
+            interimRef.current = String(turn.transcript).trim();
+            onTranscriptReceived(turn.transcript, false);
+        }
+        if (turn.commit) {
+            interimRef.current = '';
+            // Rows keep the order they were spoken in.
+            const waiting = tailFlushRef.current;
+            tailFlushRef.current = null;
+            waiting?.flush.cancel();
+            onTranscriptReceived(turn.commit, true);
+        }
+        if (turn.clearAudio) clearTurnAudio();
+        if (turn.recover) void recoverTurnWithGroq();
+    }, [clearTurnAudio, onTranscriptReceived, recoverTurnWithGroq, turnTracker]);
+
+    const handleSessionFailure = useCallback((reason: unknown, generation: number) => {
+        if (generation !== liveGenerationRef.current) return;
+        if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return;
+        const issue = classifyInterviewIssue(reason);
+        const speechReason: SpeechReason = issue === 'interviewOther' ? 'speechLiveClosed' : issue;
+        console.log('Transcription session closed:', issue);
+        if (NO_RECONNECT_ISSUES.has(issue)) {
+            beginFallback(speechReason);
+            return;
+        }
+        if (lastReconnectAtRef.current > 0 && Date.now() - lastReconnectAtRef.current < 30_000) {
+            // A session that closes again right after reconnecting is not retried forever.
+            beginFallback(speechReason);
+            return;
+        }
+        void replaceSessionRef.current('closed');
+    }, [beginFallback]);
+    const openLiveSession = useCallback(async (generation: number): Promise<any> => {
+        const tokenData = await postApi<{ token: string }>('live-token', { model: GLOBAL_TRANSCRIBE_MODEL });
+        if (!tokenData?.token) throw new Error('speechTokenFailed');
+
+        const ai = (window as any).ai_client || new GoogleGenAI({ apiKey: tokenData.token, apiVersion: 'v1alpha' });
+        let resolveOpen!: (session: any) => void;
+        let rejectOpen!: (error: unknown) => void;
+        const opened = new Promise<any>((resolve, reject) => {
+            resolveOpen = resolve;
+            rejectOpen = reject;
+        });
+        let settled = false;
+        const sessionPromise: Promise<any> = (ai as any).live.connect({
+            model: GLOBAL_TRANSCRIBE_MODEL,
+            config: buildGlobalTranscribeConfig(langInput.code),
+            callbacks: {
+                onopen: async () => {
+                    try {
+                        const session = await sessionPromise;
+                        if (generation !== liveGenerationRef.current || !geminiMicDesiredRef.current) {
+                            try {
+                                session?.close?.();
+                            } catch { /* gone */ }
+                            if (!settled) {
+                                settled = true;
+                                rejectOpen(new Error('speechLiveClosed'));
+                            }
+                            return;
+                        }
+                        if (!settled) {
+                            settled = true;
+                            resolveOpen(session);
+                        }
+                    } catch (error) {
+                        if (!settled) {
+                            settled = true;
+                            rejectOpen(error);
+                        }
+                    }
+                },
+                onmessage: async (msg: any) => {
+                    handleSessionMessage(msg, generation);
+                },
+                onerror: (err: unknown) => {
+                    if (!settled) {
+                        settled = true;
+                        rejectOpen(err);
+                        return;
+                    }
+                    handleSessionFailure(err, generation);
+                },
+                onclose: (reason: unknown) => {
+                    if (!settled) {
+                        settled = true;
+                        rejectOpen(reason);
+                        return;
+                    }
+                    handleSessionFailure(reason, generation);
+                },
+            },
+        });
+        void sessionPromise.catch((error) => {
+            if (!settled) {
+                settled = true;
+                rejectOpen(error);
+            }
+        });
+        return opened;
+    }, [handleSessionFailure, handleSessionMessage, langInput.code, postApi]);
+
+    const replaceSession = useCallback(async (reason: 'scheduled' | 'closed' | 'goAway'): Promise<boolean> => {
+        if (!geminiMicDesiredRef.current || fallbackActiveRef.current) return false;
+        if (rotatingRef.current) {
+            pendingRotationRef.current = reason;
+            return false;
+        }
+        rotatingRef.current = true;
+        clearRotateTimer();
+
+        const previous = liveSessionRef.current;
+        liveSessionRef.current = null;
+        const pendingText = interimRef.current;
+        interimRef.current = '';
+        const previousGeneration = liveGenerationRef.current;
+        liveGenerationRef.current += 1;
+        const connectId = geminiConnectIdRef.current;
+        turnTracker.reset();
+        clearTurnAudio();
+
+        // Frames produced while the session is swapped wait in the handoff buffer.
+        handoffRef.current.start();
+        flushTailFor(previous, pendingText, previousGeneration);
+
+        let connected = false;
+        for (let attempt = 0; attempt < 2 && !connected; attempt += 1) {
+            if (!geminiMicDesiredRef.current || fallbackActiveRef.current) break;
+            try {
+                liveGenerationRef.current += 1;
+                const generation = liveGenerationRef.current;
+                const next = await openLiveSession(generation);
+                if (!geminiMicDesiredRef.current || fallbackActiveRef.current || generation !== liveGenerationRef.current) {
+                    try {
+                        next?.close?.();
+                    } catch { /* gone */ }
+                    if (connectId !== geminiConnectIdRef.current) return false;
+                    break;
+                }
+                liveSessionRef.current = next;
+                for (const frame of handoffRef.current.release()) {
+                    sendLiveFrame(next, frame);
+                }
+                if (reason !== 'scheduled') lastReconnectAtRef.current = Date.now();
+                rotatingRef.current = false;
+                scheduleRotation();
+                connected = true;
+            } catch (error) {
+                if (connectId !== geminiConnectIdRef.current) return false;
+                const issue = classifyInterviewIssue(error, 'connect');
+                if (NO_RECONNECT_ISSUES.has(issue) || attempt === 1) {
+                    handoffRef.current.reset();
+                    rotatingRef.current = false;
+                    pendingRotationRef.current = null;
+                    beginFallback(issue === 'interviewOther' ? 'speechLiveError' : issue);
+                    return false;
+                }
+            }
+        }
+
+        rotatingRef.current = false;
+        const pending = pendingRotationRef.current;
+        pendingRotationRef.current = null;
+        if (!connected) {
+            handoffRef.current.reset();
+            if (geminiMicDesiredRef.current && !fallbackActiveRef.current) {
+                beginFallback('speechLiveClosed');
+            }
+            return false;
+        }
+        if (pending && geminiMicDesiredRef.current && !fallbackActiveRef.current) {
+            void replaceSessionRef.current(pending);
+        }
+        return true;
+    }, [beginFallback, clearRotateTimer, clearTurnAudio, flushTailFor, openLiveSession, scheduleRotation, turnTracker]);
+
+    replaceSessionRef.current = replaceSession;
+    const connectToGemini = useCallback(async (opts?: { isRetry?: boolean }) => {
+        let connectId = -1;
+        const isCurrentAttempt = () => geminiConnectIdRef.current === connectId;
         try {
             const isRetry = opts?.isRetry === true;
             if (!isRetry) {
@@ -538,233 +886,228 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             if (isGeminiConnectingRef.current) return;
             isGeminiConnectingRef.current = true;
 
-            connectId = geminiConnectIdRef.current + 1;
-            geminiConnectIdRef.current = connectId;
-
             if (geminiReconnectTimeoutRef.current) {
                 window.clearTimeout(geminiReconnectTimeoutRef.current);
                 geminiReconnectTimeoutRef.current = null;
             }
 
             cleanupAudio();
+            isGeminiConnectingRef.current = true;
+            connectId = geminiConnectIdRef.current;
             setStatus(ConnectionStatus.CONNECTING);
+            lastReconnectAtRef.current = 0;
 
-            const tokenData = await postApi<{ token: string }>('live-token', { model: GLOBAL_TRANSCRIBE_MODEL });
-            if (!geminiMicDesiredRef.current || !isCurrentAttempt()) {
-                if (isCurrentAttempt()) {
-                    cleanupAudio();
-                    isGeminiConnectingRef.current = false;
-                }
-                return;
-            }
+            const generation = liveGenerationRef.current + 1;
+            liveGenerationRef.current = generation;
 
-            if (!tokenData?.token) {
-                setStatus(ConnectionStatus.ERROR);
-                setIsMicOn(false);
-                setSpeechMessage('speechTokenFailed');
-                geminiMicDesiredRef.current = false;
-                if (isCurrentAttempt()) isGeminiConnectingRef.current = false;
-                return;
-            }
-
-            const ai = (window as any).ai_client || new GoogleGenAI({ apiKey: tokenData.token, apiVersion: 'v1alpha' });
             const inputCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 });
             inputAudioContextRef.current = inputCtx;
             await inputCtx.resume();
+            if (!isCurrentAttempt()) return;
 
-            if (!geminiMicDesiredRef.current || !isCurrentAttempt()) {
-                cleanupAudio();
-                isGeminiConnectingRef.current = false;
+            const session = await openLiveSession(generation);
+            if (!geminiMicDesiredRef.current || generation !== liveGenerationRef.current) {
+                try {
+                    session?.close?.();
+                } catch { /* gone */ }
+                if (isCurrentAttempt()) cleanupAudio();
                 return;
             }
+            liveSessionRef.current = session;
+            console.log("Gemini Live Connected");
 
             const analyserNode = inputCtx.createAnalyser();
             analyserNode.fftSize = 256;
             setAnalyser(analyserNode);
 
-            const sessionPromise = (ai as any).live.connect({
-                model: GLOBAL_TRANSCRIBE_MODEL,
-                config: buildGlobalTranscribeConfig(langInput.code),
-                callbacks: {
-                    onopen: async () => {
-                        if (!geminiMicDesiredRef.current || !isCurrentAttempt()) {
-                            try {
-                                const session = await sessionPromise;
-                                session.close();
-                            } catch { }
-                            return;
-                        }
-                        console.log("Gemini Live Connected");
-                        // 디버그: 세션 객체 키 출력
-                        const session = await sessionPromise;
-                        console.log('[DEBUG] Session object keys:', Object.keys(session || {}));
-                        console.log('[DEBUG] sendRealtimeInput type:', typeof session?.sendRealtimeInput);
-                        setSpeechMessage('');
-                        geminiReconnectAttemptRef.current = 0;
-                        setStatus(ConnectionStatus.CONNECTED);
-                        setIsMicOn(true);
-                        isGeminiConnectingRef.current = false;
+            setSpeechMessage('');
+            geminiReconnectAttemptRef.current = 0;
+            setStatus(ConnectionStatus.CONNECTED);
+            setIsMicOn(true);
+            isGeminiConnectingRef.current = false;
+            scheduleRotation();
 
-                        // #114: 입력 소스 선택(마이크 / 이 컴퓨터 소리 / 둘 다)에 따라 스트림을 조립한다.
-                        let capture: CapturedAudioInput;
-                        try {
-                            capture = await captureAudioInput(settings.audioInputMode ?? 'mic', inputCtx, {
-                                onSystemTrackEnded: stopSessionForSystemAudioEnded,
-                            });
-                        } catch (captureError) {
-                            // 공유 취소·오디오 미공유·미지원 브라우저: 세션을 닫고 안내를 보인다.
-                            // errorMessage는 ERROR 상태에서만 렌더링되므로 ERROR로 되돌린다 (#114).
-                            geminiMicDesiredRef.current = false;
-                            setIsMicOn(false);
-                            setStatus(ConnectionStatus.ERROR);
-                            isGeminiConnectingRef.current = false;
-                            const issue = classifyInterviewIssue(captureError, settings.audioInputMode ?? 'mic');
-                            setSpeechMessage(issue === 'interviewOther' ? 'speechInputFailed' : issue);
-                            cleanupAudio();
-                            return;
-                        }
-                        streamRef.current = capture.stream;
-                        inputCaptureRef.current = capture;
-                        startOriginalRecording(capture.stream);
+            // #114: 입력 소스 선택(마이크 / 이 컴퓨터 소리 / 둘 다)에 따라 스트림을 조립한다.
+            let capture: CapturedAudioInput;
+            try {
+                capture = await captureAudioInput(settings.audioInputMode ?? 'mic', inputCtx, {
+                    onSystemTrackEnded: stopSessionForSystemAudioEnded,
+                });
+            } catch (captureError) {
+                if (!isCurrentAttempt()) return;
+                // 공유 취소·오디오 미공유·미지원 브라우저: 세션을 닫고 안내를 보인다.
+                // errorMessage는 ERROR 상태에서만 렌더링하므로 ERROR로 되돌린다 (#114).
+                geminiMicDesiredRef.current = false;
+                setIsMicOn(false);
+                setStatus(ConnectionStatus.ERROR);
+                isGeminiConnectingRef.current = false;
+                const issue = classifyInterviewIssue(captureError, settings.audioInputMode ?? 'mic');
+                setSpeechMessage(issue === 'interviewOther' ? 'speechInputFailed' : issue);
+                cleanupAudio();
+                return;
+            }
+            if (!isCurrentAttempt()) {
+                capture.stop();
+                return;
+            }
+            streamRef.current = capture.stream;
+            inputCaptureRef.current = capture;
+            startOriginalRecording(capture.stream);
 
-                        const source = inputCtx.createMediaStreamSource(capture.stream);
-                        // 버퍼를 줄여 초기 전송 지연 최소화
-                        const processor = inputCtx.createScriptProcessor(1024, 1, 1);
-                        processorRef.current = processor;
+            const source = inputCtx.createMediaStreamSource(capture.stream);
+            // 버퍼를 줄여 초기 전송 지연 최소화
+            const processor = inputCtx.createScriptProcessor(1024, 1, 1);
+            processorRef.current = processor;
 
-                        // 세션 예열용 무음 버퍼 전송(초기 한 조각 손실 방지)
-                        try {
-                            const warmup = new Float32Array(1600); // 100ms @16kHz
-                            const pcm16 = float32ToInt16(warmup);
-                            session.sendRealtimeInput({
-                                media: {
-                                    data: arrayBufferToBase64(pcm16.buffer),
-                                    mimeType: 'audio/pcm;rate=16000'
-                                }
-                            });
-                        } catch (e) {
-                            console.warn('warmup send failed', e);
-                        }
+            // 세션 예열용 무음 버퍼 전송(초기 한 조각 손실 방지)
+            try {
+                const warmup = new Float32Array(1600); // 100ms @16kHz
+                const pcm16 = float32ToInt16(warmup);
+                sendLiveFrame(liveSessionRef.current, {
+                    data: arrayBufferToBase64(pcm16.buffer),
+                    mimeType: 'audio/pcm;rate=16000',
+                });
+            } catch (e) {
+                console.warn('warmup send failed', e);
+            }
 
-                        processor.onaudioprocess = async (e) => {
-                            const session = await sessionPromise;
-                            // sendRealtimeInput이 Live API의 올바른 메서드
-                            if (!session || typeof session.sendRealtimeInput !== 'function') {
-                                console.error('Gemini session is not ready or sendRealtimeInput is unavailable');
-                                return;
-                            }
-                            if (geminiMicDesiredRef.current) {
-                                try {
-                                    const inputData = e.inputBuffer.getChannelData(0);
-                                    const pcm16 = float32ToInt16(inputData);
-                                    const pcmBytes = new Uint8Array(pcm16.buffer.slice(0));
-                                    if (currentTurnPcmBytesRef.current + pcmBytes.byteLength <= MAX_FALLBACK_PCM_BYTES) {
-                                        currentTurnPcmChunksRef.current.push(pcmBytes);
-                                        currentTurnPcmBytesRef.current += pcmBytes.byteLength;
-                                    }
-                                    session.sendRealtimeInput({
-                                        media: {
-                                            data: arrayBufferToBase64(pcm16.buffer),
-                                            mimeType: 'audio/pcm;rate=16000'
-                                        }
-                                    });
-                                    if (status !== ConnectionStatus.CONNECTED && isCurrentAttempt()) {
-                                        setStatus(ConnectionStatus.CONNECTED);
-                                    }
-                                } catch (err) {
-                                    const issue = classifyInterviewIssue(err);
-                                    console.error('Audio send error:', issue);
-                                    setSpeechMessage(issue === 'interviewOther' ? 'speechSendFailed' : issue);
-                                    setStatus(ConnectionStatus.ERROR);
-                                }
-                            }
-                        };
-
-                        source.connect(analyserNode);
-                        analyserNode.connect(processor);
-                        processor.connect(inputCtx.destination);
-                    },
-                    onmessage: async (msg: any) => {
-                        console.log('[DEBUG] Gemini transcription message:', JSON.stringify(msg).slice(0, 500));
-                        if (!isCurrentAttempt()) return;
-
-                        const content = msg.serverContent;
-                        const interim = content?.interimInputTranscription?.text;
-                        const final = content?.inputTranscription;
-
-                        if (interim) {
-                            onTranscriptReceived(String(interim).trim(), false);
-                        }
-
-                        const turn = turnTracker.receive({
-                            text: final?.text,
-                            finished: final?.finished,
-                            generationComplete: content?.generationComplete,
-                            turnComplete: content?.turnComplete,
-                        });
-                        if (turn.transcript) onTranscriptReceived(turn.transcript, false);
-                        if (turn.commit) onTranscriptReceived(turn.commit, true);
-                        if (turn.clearAudio) clearTurnAudio();
-                        // The dedicated transcriber should emit inputTranscription.
-                        // If it does not, recover the just-finished utterance from
-                        // the bounded PCM buffer instead of silently dropping it.
-                        if (turn.recover) await recoverTurnWithGroq();
-                    },
-                    onerror: (err: unknown) => {
-                        const issue = classifyInterviewIssue(err);
-                        console.error('Transcription session error:', issue);
-                        if (isCurrentAttempt() && geminiMicDesiredRef.current) {
-                            beginFallback(issue === 'interviewOther' ? 'speechLiveError' : issue);
-                        }
-                    },
-                    onclose: (reason: unknown) => {
-                        const issue = classifyInterviewIssue(reason);
-                        console.log('Transcription session closed:', issue);
-                        if (isCurrentAttempt() && geminiMicDesiredRef.current) {
-                            beginFallback(issue === 'interviewOther' ? 'speechLiveClosed' : issue);
-                        }
+            processor.onaudioprocess = (e) => {
+                if (!geminiMicDesiredRef.current) return;
+                try {
+                    const inputData = e.inputBuffer.getChannelData(0);
+                    const pcm16 = float32ToInt16(inputData);
+                    const pcmBytes = new Uint8Array(pcm16.buffer.slice(0));
+                    if (currentTurnPcmBytesRef.current + pcmBytes.byteLength <= MAX_FALLBACK_PCM_BYTES) {
+                        currentTurnPcmChunksRef.current.push(pcmBytes);
+                        currentTurnPcmBytesRef.current += pcmBytes.byteLength;
                     }
-                },
-            });
+                    const frame: LiveFrame = {
+                        data: arrayBufferToBase64(pcm16.buffer),
+                        mimeType: 'audio/pcm;rate=16000',
+                    };
+                    if (handoffRef.current.capturing) {
+                        handoffRef.current.push(frame);
+                        return;
+                    }
+                    const active = liveSessionRef.current;
+                    if (active && !sendLiveFrame(active, frame)) {
+                        console.error('Gemini session is not ready or sendRealtimeInput is unavailable');
+                    }
+                } catch (err) {
+                    const issue = classifyInterviewIssue(err);
+                    console.error('Audio send error:', issue);
+                    setSpeechMessage(issue === 'interviewOther' ? 'speechSendFailed' : issue);
+                    setStatus(ConnectionStatus.ERROR);
+                }
+            };
 
-            sessionPromiseRef.current = sessionPromise;
-
+            source.connect(analyserNode);
+            analyserNode.connect(processor);
+            processor.connect(inputCtx.destination);
         } catch (err) {
             const issue = classifyInterviewIssue(err, 'connect');
             console.error('Transcription connection failed:', issue);
             if (isCurrentAttempt() && geminiMicDesiredRef.current) {
                 isGeminiConnectingRef.current = false;
+                if (NO_RECONNECT_ISSUES.has(issue)) {
+                    setIsMicOn(false);
+                    setStatus(ConnectionStatus.ERROR);
+                    setSpeechMessage(issue);
+                    geminiMicDesiredRef.current = false;
+                    cleanupAudio();
+                    return;
+                }
                 beginFallback(issue === 'interviewOther' ? 'speechLiveError' : issue);
             }
         }
     }, [
         beginFallback,
         cleanupAudio,
-        langInput.code,
-        onTranscriptReceived,
-        postApi,
-        recoverTurnWithGroq,
-        clearTurnAudio,
+        openLiveSession,
+        scheduleRotation,
         settings.audioInputMode,
         startOriginalRecording,
         stopSessionForSystemAudioEnded,
     ]);
+
+    /** Stops the microphone now but lets the session hand over the words it still holds. */
+    const stopMicrophoneImmediately = useCallback(() => {
+        clearRotateTimer();
+        if (processorRef.current) {
+            processorRef.current.onaudioprocess = null;
+            processorRef.current.disconnect();
+            processorRef.current = null;
+        }
+        const activeCapture = inputCaptureRef.current;
+        inputCaptureRef.current = null;
+        try {
+            activeCapture?.stop();
+        } catch {
+            // no-op
+        }
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(track => track.stop());
+            streamRef.current = null;
+        }
+        if (inputAudioContextRef.current) {
+            inputAudioContextRef.current.close().catch(() => { });
+            inputAudioContextRef.current = null;
+        }
+    }, [clearRotateTimer]);
 
     const toggleMic = useCallback(() => {
         if (status === ConnectionStatus.CONNECTED || status === ConnectionStatus.CONNECTING) {
             geminiMicDesiredRef.current = false;
             setIsMicOn(false);
             setStatus(ConnectionStatus.DISCONNECTED);
-            cleanupAudio();
+            stopMicrophoneImmediately();
             stopOriginalRecording();
             if (geminiReconnectTimeoutRef.current) {
                 window.clearTimeout(geminiReconnectTimeoutRef.current);
                 geminiReconnectTimeoutRef.current = null;
             }
+            if (fallbackActiveRef.current) {
+                cleanupAudio();
+                return;
+            }
+            const session = liveSessionRef.current;
+            liveSessionRef.current = null;
+            const previousGeneration = liveGenerationRef.current;
+            liveGenerationRef.current += 1;
+            geminiConnectIdRef.current += 1;
+            isGeminiConnectingRef.current = false;
+            rotatingRef.current = false;
+            pendingRotationRef.current = null;
+            handoffRef.current.reset();
+            turnTracker.reset();
+            clearTurnAudio();
+            const pendingText = interimRef.current;
+            interimRef.current = '';
+            flushTailFor(session, pendingText, previousGeneration);
         } else {
+            // Turning the mic back on while the previous words are still draining:
+            // settle them first so they never mix with the new turn.
+            if (tailFlushRef.current) {
+                const entry = tailFlushRef.current;
+                tailFlushRef.current = null;
+                entry.flush.cancel();
+            }
             connectToGemini();
         }
-    }, [status, cleanupAudio, connectToGemini, stopOriginalRecording]);
+    }, [status, cleanupAudio, connectToGemini, flushTailFor, stopMicrophoneImmediately, stopOriginalRecording]);
+
+    /** Hard stop: closes everything without committing pending speech. */
+    const stopMicHard = useCallback(() => {
+        geminiMicDesiredRef.current = false;
+        setIsMicOn(false);
+        setStatus(ConnectionStatus.DISCONNECTED);
+        if (geminiReconnectTimeoutRef.current) {
+            window.clearTimeout(geminiReconnectTimeoutRef.current);
+            geminiReconnectTimeoutRef.current = null;
+        }
+        cleanupAudio();
+        stopOriginalRecording();
+    }, [cleanupAudio, stopOriginalRecording]);
 
     const playPCM = useCallback(async (base64String: string): Promise<void> => {
         return new Promise(async (resolve) => {
@@ -814,6 +1157,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         isRecordingOriginal,
         connectToGemini,
         toggleMic,
+        stopMicHard,
         cleanupAudio,
         playPCM,
         stopPCM,
