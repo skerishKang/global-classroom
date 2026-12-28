@@ -22,6 +22,7 @@ const sameAsEnglish: Record<string, [string, string]> = {
     'dialogs.settingsLangUz': ['Uzbek', 'tl'],
     'dialogs.settingsManual': ['Manual', 'es'],
     'dialogs.settingsMic': ['Microphone', 'fr'],
+    'dialogs.tierAdminName': ['Admin', 'es fr de id tl uz'],
     'interviewUi.error': ['Error', 'es'],
     'header.menu': ['Services', 'fr'],
     'header.interview': ['Interview', 'de'],

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { listDriveSessions, listCourses } from '../utils/googleWorkspace';
+import { aiFetch } from '../utils/aiFetch';
 import { clearCachedAudio, getCachedAudioBase64, setCachedAudioBase64 } from '../utils/idbAudioCache';
 
 type AdminPanelModalProps = {
@@ -36,7 +37,7 @@ export default function AdminPanelModal({
   };
 
   const postApi = async <T,>(path: string, payload: unknown): Promise<T> => {
-    const res = await fetch(`/api/${path}`, {
+    const res = await aiFetch(`/api/${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

@@ -45,6 +45,7 @@ import ExportResultSurface from './components/ExportResultSurface';
 import VisionNotificationModal from './components/VisionNotificationModal';
 import SummaryModal, { type SummaryModalStatus } from './components/SummaryModal';
 import { apiUsageLimit } from './utils/speechIssue';
+import { hasAnyApiKey } from './utils/apiKey';
 import { summaryConversationKey } from './utils/summaryFormat';
 import { useSessionMetadata } from './hooks/useSessionMetadata';
 import AppHeader from './components/AppHeader';
@@ -58,6 +59,7 @@ import LiveSharingModal from './components/LiveSharingModal';
 
 
 import { useAuth } from './hooks/useAuth';
+import { useMembership } from './hooks/useMembership';
 import { useConversationHistory, type MergeUndo } from './hooks/useConversationHistory';
 import { useGeminiLive } from './hooks/useGeminiLive';
 import { useInterviewLive, type LiveTranslationUpdate } from './hooks/useInterviewLive';
@@ -156,6 +158,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     connectGoogle,
     handleLogout,
   } = useAuth(() => enqueueToast(t.dialogs.googlePreparing, 'info'));
+  const { membership, refreshIfStale, refreshNow } = useMembership({ authReady: isAuthReady, user });
 
   const { toasts, enqueueToast, dismissToast } = useToast();
 
@@ -286,6 +289,35 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   const t = TRANSLATIONS[uiLangCode] || TRANSLATIONS['ko'];
   // The refused-key notice is shown once per burst of failing requests.
   const keyNoticeRef = useRef('');
+  const blockedNoticeRef = useRef('');
+  const settingsFocusRef = useRef(0);
+  const [settingsFocusRequest, setSettingsFocusRequest] = useState(0);
+
+  /** What the tier gate would refuse right now (only when the gate is on). */
+  const gateBlockedReason = (): 'login' | 'ownkey' | null => {
+    if (!membership.gate) return null;
+    if (!membership.signedIn) return 'login';
+    if (membership.access === 'own_key') {
+      const hasKey = hasAnyApiKey(settings);
+      if (!hasKey) return 'ownkey';
+    }
+    return null;
+  };
+
+  const showBlockedNotice = (reason: 'login' | 'ownkey' | 'tiercheck') => {
+    const text = reason === 'login' ? t.dialogs.tierLoginRequired
+      : reason === 'ownkey' ? t.dialogs.tierOwnKeyRequired : t.dialogs.tierCheckFailed;
+    refreshNow();
+    if (blockedNoticeRef.current === reason) return;
+    blockedNoticeRef.current = reason;
+    const action = reason === 'login'
+      ? { label: t.loginModalTitle, onClick: () => startLogin() }
+      : reason === 'ownkey'
+        ? { label: t.dialogs.settingsOpen, onClick: () => { settingsFocusRef.current += 1; setSettingsFocusRequest(settingsFocusRef.current); setIsSettingsModalOpen(true); } }
+        : undefined;
+    enqueueToast(text, 'warning', 6000, action);
+    window.setTimeout(() => { if (blockedNoticeRef.current === reason) blockedNoticeRef.current = ''; }, 6000);
+  };
 
   // --- Custom Service: Translation & API ---
   const {
@@ -308,6 +340,10 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
         keyNoticeRef.current = t.screen.speechUserKeyRejected;
         enqueueToast(t.screen.speechUserKeyRejected, 'warning', 6000);
         window.setTimeout(() => { keyNoticeRef.current = ''; }, 6000);
+        return;
+      }
+      if (limit === 'login' || limit === 'ownkey' || limit === 'tiercheck') {
+        showBlockedNotice(limit);
         return;
       }
       enqueueToast(limit === 'trial' ? t.screen.speechTranslationTrialLimit : t.screen.speechUsageLimit, 'warning', 6000);
@@ -492,6 +528,8 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   } = useStorage({ t, accessToken, setHistory, setCurrentSessionId, enqueueToast });
 
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  // Every way of opening the settings window asks the gate again when stale.
+  useEffect(() => { if (isSettingsModalOpen) refreshIfStale(); }, [isSettingsModalOpen, refreshIfStale]);
   const [isNotificationMenuOpen, setIsNotificationMenuOpen] = useState(false);
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
   const [isLiveModalOpen, setIsLiveModalOpen] = useState(false);
@@ -842,6 +880,10 @@ setHistory((prev) => [...prev, newItem]);
           : ConnectionStatus.DISCONNECTED;
 
   const toggleInterviewMic = useCallback(() => {
+    if (interviewLiveStatus !== 'live' && interviewLiveStatus !== 'connecting') {
+      const blocked = gateBlockedReason();
+      if (blocked) { showBlockedNotice(blocked); return; }
+    }
     if (interviewLiveStatus === 'live' || interviewLiveStatus === 'connecting') {
       stopInterviewLive();
       // Mic stop invalidates every pending utterance: outstanding translation
@@ -878,9 +920,33 @@ setHistory((prev) => [...prev, newItem]);
   const effectiveAnalyser = interviewMode ? null : analyser;
   const effectiveToggleMic = interviewMode ? toggleInterviewMic : toggleMic;
   const effectiveConnect = interviewMode ? toggleInterviewMic : connectToGemini;
-  const effectiveErrorMessage = interviewMode
-    ? (interviewLiveError ? t.dialogs[interviewLiveError] : '')
-    : errorMessage;
+  const gatedToggleMic = useCallback(() => {
+    if (!effectiveIsMicOn) {
+      const blocked = gateBlockedReason();
+      if (blocked) { showBlockedNotice(blocked); return; }
+    }
+    effectiveToggleMic();
+  }, [effectiveIsMicOn, effectiveToggleMic, membership, settings, t]);
+  const gatedConnect = useCallback(() => {
+    const blocked = gateBlockedReason();
+    if (blocked) { showBlockedNotice(blocked); return; }
+    void effectiveConnect();
+  }, [effectiveConnect, membership, settings, t]);
+  const gatedCamera = useCallback((open: boolean) => {
+    if (open) {
+      const blocked = gateBlockedReason();
+      if (blocked) { showBlockedNotice(blocked); return; }
+    }
+    setIsCameraOpen(open);
+  }, [membership, settings, t]);
+  const issueText = (issue: InterviewIssue | ''): string => {
+    if (!issue) return '';
+    if (issue === 'interviewLoginRequired') return t.dialogs.tierLoginRequired;
+    if (issue === 'interviewOwnKeyRequired') return t.dialogs.tierOwnKeyRequired;
+    if (issue === 'interviewMemberCheckFailed') return t.dialogs.tierCheckFailed;
+    return t.dialogs[issue];
+  };
+  const effectiveErrorMessage = interviewMode ? issueText(interviewLiveError) : errorMessage;
 
   const handleInterviewTextSubmit = useCallback((text: string, kind: 'text' | 'image' = 'text') => {
     const normalized = text.trim();
@@ -1161,7 +1227,10 @@ setHistory((prev) => [...prev, newItem]);
         if (summarySeqRef.current !== seq) return;
         const limit = apiUsageLimit(e);
         const errorMessage = limit === 'trial' ? t.dialogs.interviewTrialLimit
-          : limit === 'rate' ? t.screen.speechUsageLimit : '';
+          : limit === 'rate' ? t.screen.speechUsageLimit
+            : limit === 'login' ? t.dialogs.tierLoginRequired
+              : limit === 'ownkey' ? t.dialogs.tierOwnKeyRequired
+                : limit === 'tiercheck' ? t.dialogs.tierCheckFailed : '';
         setSummaryView((prev) => (prev && prev.key === key
           ? { key, status: 'error', text: '', errorMessage }
           : prev));
@@ -1188,6 +1257,7 @@ setHistory((prev) => [...prev, newItem]);
 
   const handleOpenSettingsAction = () => {
     setIsProfileMenuOpen(false);
+    refreshIfStale();
     setIsSettingsModalOpen(true);
   };
 
@@ -1353,7 +1423,7 @@ setHistory((prev) => [...prev, newItem]);
         t={interviewMode && interviewLiveError ? { ...t, connectionError: t.interviewUi.error } : t}
         status={effectiveStatus}
         errorMessage={effectiveErrorMessage}
-        connectToGemini={effectiveConnect}
+        connectToGemini={gatedConnect}
         currentTurnTranslation={interviewMode ? interviewLivePreview : ''}
         interviewMode={interviewMode}
         editingItemId={editingItemId}
@@ -1393,10 +1463,10 @@ setHistory((prev) => [...prev, newItem]);
         setIsScrollLocked={setIsScrollLocked}
         interviewMode={interviewMode}
         status={effectiveStatus}
-        toggleMic={effectiveToggleMic}
+        toggleMic={gatedToggleMic}
         playAll={playAll}
         stopTTS={stopTTS}
-        setIsCameraOpen={setIsCameraOpen}
+        setIsCameraOpen={gatedCamera}
         onOpenInterviewImage={() => setIsInterviewImageOpen(true)}
         t={t}
         micRestricted={micRestricted}
@@ -1424,7 +1494,11 @@ setHistory((prev) => [...prev, newItem]);
         isOpen={interviewMode && isInterviewImageOpen}
         onClose={() => setIsInterviewImageOpen(false)}
         onImage={async (blob) => { await handleVisionCaptured({ blob }); }}
-        onCamera={() => setIsCameraOpen(true)}
+        onCamera={() => {
+          const blocked = gateBlockedReason();
+          if (blocked) { showBlockedNotice(blocked); return; }
+          setIsCameraOpen(true);
+        }}
         uiLangCode={uiLangCode}
       />
 
@@ -1494,6 +1568,9 @@ setHistory((prev) => [...prev, newItem]);
       <SettingsModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
+        membership={membership}
+        focusKeyRequest={settingsFocusRequest}
+        onFocusKeyHandled={() => setSettingsFocusRequest(0)}
         settings={settings}
         setSettings={setSettings}
         t={t}

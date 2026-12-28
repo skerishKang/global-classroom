@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import type { Membership } from '../hooks/useMembership';
 import { AppSettings, AudioInputMode, TranslationMap } from '../types';
 import { TRANSLATION_MODELS, DEFAULT_TRANSLATION_MODEL, SUPPORTED_LANGUAGES } from '../constants';
 import { MIN_INTERVIEW_TARGETS } from '../utils/interviewLanguageRouting';
 import { isSystemAudioInputSupported } from '../utils/inputSource';
-import { getClassApiKey, setClassApiKey, trialRemaining } from '../utils/apiKey';
+import { getClassApiKey, setClassApiKey, trialRemaining, trialServerRemaining } from '../utils/apiKey';
 import FeedbackForm from './FeedbackForm';
 
 interface SettingsModalProps {
@@ -24,6 +25,12 @@ interface SettingsModalProps {
     /** The signed-in member's own account number, or '' when signed out. */
     accountId?: string;
     startLogin?: () => void;
+    /** Member gate state; absent or gate false shows no plan line. */
+    membership?: Membership;
+    /** Increases when something asks the personal key field to take focus. */
+    focusKeyRequest?: number;
+    /** Called once the focus request has been used, so a normal open does not refocus. */
+    onFocusKeyHandled?: () => void;
 }
 
 const AccountNumberRow: React.FC<{ accountId: string; t: TranslationMap }> = ({ accountId, t }) => {
@@ -70,8 +77,22 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     onAnswerAutoExpandChange,
     accountId = '',
     startLogin,
+    membership,
+    focusKeyRequest = 0,
+    onFocusKeyHandled,
 }) => {
     if (!isOpen) return null;
+    // Runs only while the dialog is open, with the other hooks below it.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    useEffect(() => {
+        if (!focusKeyRequest) return;
+        const input = document.querySelector('#user-api-key') as HTMLInputElement | null;
+        if (input) {
+            input.scrollIntoView({ block: 'center' });
+            input.focus();
+        }
+        onFocusKeyHandled?.();
+    }, [focusKeyRequest]);
 
     const currentModel = settings.translationModel || DEFAULT_TRANSLATION_MODEL;
     const modelLabel = (model: typeof TRANSLATION_MODELS[number]) =>
@@ -113,6 +134,19 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const [classApiKeyDraft, setClassApiKeyDraft] = useState(() => getClassApiKey());
     const trialLeft = trialRemaining();
     const trialInUse = !((settings.userApiKey || '').trim() || classApiKeyDraft.trim());
+    const serverTrial = trialServerRemaining();
+    const hasOwnKey = Boolean((settings.userApiKey || '').trim() || classApiKeyDraft.trim());
+    const tierName = membership?.tier === 'admin'
+        ? t.dialogs.tierAdminName
+        : membership?.tier
+            ? membership.tier.charAt(0).toUpperCase() + membership.tier.slice(1)
+            : null;
+    const showTierRow = Boolean(membership?.gate && membership.signedIn);
+    const tierLine = membership?.gate && membership.signedIn
+        ? membership.access === 'shared' ? t.dialogs.settingsTierShared
+            : membership.access === 'own_key' ? (hasOwnKey ? t.dialogs.settingsTierOwnKeyWithKey : t.dialogs.settingsTierOwnKeyNoKey)
+                : t.dialogs.settingsTierUnknown
+        : '';
 
     const closeConfirm = () => setConfirmState(prev => ({ ...prev, open: false }));
 
@@ -140,6 +174,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="min-h-0 p-4 sm:p-6 space-y-6 overflow-y-auto">
                     {accountId && <AccountNumberRow accountId={accountId} t={t} />}
+
+                    {showTierRow && (
+                        <div data-testid="membership-row" className="space-y-1">
+                            <div className="text-sm font-bold text-gray-800">{t.dialogs.settingsTierLabel}</div>
+                            {tierName && <div data-testid="membership-tier" className="text-xs font-bold text-indigo-700">{tierName}</div>}
+                            <p data-testid="membership-line" className="text-xs text-gray-600 leading-relaxed">{tierLine}</p>
+                        </div>
+                    )}
 
                     {interviewMode && onInterviewGlossaryChange && (
                         <div className="space-y-2">
@@ -526,7 +568,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             </p>
                         </div>
 
-                        {trialInUse && (
+                        {trialInUse && !membership?.gate && serverTrial !== null && (
                             <div className="pt-2">
                                 <p className="text-xs text-gray-600 leading-relaxed">
                                     {t.dialogs.settingsTrial.replace('{count}', String(trialLeft))}

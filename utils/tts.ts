@@ -1,4 +1,5 @@
 import { base64ToUint8Array, arrayBufferToBase64 } from './audioUtils';
+import { aiFetch } from './aiFetch';
 import { buildAiHeaders, bumpTrialCount, isTrialCall, rememberTrialRemaining } from './apiKey';
 
 const MAX_TTS_CHARS = 200;
@@ -85,7 +86,7 @@ export const generateTtsBase64 = async (
             if (isTrialCall({ userApiKey })) {
                 bumpTrialCount();
             }
-            const res = await fetch('/api/tts', {
+            const res = await aiFetch('/api/tts', {
                 method: 'POST',
                 headers,
                 body: JSON.stringify({ text: chunk, voiceName, model }),

@@ -9,7 +9,7 @@ export function displayTranslation(text: string, t: TranslationMap): string {
     return text === TRANSLATION_ERROR ? t.screen.speechTranslationError : text;
 }
 
-export type UsageLimit = 'trial' | 'rate' | 'key';
+export type UsageLimit = 'trial' | 'rate' | 'key' | 'login' | 'ownkey' | 'tiercheck';
 
 export function apiUsageLimit(error: unknown): UsageLimit | undefined {
     const code = (error as { code?: unknown } | null)?.code;
@@ -17,6 +17,9 @@ export function apiUsageLimit(error: unknown): UsageLimit | undefined {
     // e.g. a 429 with zero remaining and an unreadable body.
     const issue = classifyInterviewIssue(error);
     if (code === 'user_key_rejected' || issue === 'interviewKeyRejected') return 'key';
+    if (code === 'login_required' || issue === 'interviewLoginRequired') return 'login';
+    if (code === 'own_key_required' || issue === 'interviewOwnKeyRequired') return 'ownkey';
+    if (code === 'member_check_failed' || issue === 'interviewMemberCheckFailed') return 'tiercheck';
     if (code === 'trial_exhausted' || issue === 'interviewTrialLimit') return 'trial';
     if (code === 'rate_limited' || issue === 'interviewLimit') return 'rate';
 }
@@ -32,11 +35,14 @@ export function apiRequestError(
     }
     const { status, headers } = response;
     const data = body as { code?: unknown; detail?: unknown } | null;
-    let code: 'trial_exhausted' | 'rate_limited' | 'user_key_rejected' | undefined;
+    let code: 'trial_exhausted' | 'rate_limited' | 'user_key_rejected' | 'login_required' | 'own_key_required' | 'member_check_failed' | undefined;
     // The last successful trial request can also have zero remaining.
     if (data?.code === 'user_key_rejected') {
         // The server already decided this is the caller's own refused key.
         code = 'user_key_rejected';
+    } else if (data?.code === 'login_required' || data?.code === 'own_key_required' || data?.code === 'member_check_failed') {
+        // The member tier gate refused this request.
+        code = data.code as 'login_required' | 'own_key_required' | 'member_check_failed';
     } else if (data?.code === 'trial_exhausted' || (status === 429 && headers?.get('x-trial-remaining') === '0')) {
         code = 'trial_exhausted';
     } else if (status === 429 || data?.code === 'rate_limited' || data?.code === 'RESOURCE_EXHAUSTED'

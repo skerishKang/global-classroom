@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import { arrayBufferToBase64 } from '../utils/audioUtils';
+import { aiFetch } from '../utils/aiFetch';
 import { startInterviewAudioCapture, type InterviewAudioCapture } from '../utils/interviewAudioCapture';
 import type { AudioInputMode } from '../types';
 import { captureAudioInput, type CapturedAudioInput } from '../utils/inputSource';
@@ -125,7 +126,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 async function fetchLiveToken(model: string, headers: Record<string, string>) {
-  const response = await fetch('/api/live-token', {
+  const response = await aiFetch('/api/live-token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ model }),
@@ -451,7 +452,7 @@ export function useInterviewLive({
 
   const postGroqTranscribe = useCallback(async (blob: Blob) => {
     const audioDataUrl = await blobToDataUrl(blob);
-    const response = await fetch('/api/transcribe', {
+    const response = await aiFetch('/api/transcribe', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...buildAiHeaders(apiKeySettingsRef.current) },
       body: JSON.stringify({ audioDataUrl, language: 'auto' }),

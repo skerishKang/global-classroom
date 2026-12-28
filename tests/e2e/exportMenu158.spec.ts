@@ -19,6 +19,8 @@ async function openPage(page: Page, session: 'guest' | 'member' | 'connected', p
         if (pathname === '/api/detect-language') return route.fulfill({ json: { code: 'ko' } });
         if (pathname === '/api/translate') return route.fulfill({ json: { translated: 'A short note.' } });
         if (pathname === '/api/session-metadata') return route.fulfill({ json: { title: '메모', summary: '수업' } });
+        // The member gate is off: the server has no such route.
+        if (pathname === '/api/membership') return route.fulfill({ status: 404, json: { error: 'not_found' } });
         if (pathname.startsWith('/auth/') || pathname.startsWith('/api/')) {
             attempts.push(pathname);
             return route.abort();

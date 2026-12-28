@@ -4,9 +4,12 @@ import LanguageChoice from './LanguageChoice';
 import ServiceNav from './ServiceNav';
 import ServiceBrand from './ServiceBrand';
 import { transcribeRequestIssue, useTranscribeRecorder, type TranscribeIssue } from '../hooks/useTranscribeRecorder';
-import { fetchPadiemUser } from '../utils/padiemSession';
+import { fetchPadiemUser, toAppUser } from '../utils/padiemSession';
+import { padiemLoginUrl } from '../utils/padiemSession';
 import { resolveApiKey, userKeyOnlyHeaders } from '../utils/apiKey';
 import { loadSettings } from '../utils/settingsStorage';
+import { useMembership } from '../hooks/useMembership';
+import { aiFetch } from '../utils/aiFetch';
 
 type TranscriptLine = { speaker: string; text: string; start: number | null; end: number | null };
 type ApiWord = TranscriptLine;
@@ -94,6 +97,15 @@ export default function TranscribePage() {
   // else sends a personal or class key from this browser's settings when they
   // have one, read fresh for every request.
   const live = useTranscribeRecorder(account, { sendUserKey: !isAdmin });
+  const [auth, setAuth] = useState<{ ready: boolean; user: ReturnType<typeof toAppUser> | null }>({ ready: false, user: null });
+  useEffect(() => {
+    let cancelled = false;
+    fetchPadiemUser()
+      .then((result) => { if (!cancelled) setAuth({ ready: true, user: result.status === 'signed-in' ? toAppUser(result.user) : null }); })
+      .catch(() => { if (!cancelled) setAuth({ ready: true, user: null }); });
+    return () => { cancelled = true; };
+  }, []);
+  const { membership, refreshNow } = useMembership({ authReady: auth.ready, user: auth.user });
   const [tab, setTab] = useState<'live' | 'file'>('file');
   const [file, setFile] = useState<File | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -124,6 +136,9 @@ export default function TranscribePage() {
     limit: t.screen.dictLimit,
     access: t.screen.dictAccess,
     keyRejected: t.screen.dictKeyRejected,
+    login: t.screen.dictLoginRequired,
+    ownKey: t.screen.dictOwnKeyRequired,
+    memberCheckFailed: t.screen.dictMemberCheckFailed,
     timeout: t.screen.dictTimeout,
     busy: t.screen.dictBusy,
     unavailable: t.screen.dictUnavailable,
@@ -218,6 +233,15 @@ export default function TranscribePage() {
       ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
       : 'border-indigo-100 bg-indigo-50 text-indigo-700';
 
+  /** The tier gate would refuse a transcription right now. */
+  function gateProblem(): 'login' | 'ownKey' | null {
+    if (!membership.gate) return null;
+    if (!membership.signedIn) return 'login';
+    const hasKey = !isAdmin && resolveApiKey(loadSettings()) !== '';
+    if (membership.access === 'own_key' && !hasKey) return 'ownKey';
+    return null;
+  }
+
   function pickFile(candidate: File | null) {
     if (processing || !candidate) return;
     const problem = fileProblem(candidate);
@@ -259,7 +283,7 @@ export default function TranscribePage() {
     localStorage.setItem(counterKey(account), String(updated));
     setAttempts(updated);
     try {
-      const response = await fetch('/api/transcribe-file', { method: 'POST', headers: keyHeaders, body: form });
+      const response = await aiFetch('/api/transcribe-file', { method: 'POST', headers: keyHeaders, body: form });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         setRequestFailed(true);
@@ -375,7 +399,13 @@ export default function TranscribePage() {
           {tab === 'live' ? (
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => live.status === 'idle' ? void live.start() : live.stop()}
+                <button type="button" onClick={() => {
+                  if (live.status === 'idle') {
+                    const blocked = gateProblem();
+                    if (blocked) { refreshNow(); setError(blocked); return; }
+                  }
+                  if (live.status === 'idle') void live.start(); else live.stop();
+                }}
                   disabled={live.status === 'connecting' || !accountUsable}
                   className={primaryButtonClass}>
                   {live.status === 'recording' || live.status === 'error' ? t.screen.dictStop : live.status === 'connecting' ? `${t.screen.dictConnecting}…` : t.screen.dictStart}
@@ -413,7 +443,11 @@ export default function TranscribePage() {
                 </div>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-3">
-                <button type="button" disabled={!file || processing || !accountUsable} onClick={() => file && void transcribeFile(file)}
+                <button type="button" disabled={!file || processing || !accountUsable} onClick={() => {
+                  const blocked = gateProblem();
+                  if (blocked) { refreshNow(); setError(blocked); return; }
+                  if (file) void transcribeFile(file);
+                }}
                   className={primaryButtonClass}>
                   {t.screen.dictStart}
                 </button>
@@ -434,7 +468,17 @@ export default function TranscribePage() {
           {!showAdmin && !accountsLoading && !accountUsable && (
             <p role="status" className="mt-3 break-keep text-sm text-amber-700">{t.screen.dictUnavailable}</p>
           )}
-          {error && <p role="alert" className="mt-3 break-keep text-sm font-medium text-red-700">{issueText[error]}</p>}
+          {error && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <p role="alert" className="break-keep text-sm font-medium text-red-700">{issueText[error]}</p>
+              {error === 'login' && (
+                <a href={padiemLoginUrl('/transcribe')}
+                  className="inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-full bg-indigo-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-indigo-700">
+                  {t.loginModalTitle}
+                </a>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="mt-5 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
