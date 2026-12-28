@@ -43,7 +43,7 @@ function main(): void {
     store: getStore({ name: FEEDBACK_STORE }),
     secret: config.feedbackSecret,
   });
-  const memberTier = createMemberTier({ key: config.tierKey });
+  const memberTier = createMemberTier({ key: config.tierKey, log: (line) => console.error(line) });
   const tierGate = createTierGate({
     enabled: config.tierGate,
     tierOf: (account, clientHost) => memberTier.lookup(account, clientHost),

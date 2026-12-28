@@ -104,7 +104,10 @@ export function createMemberTier(options: MemberTierOptions = {}): MemberTierRea
     async lookup(account, clientHost) {
       // Only the two public addresses of this product get a real lookup.
       if (!TIER_HOSTS.includes(clientHost)) return 'free';
-      if (key.length < KEY_MIN_LENGTH) return null;
+      if (key.length < KEY_MIN_LENGTH) {
+        reportFailure('no_key');
+        return null;
+      }
 
       const at = now();
       const cached = fresh.get(account);

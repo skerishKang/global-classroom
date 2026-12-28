@@ -49,6 +49,9 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
  * is still sending resets it, and the caller then loses the answer (a 429 arrived as a 502).
  */
 function discardBody(req: IncomingMessage): Promise<void> {
+  // The caller may already be gone (for example while the tier lookup ran):
+  // 'close' will not fire again, so do not wait for it.
+  if (req.destroyed || req.readableEnded) return Promise.resolve();
   return new Promise((resolve) => {
     let size = 0;
     req.on('data', (chunk: Buffer) => {

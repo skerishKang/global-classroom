@@ -25,7 +25,7 @@ export interface TierGate {
   applies(path: string): boolean;
   /** null = allowed, otherwise the refusal to send. */
   refuse(client: SignedClient, hasUserKey: boolean): Promise<TierRefusal | null>;
-  membership(client: SignedClient, hasUserKey: boolean): Promise<Record<string, unknown>>;
+  membership(client: SignedClient): Promise<Record<string, unknown>>;
 }
 
 const GATED = new Set<string>(TIER_ROUTES);
@@ -80,16 +80,26 @@ export function createTierGate(options: {
     enabled,
     applies,
     refuse: decide,
-    async membership(client, hasUserKey) {
+    async membership(client) {
       if (!enabled) return { gate: false };
+      const signedOut = { gate: true, signedIn: false, access: 'unknown', tier: null };
+
+      // A persona is only signed in while its key is alive; a revoked key is the
+      // same as no session at all.
       const personaKid = personaOf(client.role);
-      let tier: string | null = null;
-      if (personaKid) tier = 'max';
-      else if (client.role === 'admin') tier = 'admin';
-      else if (client.subject) tier = await options.tierOf(client.subject, client.clientHost);
-      const byTier = tier === 'admin' || tier === 'max' || tier === 'plus' || tier === 'pro';
-      const access = byTier ? 'shared' : hasUserKey ? 'own_key' : 'unknown';
-      return { gate: true, signedIn: Boolean(client.subject), access, tier };
+      if (personaKid) {
+        if (!client.subject || !options.personaActive(personaKid, client.subject)) return signedOut;
+        return { gate: true, signedIn: true, access: 'shared', tier: 'max' };
+      }
+      if (!client.subject) return signedOut;
+      // A persona account without its role cannot be confirmed; the tier is not asked.
+      if (client.subject.startsWith(PERSONA_ACCOUNT_PREFIX)) return signedOut;
+      if (client.role === 'admin') return { gate: true, signedIn: true, access: 'shared', tier: 'admin' };
+
+      const tier = await options.tierOf(client.subject, client.clientHost);
+      if (tier === null) return { gate: true, signedIn: true, access: 'unknown', tier: null };
+      // access follows the tier only; a personal key never changes this answer.
+      return { gate: true, signedIn: true, access: tier === 'free' ? 'own_key' : 'shared', tier };
     },
   };
 }
@@ -98,14 +108,12 @@ export function createTierGate(options: {
 export function createMembershipEndpoint(gate: TierGate): Endpoint {
   return {
     async run(request) {
-      const hasUserKey = typeof request.headers['x-user-api-key'] === 'string'
-        && request.headers['x-user-api-key'].trim() !== '';
       const payload = await gate.membership({
         clientIp: request.headers['x-nf-client-connection-ip'] ?? '',
         clientHost: request.clientHost,
         ...(request.subject ? { subject: request.subject } : {}),
         ...(request.role ? { role: request.role } : {}),
-      }, hasUserKey);
+      });
       return {
         status: 200,
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },

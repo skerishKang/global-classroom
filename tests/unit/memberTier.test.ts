@@ -373,23 +373,40 @@ describe('the tier gate order', () => {
       .toMatchObject({ status: 401, code: 'login_required' });
   });
 
-  test('membership answers the gate state', async () => {
+  test('membership answers from the tier only (a personal key changes nothing)', async () => {
     const off = createTierGate({ enabled: false, tierOf, personaActive: () => true });
-    expect(await off.membership({ clientIp: '', clientHost: 'classroom.padiem.net' }, false)).toEqual({ gate: false });
+    expect(await off.membership({ clientIp: '', clientHost: 'classroom.padiem.net' })).toEqual({ gate: false });
 
     const on = gate();
-    expect(await on.membership({ clientIp: '', clientHost: 'classroom.padiem.net' }, false))
-      .toEqual({ gate: true, signedIn: false, access: 'unknown', tier: null });
-    expect(await on.membership({ clientIp: '', clientHost: 'classroom.padiem.net', subject: 'sub_free1' }, false))
-      .toEqual({ gate: true, signedIn: true, access: 'unknown', tier: 'free' });
-    expect(await on.membership({ clientIp: '', clientHost: 'classroom.padiem.net', subject: 'sub_plus1' }, false))
+    const base = { clientIp: '', clientHost: 'classroom.padiem.net' };
+    expect(await on.membership(base)).toEqual({ gate: true, signedIn: false, access: 'unknown', tier: null });
+    expect(await on.membership({ ...base, subject: 'sub_free1' }))
+      .toEqual({ gate: true, signedIn: true, access: 'own_key', tier: 'free' });
+    expect(await on.membership({ ...base, subject: 'sub_plus1' }))
       .toEqual({ gate: true, signedIn: true, access: 'shared', tier: 'plus' });
-    expect(await on.membership({ clientIp: '', clientHost: 'classroom.padiem.net', subject: 'sub_admin1', role: 'admin' }, false))
-      .toEqual({ gate: true, signedIn: true, access: 'shared', tier: 'admin' });
-    expect(await on.membership({ clientIp: '', clientHost: 'classroom.padiem.net', subject: personaSub, role: `persona:${personaKid}` }, false))
+    expect(await on.membership({ ...base, subject: 'sub_max1' }))
       .toEqual({ gate: true, signedIn: true, access: 'shared', tier: 'max' });
-    expect(await on.membership({ clientIp: '', clientHost: 'classroom.padiem.net' }, true))
-      .toEqual({ gate: true, signedIn: false, access: 'own_key', tier: null });
+    expect(await on.membership({ ...base, subject: 'sub_admin1', role: 'admin' }))
+      .toEqual({ gate: true, signedIn: true, access: 'shared', tier: 'admin' });
+    expect(await on.membership({ ...base, subject: personaSub, role: `persona:${personaKid}` }))
+      .toEqual({ gate: true, signedIn: true, access: 'shared', tier: 'max' });
+    // Unknown tier.
+    expect(await on.membership({ ...base, subject: 'sub_other' }))
+      .toEqual({ gate: true, signedIn: true, access: 'unknown', tier: null });
+  });
+
+  test('a revoked persona and a persona account without a role are answered as signed out', async () => {
+    const on = gate();
+    const base = { clientIp: '', clientHost: 'classroom.padiem.net' };
+    activePersona = false;
+    expect(await on.membership({ ...base, subject: personaSub, role: `persona:${personaKid}` }))
+      .toEqual({ gate: true, signedIn: false, access: 'unknown', tier: null });
+    activePersona = true;
+
+    tierOf.mockClear();
+    expect(await on.membership({ ...base, subject: personaSub }))
+      .toEqual({ gate: true, signedIn: false, access: 'unknown', tier: null });
+    expect(tierOf).not.toHaveBeenCalled();
   });
 });
 
@@ -508,11 +525,22 @@ describe('Pages proxy to API server with the gate on', () => {
   test('membership reports the caller state on the connected path', async () => {
     await start(true);
     expect(await (await send('/api/membership', { cookie: await sessionCookie({ sub: 'sub_free1' }) })).json())
-      .toMatchObject({ gate: true, signedIn: true, tier: 'free', access: 'unknown' });
+      .toEqual({ gate: true, signedIn: true, tier: 'free', access: 'own_key' });
+    // A personal key on a free account does not change the answer.
+    expect(await (await send('/api/membership', { cookie: await sessionCookie({ sub: 'sub_free1' }), 'x-user-api-key': '«FREEPI_SECRET:SECRET_836»' })).json())
+      .toEqual({ gate: true, signedIn: true, tier: 'free', access: 'own_key' });
     expect(await (await send('/api/membership', { cookie: await sessionCookie({ sub: 'sub_plus1' }) })).json())
-      .toMatchObject({ gate: true, signedIn: true, tier: 'plus', access: 'shared' });
+      .toEqual({ gate: true, signedIn: true, tier: 'plus', access: 'shared' });
     expect(await (await send('/api/membership', { cookie: await sessionCookie({ sub: personaSub, persona: personaKid }) })).json())
-      .toMatchObject({ gate: true, signedIn: true, tier: 'max' });
+      .toEqual({ gate: true, signedIn: true, tier: 'max', access: 'shared' });
+    // Revoked persona looks exactly like a guest.
+    activePersona = false;
+    expect(await (await send('/api/membership', { cookie: await sessionCookie({ sub: personaSub, persona: personaKid }) })).json())
+      .toEqual({ gate: true, signedIn: false, tier: null, access: 'unknown' });
+    activePersona = true;
+    // A guest with a key still has no tier: signed out.
+    expect(await (await send('/api/membership', { 'x-user-api-key': '«FREEPI_SECRET:SECRET_836»' })).json())
+      .toEqual({ gate: true, signedIn: false, tier: null, access: 'unknown' });
   });
 
   test('the gate runs before the per-minute window: refused calls do not use it up', async () => {
