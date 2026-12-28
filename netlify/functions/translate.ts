@@ -28,21 +28,33 @@ type GroqRoute = {
   reasoningEffort: 'low' | 'none';
 };
 
-// Speed-first order for interview translation.
-// Free-plan limits are model-specific, so exhausting one model can fall through to the next.
+// Automatic translation order: strong multilingual quality first, then the two
+// OpenAI-compatible routes. Free-plan limits are model-specific, so exhausting
+// one model can fall through to the next.
 export const GROQ_MODELS: GroqRoute[] = [
-  { id: 'openai/gpt-oss-20b', reasoningEffort: 'low' },   // ~1000 t/s, production
-  { id: 'openai/gpt-oss-120b', reasoningEffort: 'low' },  // ~500 t/s, production
   { id: 'qwen/qwen3.8-27b', reasoningEffort: 'none' },     // ~450+ t/s, strong multilingual
+  { id: 'openai/gpt-oss-120b', reasoningEffort: 'low' },  // ~500 t/s, production
+  { id: 'openai/gpt-oss-20b', reasoningEffort: 'low' },   // ~1000 t/s, production
 ];
 
 // Google-family fallbacks after Groq, in the owner-approved order.
-// Owner instruction (2026-10-12): the pool is the three Groq routes plus these
-// two Gemini Flash-Lite fallbacks; the Gemma 4 entries were removed from it.
+// The pool is the three Groq routes plus these two Gemini Flash-Lite fallbacks.
 export const GOOGLE_MODELS = [
-  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
 ];
+
+// These target languages read better with the 120B model first. The names are
+// the exact `to` values the screen sends (SUPPORTED_LANGUAGES), written here so
+// the server never imports screen code.
+export const GROQ_120B_FIRST_TARGETS: readonly string[] = [
+  'Tagalog',
+  'Монгол (Mongolian)',
+  'Русский',
+  'हिन्दी (Hindi)',
+];
+
+const GROQ_120B_FIRST_ORDER = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 
 /**
  * Run one provider attempt inside a hard wall-clock bound and report what
@@ -122,10 +134,16 @@ const translationPrompt = (
         .join('\n')}`
     : '';
 
+  // Korean output is written in polite speech; every other target keeps the
+  // prompt exactly as it was.
+  const koreanLine = /Korean|한국어/i.test(to)
+    ? '\nWhen the target language is Korean, write in polite form (합니다/해요). Do not use the plain "~한다/~했다" style or "나는". If the source is only a heading or a single word, do not force it into a sentence.'
+    : '';
+
   return `Translate the following text from ${from} to ${to}.
 Preserve the speaker's meaning, technical terminology, numbers, product names, uncertainty, sentence boundaries, paragraph breaks, and list structure as closely as the target language allows.
 Do not summarize, combine separate ideas, omit repetitions, or rewrite the speaker's argument.
-Apply the preferred terminology exactly when the matching source term occurs.
+Apply the preferred terminology exactly when the matching source term occurs.${koreanLine}
 Output ONLY the translated text, with no explanation or quotation marks.${glossaryBlock}
 
 Text:
@@ -210,13 +228,38 @@ export const handler = async (event: any) => {
   let googleFailures = 0;
   let googleKeyRejections = 0;
 
-  const succeed = (translated: string, provider: TranslationProvider, model: string) => {
+  // An answer that only repeats the source is not a translation. It is skipped
+  // once per request so the next model can answer; if every later model fails,
+  // that first answer is still returned instead of an error.
+  const flatOriginal = text.replace(/\s+/g, ' ').trim();
+  const echoCanApply = from !== to
+    && flatOriginal.split(' ').filter(Boolean).length >= 3
+    && flatOriginal.length >= 15;
+  const repeatsOriginal = (translated: string): boolean => {
+    if (!echoCanApply) return false;
+    const answer = translated.replace(/\s+/g, ' ').trim();
+    return answer === flatOriginal || answer.includes(flatOriginal);
+  };
+  let echoHeld: { translated: string; provider: TranslationProvider; model: string } | null = null;
+  let echoSkipped = false;
+
+  const answer = (translated: string, provider: TranslationProvider, model: string) => {
     console.info(telemetry.summary({ statusCode: 200, provider, model }));
     return {
       statusCode: 200,
       headers: { 'Content-Type': 'application/json', ...gate.headers },
       body: JSON.stringify({ translated, model, provider }),
     };
+  };
+
+  const succeed = (translated: string, provider: TranslationProvider, model: string) => {
+    if (!echoSkipped && repeatsOriginal(translated)) {
+      echoSkipped = true;
+      echoHeld = { translated, provider, model };
+      lastDetail = 'original_echo';
+      return null;
+    }
+    return answer(translated, provider, model);
   };
 
   // maxRetries 0: a retry inside one route would double the latency of a model
@@ -268,7 +311,11 @@ export const handler = async (event: any) => {
           }),
       });
 
-      if (attempt.state === 'ok') return succeed(attempt.value, 'groq', route.id);
+      if (attempt.state === 'ok') {
+        const replied = succeed(attempt.value, 'groq', route.id);
+        if (replied) return replied;
+        continue;
+      }
       lastDetail = attempt.outcome;
     }
 
@@ -320,7 +367,11 @@ export const handler = async (event: any) => {
         ),
       });
 
-      if (attempt.state === 'ok') return succeed(attempt.value, 'google', model);
+      if (attempt.state === 'ok') {
+        const replied = succeed(attempt.value, 'google', model);
+        if (replied) return replied;
+        continue;
+      }
       googleFailures += 1;
       if (attemptKeyRejected) googleKeyRejections += 1;
       lastDetail = attempt.outcome;
@@ -339,11 +390,15 @@ export const handler = async (event: any) => {
     if (first) return first;
   }
 
-  // 1) Groq next: lowest latency for the interview path. A chosen Groq model
-  // moves to the front of its own pool; the rest keep the approved order.
-  const groqRoutes = requestedGroq
-    ? [requestedGroq, ...GROQ_MODELS.filter((route) => route.id !== requestedGroq.id)]
+  // 1) Groq next. A chosen Groq model moves to the front of its own pool; the
+  // rest follow the automatic order, which prefers the 120B model for the four
+  // languages listed above.
+  const automaticGroq = GROQ_120B_FIRST_TARGETS.includes(to)
+    ? GROQ_120B_FIRST_ORDER.map((id) => GROQ_MODELS.find((route) => route.id === id)!)
     : GROQ_MODELS;
+  const groqRoutes = requestedGroq
+    ? [requestedGroq, ...automaticGroq.filter((route) => route.id !== requestedGroq.id)]
+    : automaticGroq;
   const groqGoogleRemaining = requestedGoogle
     ? (geminiApiKey ? GOOGLE_MODELS.length - 1 : 0)
     : (geminiApiKey ? GOOGLE_MODELS.length : 0);
@@ -360,6 +415,12 @@ export const handler = async (event: any) => {
     (model) => (requestedGoogle ? 1 : GOOGLE_MODELS.length - GOOGLE_MODELS.indexOf(model)),
   );
   if (googleResponse) return googleResponse;
+
+  // Every remaining model failed after the first answer repeated the source:
+  // that first answer is still returned, so the request never turns into an error.
+  if (echoHeld) {
+    return answer(echoHeld.translated, echoHeld.provider, echoHeld.model);
+  }
 
   if (keys.personal && googleFailures > 0 && googleKeyRejections === googleFailures) {
     console.info(telemetry.summary({ statusCode: 401, provider: null, model: null }));

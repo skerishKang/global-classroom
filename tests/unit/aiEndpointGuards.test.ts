@@ -300,7 +300,7 @@ describe('#36 model allowlists', () => {
     );
     expect(res.statusCode).toBe(200);
     expect(res.json.translated).toBe('translated');
-    expect(mocks.generateContent.mock.calls[0][0].model).toBe('gemini-3.5-flash-lite');
+    expect(mocks.generateContent.mock.calls[0][0].model).toBe('gemini-3.1-flash-lite');
   });
 
   test('translate pool order is the owner-approved order, with Gemma 4 removed', async () => {
@@ -318,13 +318,13 @@ describe('#36 model allowlists', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json.translated).toBe('translated');
     expect(mocks.groqCreate.mock.calls.map(([request]) => request.model)).toEqual([
-      'openai/gpt-oss-20b',
-      'openai/gpt-oss-120b',
       'qwen/qwen3.8-27b',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
     ]);
     expect(mocks.generateContent.mock.calls.map(([request]) => request.model)).toEqual([
-      'gemini-3.5-flash-lite',
       'gemini-3.1-flash-lite',
+      'gemini-3.5-flash-lite',
     ]);
   });
 });

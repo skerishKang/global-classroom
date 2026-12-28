@@ -47,16 +47,30 @@ function main(): void {
   endpoints.set('/api/_internal/persona-check', { run: (request) => persona.check(request) });
   const server = createServer(createApp({ secret: config.secret, endpoints, ready: localBlobsReady }));
   server.requestTimeout = 100_000;
+  // 앞의 통로가 쉬는 연결을 90초쯤 다시 쓰므로, 서버가 5초 만에 먼저 닫으면
+  // 그 순간의 요청이 끊긴다. 그보다 길게 유지한다.
+  server.keepAliveTimeout = 120_000;
   server.listen(config.port, HOST, () => {
     console.log(`GC_API=LISTENING host=${HOST} port=${config.port}`);
     console.log(`GC_FEEDBACK=${config.feedbackSecret ? 'ON' : 'OFF'}`);
   });
   feedback.start();
 
+  let stopping = false;
+  let idleTimer: ReturnType<typeof setInterval> | null = null;
   const stop = () => {
+    if (stopping) return;
+    stopping = true;
     feedback.stop();
-    server.close(() => { closeLocalBlobs(); process.exit(0); });
+    server.close(() => {
+      if (idleTimer) clearInterval(idleTimer);
+      closeLocalBlobs();
+      process.exit(0);
+    });
     server.closeIdleConnections();
+    // 처리 중인 요청은 끝까지 답하게 두고, 답을 마치고 쉬게 된 연결만 0.25초마다 닫는다.
+    // 120초 유지 시간이 그대로 남으면 서버가 꺼지지 않는다.
+    idleTimer = setInterval(() => server.closeIdleConnections(), 250);
   };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

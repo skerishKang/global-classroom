@@ -42,8 +42,8 @@ import {
 } from '../../netlify/functions/_translationBudget';
 import { handler } from '../../netlify/functions/translate';
 
-const GROQ_ORDER = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
-const GOOGLE_ORDER = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+const GROQ_ORDER = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+const GOOGLE_ORDER = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
 
 const makeEvent = (body: unknown) => ({
   httpMethod: 'POST',
@@ -336,7 +336,7 @@ describe('#84 telemetry safety', () => {
     const done = lines.find((line) => line.includes('[translate] done'));
 
     expect(attempts.length).toBeGreaterThanOrEqual(2);
-    expect(attempts[0]).toMatch(/provider=groq model=openai\/gpt-oss-20b ms=\d+ outcome=rate_limited/);
+    expect(attempts[0]).toMatch(/provider=groq model=qwen\/qwen3.8-27b ms=\d+ outcome=rate_limited/);
     expect(done).toMatch(/status=200 totalMs=\d+ attempts=\d+ served=(groq|google)\//);
   });
 

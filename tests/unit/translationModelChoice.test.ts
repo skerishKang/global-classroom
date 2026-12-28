@@ -36,8 +36,10 @@ import { DEFAULT_TRANSLATION_MODEL, TRANSLATION_MODELS } from '../../constants';
 import { planAttempt } from '../../netlify/functions/_translationBudget';
 import { GOOGLE_MODELS, GROQ_MODELS, handler } from '../../netlify/functions/translate';
 
-const GROQ_ORDER = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
-const GOOGLE_ORDER = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+const GROQ_ORDER = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+const GOOGLE_ORDER = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
+// The settings list keeps its own order; only the automatic server order changed.
+const SCREEN_ORDER = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 const DEFAULT_ORDER = [...GROQ_ORDER, ...GOOGLE_ORDER];
 
 const makeEvent = (body: unknown) => ({
@@ -89,12 +91,12 @@ function allProvidersFail() {
 
 describe('screen and server model lists', () => {
   test('the screen list matches both server allowlists, with auto first', () => {
-    expect(TRANSLATION_MODELS.map((model) => model.id)).toEqual([
+    expect([...TRANSLATION_MODELS.map((model) => model.id)].sort()).toEqual([
       'auto',
       ...GROQ_MODELS.map((route) => route.id),
       ...GOOGLE_MODELS,
-    ]);
-    expect(TRANSLATION_MODELS.map((model) => model.id)).toEqual(['auto', ...DEFAULT_ORDER]);
+    ].sort());
+    expect(TRANSLATION_MODELS.map((model) => model.id)).toEqual(['auto', ...SCREEN_ORDER]);
     expect(DEFAULT_TRANSLATION_MODEL).toBe('auto');
   });
 
@@ -130,8 +132,8 @@ describe('chosen Groq model', () => {
     expect(res.statusCode).toBe(500);
     expect(seen).toEqual([
       'qwen/qwen3.8-27b',
-      'openai/gpt-oss-20b',
       'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
       ...GOOGLE_ORDER,
     ]);
     expect(new Set(seen).size).toBe(seen.length);
@@ -142,8 +144,8 @@ describe('chosen Groq model', () => {
     await handler(makeEvent({ ...request, model: 'openai/gpt-oss-120b' }));
     expect(seen).toEqual([
       'openai/gpt-oss-120b',
-      'openai/gpt-oss-20b',
       'qwen/qwen3.8-27b',
+      'openai/gpt-oss-20b',
       ...GOOGLE_ORDER,
     ]);
     expect(new Set(seen).size).toBe(seen.length);
@@ -158,8 +160,8 @@ describe('chosen Groq model', () => {
     });
     const res = parse(await handler(makeEvent({ ...request, model: 'qwen/qwen3.8-27b' })));
     expect(res.statusCode).toBe(200);
-    expect(res.json).toMatchObject({ provider: 'groq', model: 'openai/gpt-oss-20b' });
-    expect(seen).toEqual(['qwen/qwen3.8-27b', 'openai/gpt-oss-20b']);
+    expect(res.json).toMatchObject({ provider: 'groq', model: 'openai/gpt-oss-120b' });
+    expect(seen).toEqual(['qwen/qwen3.8-27b', 'openai/gpt-oss-120b']);
     expect(mocks.generateContent).not.toHaveBeenCalled();
   });
 });
@@ -200,8 +202,8 @@ describe('chosen Google model', () => {
     });
     const res = parse(await handler(makeEvent({ ...request, model: 'gemini-3.1-flash-lite' })));
     expect(res.statusCode).toBe(200);
-    expect(res.json).toMatchObject({ provider: 'groq', model: 'openai/gpt-oss-20b' });
-    expect(seen).toEqual(['gemini-3.1-flash-lite', 'openai/gpt-oss-20b']);
+    expect(res.json).toMatchObject({ provider: 'groq', model: 'qwen/qwen3.8-27b' });
+    expect(seen).toEqual(['gemini-3.1-flash-lite', 'qwen/qwen3.8-27b']);
   });
 
   test('when Groq also fails the remaining Google model serves it', async () => {
@@ -271,7 +273,7 @@ describe('a single provider key', () => {
 
     seen = allProvidersFail();
     await handler(makeEvent({ ...request, model: 'qwen/qwen3.8-27b' }));
-    expect(seen).toEqual(['qwen/qwen3.8-27b', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b']);
+    expect(seen).toEqual(['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
   });
 
   test('Gemini only: Groq choices and auto use the Google order, and a Google choice runs first', async () => {

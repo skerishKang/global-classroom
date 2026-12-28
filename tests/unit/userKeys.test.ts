@@ -351,10 +351,10 @@ describe('keyless requests keep the existing model order', () => {
     const response = await runners.translate({});
     expect(response.status).toBe(500);
     expect(mocks.groqCreate.mock.calls.map(([request]) => request.model)).toEqual([
-      'openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b',
+      'qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b',
     ]);
     expect(mocks.generateContent.mock.calls.map(([request]) => request.model)).toEqual([
-      'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
+      'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite',
     ]);
     expect(mocks.googleCtorKeys.every((key) => key === SERVER_GEMINI)).toBe(true);
     expect(mocks.groqCtorKeys.every((key) => key === SERVER_GROQ)).toBe(true);
@@ -452,7 +452,7 @@ describe('personal key details', () => {
       { 'x-user-api-key': PERSONAL_GEMINI },
     ));
     expect(response.statusCode).toBe(200);
-    expect(JSON.parse(response.body)).toMatchObject({ provider: 'google', model: 'gemini-3.1-flash-lite' });
+    expect(JSON.parse(response.body)).toMatchObject({ provider: 'google', model: 'gemini-3.5-flash-lite' });
     expect(mocks.groqCreate).not.toHaveBeenCalled();
     expect(mocks.googleCtorKeys).toEqual([PERSONAL_GEMINI, PERSONAL_GEMINI]);
     expect(mocks.googleCtorTimeouts).toEqual([10_000, 10_000]);
