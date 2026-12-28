@@ -68,6 +68,39 @@ export function loadVoices(timeoutMs = 1000): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
+/**
+ * Longest text for one utterance. Online voices can stop in the middle of a long
+ * utterance (about 14 seconds in Chrome), so they get shorter pieces.
+ */
+export function speechChunkLength(voice: SpeechSynthesisVoice): number {
+  if (voice.localService) return 200;
+  return /^(ko|ja|zh|th)/i.test(voice.lang) ? 50 : 120;
+}
+
+/** Splits at sentence ends; a long sentence is cut at a space or comma when it has one. */
+export function splitForSpeech(text: string, maxLength: number): string[] {
+  const normalized = String(text || '').replace(/\s+/g, ' ').trim();
+  const sentences = normalized.match(/[^.!?。！？]+[.!?。！？]*|[.!?。！？]+/g) ?? [];
+  const chunks: string[] = [];
+  let current = '';
+  const flush = () => { if (current.trim()) chunks.push(current.trim()); current = ''; };
+  for (const sentence of sentences) {
+    if ((current + sentence).trim().length <= maxLength) { current += sentence; continue; }
+    flush();
+    let rest = sentence.trim();
+    while (rest.length > maxLength) {
+      const head = rest.slice(0, maxLength + 1);
+      const at = Math.max(head.lastIndexOf(' '), ...[',', '،', '、', '，'].map((mark) => head.slice(0, maxLength).lastIndexOf(mark) + 1));
+      const cut = at >= maxLength / 2 ? at : maxLength;
+      chunks.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    current = rest;
+  }
+  flush();
+  return chunks;
+}
+
 let sequence = 0;
 
 export function cancelSpeech(): void {

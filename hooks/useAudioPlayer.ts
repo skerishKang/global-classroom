@@ -3,9 +3,8 @@ import { ConversationItem, VoiceOption, AppSettings, TranslationMap } from '../t
 import { base64ToUint8Array } from '../utils/audioUtils';
 import { mergeAudioBlobs } from '../utils/audioMixer';
 import { resolveTtsVariant } from '../utils/ttsAudioVariant';
-import { detectSourceLanguageHeuristic } from '../utils/interviewLanguageRouting';
 import { SUPPORTED_LANGUAGES } from '../constants';
-import { cancelSpeech, loadVoices, pickVoiceFor, speakOne, speechAvailable } from '../utils/browserSpeech';
+import { cancelSpeech, loadVoices, pickVoiceFor, speakOne, speechAvailable, speechChunkLength, splitForSpeech } from '../utils/browserSpeech';
 
 interface UseAudioPlayerProps {
     history: ConversationItem[];
@@ -38,67 +37,24 @@ export function useAudioPlayer({
     void selectedVoice; void settings; void postApi; void playPCM; void stopPCM; void MODEL_TTS;
 
     const runSeq = useRef(0);
+    // "Read all" has its own run number: every line it reads starts a new runSeq.
+    const playAllSeq = useRef(0);
     const missingNotified = useRef<Set<string>>(new Set());
-
-    const splitTextForTts = (text: string, maxLen: number): string[] => {
-        const normalized = String(text || '').replace(/\s+/g, ' ').trim();
-        if (!normalized || normalized.length <= maxLen) return normalized ? [normalized] : [];
-        const separators = new Set(['.', '!', '?', '。', '！', '？', '\n']);
-        const sentences: string[] = [];
-        let current = '';
-        for (let i = 0; i < normalized.length; i++) {
-            const ch = normalized[i];
-            current += ch;
-            if (separators.has(ch)) {
-                const s = current.trim();
-                if (s) sentences.push(s);
-                current = '';
-            }
-        }
-        if (current.trim()) sentences.push(current.trim());
-        const chunks: string[] = [];
-        let buf = '';
-        for (const s of sentences) {
-            if (!buf) {
-                if (s.length <= maxLen) buf = s;
-                else {
-                    for (let i = 0; i < s.length; i += maxLen) {
-                        const part = s.slice(i, i + maxLen).trim();
-                        if (part) chunks.push(part);
-                    }
-                }
-                continue;
-            }
-            const next = `${buf} ${s}`;
-            if (next.length <= maxLen) buf = next;
-            else {
-                chunks.push(buf);
-                if (s.length <= maxLen) buf = s;
-                else {
-                    for (let i = 0; i < s.length; i += maxLen) {
-                        const part = s.slice(i, i + maxLen).trim();
-                        if (part) chunks.push(part);
-                    }
-                    buf = '';
-                }
-            }
-        }
-        if (buf) chunks.push(buf);
-        return chunks;
-    };
 
     const updateStatus = (id: string | undefined, status: 'playing' | 'error' | undefined) => {
         if (!id) return;
         setHistory(prev => prev.map(item => item.id === id ? { ...item, ttsStatus: status } : item));
     };
 
+    // Rows saved before the language was kept: Hangul is Korean, anything else is
+    // taken to be in the screen's output language.
     const languageOf = (target: string, text: string): string =>
-        (target || detectSourceLanguageHeuristic(text) || outputLanguageCode || '').trim();
+        (target || (/[가-힣]/.test(text) ? 'ko' : outputLanguageCode) || '').trim();
 
     const languageName = (code: string): string =>
         SUPPORTED_LANGUAGES.find((language) => language.code === code)?.name || code;
 
-    const playTTS = async (text: string, id?: string, notifyOnErrorValue: boolean = false): Promise<void> => {
+    const playLine = async (text: string, id?: string, notifyOnErrorValue: boolean = false, target?: string): Promise<void> => {
         const requestedText = String(text || '').trim();
         if (!requestedText) return;
 
@@ -118,7 +74,7 @@ export function useAudioPlayer({
             return;
         }
 
-        const langCode = languageOf(variant.target, variant.text);
+        const langCode = languageOf(target || variant.target, variant.text);
         const voices = await loadVoices();
         if (token !== runSeq.current) return;
 
@@ -135,7 +91,7 @@ export function useAudioPlayer({
         }
 
         updateStatus(id, 'playing');
-        for (const chunk of splitTextForTts(variant.text, 200)) {
+        for (const chunk of splitForSpeech(variant.text, speechChunkLength(voice))) {
             if (token !== runSeq.current) { updateStatus(id, undefined); return; }
             const end = await speakOne(chunk, voice.lang, voice);
             if (end === 'canceled' || token !== runSeq.current) { updateStatus(id, undefined); return; }
@@ -149,7 +105,13 @@ export function useAudioPlayer({
         updateStatus(id, undefined);
     };
 
+    const playTTS = (text: string, id?: string, notifyOnErrorValue: boolean = false, target?: string): Promise<void> => {
+        playAllSeq.current += 1;
+        return playLine(text, id, notifyOnErrorValue, target);
+    };
+
     const stopTTS = useCallback(() => {
+        playAllSeq.current += 1;
         runSeq.current += 1;
         cancelSpeech();
         stopPCM();
@@ -157,14 +119,14 @@ export function useAudioPlayer({
     }, [setHistory, stopPCM]);
 
     const playAll = async () => {
-        await stopTTS();
-        ++runSeq.current;
-        const token = runSeq.current;
+        stopTTS();
+        missingNotified.current.clear();
+        const token = playAllSeq.current;
         for (const item of history) {
-            if (token !== runSeq.current) return;
+            if (token !== playAllSeq.current) return;
             if (item.translated) {
-                await playTTS(item.translated, item.id, false);
-                if (token !== runSeq.current) return;
+                await playLine(item.translated, item.id, false);
+                if (token !== playAllSeq.current) return;
                 await new Promise(r => setTimeout(r, 500));
             }
         }

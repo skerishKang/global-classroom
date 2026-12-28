@@ -331,7 +331,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     history,
     setHistory,
     isAutoPlay,
-    playTTS: (text, id) => playTTS(text, id),
+    playTTS: (text, id, target) => playTTS(text, id, false, target),
     MODEL_TRANSLATE: settings.translationModel || DEFAULT_TRANSLATION_MODEL,
     onQuotaExhausted: limit => {
       if (limit === 'key') {
@@ -1444,7 +1444,7 @@ setHistory((prev) => [...prev, newItem]);
         handleMergeWithBelow={interviewMode ? handleMergeWithBelow : mergeWithBelowAndNotify}
         handleSplitItem={handleSplitItem}
         copyToClipboard={copyToClipboard}
-        playTTS={playTTS}
+        playTTS={(text: string, id: string) => { void playTTS(text, id, true); }}
         stopTTS={stopTTS}
         uiLangCode={uiLangCode}
         onRetranslate={interviewMode ? handleInterviewRetranslate : undefined}

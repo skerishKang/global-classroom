@@ -50,7 +50,7 @@ interface UseTranslationServiceProps {
     history: ConversationItem[];
     setHistory: React.Dispatch<React.SetStateAction<ConversationItem[]>>;
     isAutoPlay: boolean;
-    playTTS: (text: string, id: string) => void;
+    playTTS: (text: string, id: string, target?: string) => void;
     MODEL_TRANSLATE: string;
     onQuotaExhausted?: (limit: UsageLimit) => void;
 }
@@ -166,6 +166,7 @@ export function useTranslationService({
         try {
             let actualFrom = fromLang.name;
             let actualTo = toLang.name;
+            let actualToCode = toLang.code;
             let detectedCode = fromLang.code;
 
             // Handle Auto Detection
@@ -188,6 +189,7 @@ export function useTranslationService({
                             const otherLang = SUPPORTED_LANGUAGES.find(l => l.code === otherCode);
                             if (otherLang) {
                                 actualTo = otherLang.name;
+                                actualToCode = otherLang.code;
                             }
                         }
                     }
@@ -201,14 +203,14 @@ export function useTranslationService({
                 item.id === id ? {
                     ...item,
                     translated,
-                    activeTarget: toLang.code,
+                    activeTarget: actualToCode,
                     isTranslating: false,
                     translationKind: 'manual',
                     translationStale: false,
                 } : item
             ));
             if (isAutoPlay && translated) {
-                playTTS(translated, id);
+                playTTS(translated, id, actualToCode);
             }
         } catch (err) {
             const limit = apiUsageLimit(err);
@@ -328,7 +330,7 @@ export function useTranslationService({
             if (isAutoPlay) {
                 const primary = results.find(result => result && !result.error);
                 if (primary?.translated) {
-                    playTTS(primary.translated, id);
+                    playTTS(primary.translated, id, primary.targetCode);
                 }
             }
         } finally {
