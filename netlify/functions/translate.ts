@@ -44,6 +44,18 @@ export const GOOGLE_MODELS = [
   'gemini-3.5-flash-lite',
 ];
 
+// These target languages read better with the 120B model first. The names are
+// the exact `to` values the screen sends (SUPPORTED_LANGUAGES), written here so
+// the server never imports screen code.
+export const GROQ_120B_FIRST_TARGETS: readonly string[] = [
+  'Tagalog',
+  'Монгол (Mongolian)',
+  'Русский',
+  'हिन्दी (Hindi)',
+];
+
+const GROQ_120B_FIRST_ORDER = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+
 /**
  * Run one provider attempt inside a hard wall-clock bound and report what
  * happened.
@@ -379,10 +391,14 @@ export const handler = async (event: any) => {
   }
 
   // 1) Groq next. A chosen Groq model moves to the front of its own pool; the
-  // rest keep the approved automatic order.
-  const groqRoutes = requestedGroq
-    ? [requestedGroq, ...GROQ_MODELS.filter((route) => route.id !== requestedGroq.id)]
+  // rest follow the automatic order, which prefers the 120B model for the four
+  // languages listed above.
+  const automaticGroq = GROQ_120B_FIRST_TARGETS.includes(to)
+    ? GROQ_120B_FIRST_ORDER.map((id) => GROQ_MODELS.find((route) => route.id === id)!)
     : GROQ_MODELS;
+  const groqRoutes = requestedGroq
+    ? [requestedGroq, ...automaticGroq.filter((route) => route.id !== requestedGroq.id)]
+    : automaticGroq;
   const groqGoogleRemaining = requestedGoogle
     ? (geminiApiKey ? GOOGLE_MODELS.length - 1 : 0)
     : (geminiApiKey ? GOOGLE_MODELS.length : 0);

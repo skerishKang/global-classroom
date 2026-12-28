@@ -56,10 +56,21 @@ function main(): void {
   });
   feedback.start();
 
+  let stopping = false;
+  let idleTimer: ReturnType<typeof setInterval> | null = null;
   const stop = () => {
+    if (stopping) return;
+    stopping = true;
     feedback.stop();
-    server.close(() => { closeLocalBlobs(); process.exit(0); });
+    server.close(() => {
+      if (idleTimer) clearInterval(idleTimer);
+      closeLocalBlobs();
+      process.exit(0);
+    });
     server.closeIdleConnections();
+    // 처리 중인 요청은 끝까지 답하게 두고, 답을 마치고 쉬게 된 연결만 0.25초마다 닫는다.
+    // 120초 유지 시간이 그대로 남으면 서버가 꺼지지 않는다.
+    idleTimer = setInterval(() => server.closeIdleConnections(), 250);
   };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

@@ -24,7 +24,8 @@ vi.mock('groq-sdk', () => ({
   },
 }));
 
-import { GOOGLE_MODELS, GROQ_MODELS, handler } from '../../netlify/functions/translate';
+import { GOOGLE_MODELS, GROQ_120B_FIRST_TARGETS, GROQ_MODELS, handler } from '../../netlify/functions/translate';
+import { SUPPORTED_LANGUAGES } from '../../constants';
 
 const httpError = (status: number, message: string) => Object.assign(new Error(message), { status });
 const groqOk = (translated: string) => ({ choices: [{ message: { content: translated } }] });
@@ -186,5 +187,78 @@ describe('an answer that only repeats the source', () => {
     expect(res.json.translated).toBe(source);
     expect(mocks.groqCreate).toHaveBeenCalledTimes(1);
     expect(mocks.generateContent).not.toHaveBeenCalled();
+  });
+});
+
+describe('languages that prefer the 120B model first', () => {
+  const nameOf = (code: string) => SUPPORTED_LANGUAGES.find((language) => language.code === code)!.name;
+  const FOUR = ['tl', 'mn', 'ru', 'hi'];
+
+  test("the four names match the screen's SUPPORTED_LANGUAGES names", () => {
+    for (const code of FOUR) {
+      expect(GROQ_120B_FIRST_TARGETS, code).toContain(nameOf(code));
+    }
+    expect(GROQ_120B_FIRST_TARGETS).toHaveLength(4);
+  });
+
+  test.each(FOUR)('%s: automatic order starts with the 120B model', async (code) => {
+    const seen: string[] = [];
+    mocks.groqCreate.mockImplementation((request: any) => {
+      seen.push(request.model);
+      return Promise.reject(httpError(503, 'down'));
+    });
+    mocks.generateContent.mockImplementation((request: any) => {
+      seen.push(request.model);
+      return Promise.reject(httpError(503, 'down'));
+    });
+    await handler(makeEvent({ text: 'Hello there', from: EN, to: nameOf(code) }));
+    expect(seen).toEqual([
+      'openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b',
+      ...GOOGLE_ORDER,
+    ]);
+  });
+
+  test('another language still starts with qwen', async () => {
+    const seen: string[] = [];
+    mocks.groqCreate.mockImplementation((request: any) => {
+      seen.push(request.model);
+      return Promise.reject(httpError(503, 'down'));
+    });
+    mocks.generateContent.mockImplementation((request: any) => {
+      seen.push(request.model);
+      return Promise.reject(httpError(503, 'down'));
+    });
+    await handler(makeEvent({ text: 'Hello there', from: EN, to: 'Français' }));
+    expect(seen).toEqual([...GROQ_ORDER, ...GOOGLE_ORDER]);
+  });
+
+  test.each(FOUR)('%s: choosing qwen still puts qwen first, then the 120B model', async (code) => {
+    const seen: string[] = [];
+    mocks.groqCreate.mockImplementation((request: any) => {
+      seen.push(request.model);
+      return Promise.reject(httpError(503, 'down'));
+    });
+    mocks.generateContent.mockImplementation((request: any) => {
+      seen.push(request.model);
+      return Promise.reject(httpError(503, 'down'));
+    });
+    await handler(makeEvent({ text: 'Hello there', from: EN, to: nameOf(code), model: 'qwen/qwen3.8-27b' }));
+    expect(seen).toEqual([
+      'qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b',
+      ...GOOGLE_ORDER,
+    ]);
+  });
+
+  test.each(FOUR)('%s: a 429 on the 120B model falls to qwen', async (code) => {
+    const seen: string[] = [];
+    mocks.groqCreate.mockImplementation((request: any) => {
+      seen.push(request.model);
+      if (request.model === 'openai/gpt-oss-120b') return Promise.reject(httpError(429, 'quota'));
+      return Promise.resolve(groqOk('번역 결과'));
+    });
+    const res = parse(await handler(makeEvent({ text: 'Hello there', from: EN, to: nameOf(code) })));
+    expect(res.statusCode).toBe(200);
+    expect(res.json).toMatchObject({ provider: 'groq', model: 'qwen/qwen3.8-27b' });
+    expect(seen).toEqual(['openai/gpt-oss-120b', 'qwen/qwen3.8-27b']);
   });
 });

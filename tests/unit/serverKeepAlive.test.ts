@@ -1,7 +1,9 @@
 // The API server keeps idle connections longer than the 5s default, so a pause
 // in front of it does not break a reused connection. Shutdown must stay prompt.
 import { spawnSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { connect } from 'node:net';
 import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -93,4 +95,89 @@ describe('API server keep-alive', () => {
     agent.destroy();
     (globalThis as any).__keepAliveAgent?.destroy?.();
   }, 30000);
+});
+
+// Windows turns SIGTERM into an immediate kill, so this scenario only means
+// something on the Linux CI runner.
+const describePosix = process.platform === 'win32' ? describe.skip : describe;
+const CRLF = String.fromCharCode(13, 10);
+const CRLFCRLF = CRLF + CRLF;
+
+describePosix('shutdown while a request body is still arriving', () => {
+  test('the in-flight request still answers 200 and the server exits within 2s', async () => {
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    const other = mkdtempSync(path.join(tmpdir(), 'keepalive2-'));
+    const proc = spawn(process.execPath, [bundle], {
+      cwd: other,
+      env: {
+        ...process.env,
+        GC_PROXY_SECRET: 'k'.repeat(40),
+        GC_TRIAL_DB: path.join(other, 'trial.sqlite'),
+        GEMINI_API_KEY: 'gemini-test-key',
+        GC_API_PORT: String(port),
+        GC_FEEDBACK_SECRET: '',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    try {
+      let out = '';
+      const ready = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(false), 30000);
+        proc.stdout!.on('data', (chunk) => {
+          out += String(chunk);
+          if (out.includes('GC_API=LISTENING')) { clearTimeout(timer); resolve(true); }
+        });
+        proc.on('exit', () => { clearTimeout(timer); resolve(false); });
+      });
+      expect(ready, 'server did not start').toBe(true);
+
+      const { signProof } = await import('../../functions/_lib/proof.js');
+      const proof = await signProof('k'.repeat(40), {
+        method: 'POST', path: '/api/_internal/persona-check',
+        clientIp: '203.0.113.5', clientHost: 'classroom.padiem.net',
+      });
+      const body = JSON.stringify({
+        keyId: 'pk_0123456789abcdef',
+        subject: 'sub_persona_0123456789abcdef01234567',
+      });
+
+      const socket = connect(port, '127.0.0.1');
+      await once(socket, 'connect');
+      const head = [
+        `POST /api/_internal/persona-check HTTP/1.1`,
+        `Host: classroom.padiem.net`,
+        'Content-Type: application/json',
+        `Content-Length: ${Buffer.byteLength(body)}`,
+        'Connection: keep-alive',
+        ...Object.entries(proof).map(([name, value]) => `${name}: ${value}`),
+        '', '',
+      ].join(String.fromCharCode(13, 10));
+      socket.write(head + body.slice(0, 10));
+      await sleep(300);
+
+      const exitPromise = new Promise<number | null>((resolve) => proc.once('exit', (code) => resolve(code)));
+      proc.kill('SIGTERM');
+      await sleep(1000);
+      socket.write(body.slice(10));
+
+      let received = '';
+      socket.on('data', (chunk) => { received += chunk.toString('utf8'); });
+      const deadline = Date.now() + 5000;
+      while (!received.includes(CRLFCRLF) || !received.includes('0' + CRLF + CRLF)) {
+        if (Date.now() > deadline) break;
+        await sleep(50);
+      }
+      expect(received.startsWith('HTTP/1.1 200'), received.slice(0, 80)).toBe(true);
+      expect(received).toContain('"active":false');
+
+      const endedAt = Date.now();
+      const result = await Promise.race([exitPromise, sleep(2000).then(() => 'timeout' as const)]);
+      expect(result, 'server did not exit within 2s after the answer').not.toBe('timeout');
+      expect(Date.now() - endedAt).toBeLessThan(2000);
+      socket.destroy();
+    } finally {
+      proc.kill('SIGKILL');
+      rmSync(other, { recursive: true, force: true });
+    }
+  }, 60000);
 });
