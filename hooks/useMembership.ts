@@ -3,6 +3,7 @@
 // screen treats the gate as off, so it never waits or blocks on this.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppUser } from './useAuth';
+import { refreshLoginOnce } from '../utils/aiFetch';
 
 export interface Membership {
     gate: boolean;
@@ -14,42 +15,62 @@ export interface Membership {
 export const CLOSED_MEMBERSHIP: Membership = { gate: false, signedIn: false, access: 'unknown', tier: null };
 const FRESH_MS = 60_000;
 
-function parseMembership(body: any): Membership {
+export function parseMembership(body: any): Membership {
     if (!body || body.gate !== true) return CLOSED_MEMBERSHIP;
     const access = body.access === 'shared' || body.access === 'own_key' ? body.access : 'unknown';
     const tier = ['free', 'plus', 'pro', 'max', 'admin'].includes(body.tier) ? body.tier : null;
     return { gate: true, signedIn: body.signedIn === true, access, tier };
 }
 
+async function askMembership(): Promise<Membership> {
+    try {
+        const response = await fetch('/api/membership', {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { accept: 'application/json' },
+        });
+        const body = await response.json().catch(() => null);
+        // An older server has no such route (404): the gate is off.
+        return response.ok ? parseMembership(body) : CLOSED_MEMBERSHIP;
+    } catch {
+        return CLOSED_MEMBERSHIP;
+    }
+}
+
 export function useMembership(options: { authReady: boolean; user: AppUser | null }) {
     const [membership, setMembership] = useState<Membership>(CLOSED_MEMBERSHIP);
     const lastAt = useRef(0);
-    const inFlight = useRef(false);
+    const seq = useRef(0);
     const authReady = options.authReady;
     const userKey = options.user?.uid ?? '';
+    const hasUser = Boolean(options.user);
 
     const check = useCallback(async (staleMs: number) => {
         if (!authReady) return;
-        if (inFlight.current) return;
         if (staleMs > 0 && lastAt.current && Date.now() - lastAt.current < staleMs) return;
-        inFlight.current = true;
-        try {
-            const response = await fetch('/api/membership', {
-                method: 'POST',
-                credentials: 'same-origin',
-                cache: 'no-store',
-                headers: { accept: 'application/json' },
-            });
-            const body = await response.json().catch(() => null);
-            // An older server has no such route (404): the gate is off.
-            setMembership(response.ok ? parseMembership(body) : CLOSED_MEMBERSHIP);
-            lastAt.current = Date.now();
-        } catch {
-            setMembership(CLOSED_MEMBERSHIP);
-        } finally {
-            inFlight.current = false;
+        // A newer check (for example after the signed-in person changed) wins:
+        // any answer from an older run is dropped.
+        const run = ++seq.current;
+        let answer = await askMembership();
+        if (run !== seq.current) return;
+
+        if (hasUser && answer.gate && !answer.signedIn) {
+            // The screen knows someone is signed in, so the session cookie may
+            // only have expired. Renew it once and ask the gate again.
+            const session = await refreshLoginOnce();
+            if (run !== seq.current) return;
+            if (session.status === 'signed-in') {
+                answer = await askMembership();
+                if (run !== seq.current) return;
+            } else if (session.status === 'unavailable') {
+                // Let the server decide; the screen does not block on an unknown.
+                answer = CLOSED_MEMBERSHIP;
+            }
         }
-    }, [authReady]);
+        lastAt.current = Date.now();
+        setMembership(answer);
+    }, [authReady, hasUser]);
 
     // After the login check finishes and whenever the signed-in account changes.
     useEffect(() => {

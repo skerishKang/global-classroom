@@ -4,7 +4,8 @@ import LanguageChoice from './LanguageChoice';
 import ServiceNav from './ServiceNav';
 import ServiceBrand from './ServiceBrand';
 import { transcribeRequestIssue, useTranscribeRecorder, type TranscribeIssue } from '../hooks/useTranscribeRecorder';
-import { fetchPadiemUser } from '../utils/padiemSession';
+import { fetchPadiemUser, toAppUser } from '../utils/padiemSession';
+import { padiemLoginUrl } from '../utils/padiemSession';
 import { resolveApiKey, userKeyOnlyHeaders } from '../utils/apiKey';
 import { loadSettings } from '../utils/settingsStorage';
 import { useMembership } from '../hooks/useMembership';
@@ -96,7 +97,15 @@ export default function TranscribePage() {
   // else sends a personal or class key from this browser's settings when they
   // have one, read fresh for every request.
   const live = useTranscribeRecorder(account, { sendUserKey: !isAdmin });
-  const { membership, refreshNow } = useMembership({ authReady: true, user: null });
+  const [auth, setAuth] = useState<{ ready: boolean; user: ReturnType<typeof toAppUser> | null }>({ ready: false, user: null });
+  useEffect(() => {
+    let cancelled = false;
+    fetchPadiemUser()
+      .then((result) => { if (!cancelled) setAuth({ ready: true, user: result.status === 'signed-in' ? toAppUser(result.user) : null }); })
+      .catch(() => { if (!cancelled) setAuth({ ready: true, user: null }); });
+    return () => { cancelled = true; };
+  }, []);
+  const { membership, refreshNow } = useMembership({ authReady: auth.ready, user: auth.user });
   const [tab, setTab] = useState<'live' | 'file'>('file');
   const [file, setFile] = useState<File | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -459,7 +468,17 @@ export default function TranscribePage() {
           {!showAdmin && !accountsLoading && !accountUsable && (
             <p role="status" className="mt-3 break-keep text-sm text-amber-700">{t.screen.dictUnavailable}</p>
           )}
-          {error && <p role="alert" className="mt-3 break-keep text-sm font-medium text-red-700">{issueText[error]}</p>}
+          {error && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <p role="alert" className="break-keep text-sm font-medium text-red-700">{issueText[error]}</p>
+              {error === 'login' && (
+                <a href={padiemLoginUrl('/transcribe')}
+                  className="inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-full bg-indigo-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-indigo-700">
+                  {t.loginModalTitle}
+                </a>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="mt-5 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">

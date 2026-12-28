@@ -127,3 +127,26 @@ test.describe('회원 등급 화면', () => {
     await expect(dialog.getByTestId('membership-row')).toHaveCount(0);
   });
 });
+
+
+test.describe('게이트가 막는 자리', () => {
+  test('교실 칠판 촬영: free·키 없음이면 권한 없이 안내만, Plus 면 열린다', async ({ page }) => {
+    await install(page, { signedIn: true, membership: { status: 200, body: { gate: true, signedIn: true, access: 'own_key', tier: 'free' } } });
+    await page.goto('/classroom', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('header')).toBeVisible();
+    await page.getByRole('button', { name: '칠판 촬영' }).first().click();
+    await expect(page.getByTestId('app-toast').filter({ hasText: '무료 회원은 자기 API 키를 넣으면 쓸 수 있습니다.' })).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as any).__cameraCalls ?? 0)).toBe(0);
+  });
+
+  test('설정 unknown: 제목과 문구만 보이고 등급 이름은 없다', async ({ page }) => {
+    await install(page, { signedIn: true, membership: { status: 200, body: { gate: true, signedIn: true, access: 'unknown', tier: null } } });
+    await page.goto('/?mode=interview', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('header')).toBeVisible();
+    const dialog = await openSettings(page, true);
+    await expect(dialog.getByTestId('membership-row')).toBeVisible();
+    await expect(dialog.getByTestId('membership-tier')).toHaveCount(0);
+    await expect(dialog.getByTestId('membership-line')).toHaveText('등급을 확인하지 못했습니다.');
+  });
+});

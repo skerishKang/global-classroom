@@ -29,6 +29,8 @@ interface SettingsModalProps {
     membership?: Membership;
     /** Increases when something asks the personal key field to take focus. */
     focusKeyRequest?: number;
+    /** Called once the focus request has been used, so a normal open does not refocus. */
+    onFocusKeyHandled?: () => void;
 }
 
 const AccountNumberRow: React.FC<{ accountId: string; t: TranslationMap }> = ({ accountId, t }) => {
@@ -77,6 +79,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     startLogin,
     membership,
     focusKeyRequest = 0,
+    onFocusKeyHandled,
 }) => {
     if (!isOpen) return null;
     // Runs only while the dialog is open, with the other hooks below it.
@@ -84,9 +87,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     useEffect(() => {
         if (!focusKeyRequest) return;
         const input = document.querySelector('#user-api-key') as HTMLInputElement | null;
-        if (!input) return;
-        input.scrollIntoView({ block: 'center' });
-        input.focus();
+        if (input) {
+            input.scrollIntoView({ block: 'center' });
+            input.focus();
+        }
+        onFocusKeyHandled?.();
     }, [focusKeyRequest]);
 
     const currentModel = settings.translationModel || DEFAULT_TRANSLATION_MODEL;
@@ -136,7 +141,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         : membership?.tier
             ? membership.tier.charAt(0).toUpperCase() + membership.tier.slice(1)
             : null;
-    const tierLine = membership?.gate && tierName
+    const showTierRow = Boolean(membership?.gate && membership.signedIn);
+    const tierLine = membership?.gate && membership.signedIn
         ? membership.access === 'shared' ? t.dialogs.settingsTierShared
             : membership.access === 'own_key' ? (hasOwnKey ? t.dialogs.settingsTierOwnKeyWithKey : t.dialogs.settingsTierOwnKeyNoKey)
                 : t.dialogs.settingsTierUnknown
@@ -169,10 +175,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="min-h-0 p-4 sm:p-6 space-y-6 overflow-y-auto">
                     {accountId && <AccountNumberRow accountId={accountId} t={t} />}
 
-                    {membership?.gate && tierName && (
+                    {showTierRow && (
                         <div data-testid="membership-row" className="space-y-1">
                             <div className="text-sm font-bold text-gray-800">{t.dialogs.settingsTierLabel}</div>
-                            <div data-testid="membership-tier" className="text-xs font-bold text-indigo-700">{tierName}</div>
+                            {tierName && <div data-testid="membership-tier" className="text-xs font-bold text-indigo-700">{tierName}</div>}
                             <p data-testid="membership-line" className="text-xs text-gray-600 leading-relaxed">{tierLine}</p>
                         </div>
                     )}

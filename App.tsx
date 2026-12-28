@@ -528,6 +528,8 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   } = useStorage({ t, accessToken, setHistory, setCurrentSessionId, enqueueToast });
 
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  // Every way of opening the settings window asks the gate again when stale.
+  useEffect(() => { if (isSettingsModalOpen) refreshIfStale(); }, [isSettingsModalOpen, refreshIfStale]);
   const [isNotificationMenuOpen, setIsNotificationMenuOpen] = useState(false);
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
   const [isLiveModalOpen, setIsLiveModalOpen] = useState(false);
@@ -925,6 +927,18 @@ setHistory((prev) => [...prev, newItem]);
     }
     effectiveToggleMic();
   }, [effectiveIsMicOn, effectiveToggleMic, membership, settings, t]);
+  const gatedConnect = useCallback(() => {
+    const blocked = gateBlockedReason();
+    if (blocked) { showBlockedNotice(blocked); return; }
+    void effectiveConnect();
+  }, [effectiveConnect, membership, settings, t]);
+  const gatedCamera = useCallback((open: boolean) => {
+    if (open) {
+      const blocked = gateBlockedReason();
+      if (blocked) { showBlockedNotice(blocked); return; }
+    }
+    setIsCameraOpen(open);
+  }, [membership, settings, t]);
   const issueText = (issue: InterviewIssue | ''): string => {
     if (!issue) return '';
     if (issue === 'interviewLoginRequired') return t.dialogs.tierLoginRequired;
@@ -1409,7 +1423,7 @@ setHistory((prev) => [...prev, newItem]);
         t={interviewMode && interviewLiveError ? { ...t, connectionError: t.interviewUi.error } : t}
         status={effectiveStatus}
         errorMessage={effectiveErrorMessage}
-        connectToGemini={effectiveConnect}
+        connectToGemini={gatedConnect}
         currentTurnTranslation={interviewMode ? interviewLivePreview : ''}
         interviewMode={interviewMode}
         editingItemId={editingItemId}
@@ -1452,7 +1466,7 @@ setHistory((prev) => [...prev, newItem]);
         toggleMic={gatedToggleMic}
         playAll={playAll}
         stopTTS={stopTTS}
-        setIsCameraOpen={setIsCameraOpen}
+        setIsCameraOpen={gatedCamera}
         onOpenInterviewImage={() => setIsInterviewImageOpen(true)}
         t={t}
         micRestricted={micRestricted}
@@ -1556,6 +1570,7 @@ setHistory((prev) => [...prev, newItem]);
         onClose={() => setIsSettingsModalOpen(false)}
         membership={membership}
         focusKeyRequest={settingsFocusRequest}
+        onFocusKeyHandled={() => setSettingsFocusRequest(0)}
         settings={settings}
         setSettings={setSettings}
         t={t}
@@ -1629,11 +1644,7 @@ setHistory((prev) => [...prev, newItem]);
         localStream={localStream}
         remoteStreams={remoteStreams}
         isVideoOn={isVideoOn}
-        onStartVideo={async () => {
-          const blocked = gateBlockedReason();
-          if (blocked) { showBlockedNotice(blocked); return; }
-          await startWebRTC();
-        }}
+        onStartVideo={startWebRTC}
         onStopVideo={stopWebRTC}
         onToggleMicRestriction={toggleMicRestriction}
         onRaiseHand={raiseHand}
