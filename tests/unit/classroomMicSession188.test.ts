@@ -248,7 +248,7 @@ describe('#188 classroom microphone', () => {
   test('turning the mic off commits the interim text and the tail as one row', async () => {
     const hook = await startMic();
     const session = net.sessions[0];
-    session.interim('오늘 수업은');
+    part(session, '오늘 수업은');
     hook.current.toggleMic();
     hook.rerun();
     expect(session.endSignals).toBe(1);
@@ -317,7 +317,7 @@ describe('#188 classroom microphone', () => {
     const hook = await startMic();
     const first = net.sessions[0];
     expect(rotationTimers()).toHaveLength(1);
-    first.interim('앞 문장');
+    part(first, '앞 문장');
     pushFrame('a');
     await fireTimers(LIVE_SESSION_ROTATE_MS);
     await until(() => net.sessions.length === 2);
@@ -470,5 +470,84 @@ describe('#188 classroom microphone', () => {
     net.sessions[0].closeByProvider(reason);
     await flush(20);
     expect(finals).toEqual(['하던 말']);
+  });
+});
+
+describe('#191 classroom microphone tail overlap', () => {
+  test('interim before stop is replaced by the confirmed tail', async () => {
+    const hook = await startMic();
+    const session = net.sessions[0];
+    session.interim('89번');
+    hook.current.toggleMic();
+    hook.rerun();
+    session.final('여든아홉 번 문장');
+    await settle();
+    expect(finals).toEqual(['여든아홉 번 문장']);
+  });
+
+  test('interim after stop is replaced by the confirmed tail', async () => {
+    const hook = await startMic();
+    const session = net.sessions[0];
+    hook.current.toggleMic();
+    hook.rerun();
+    session.interim('89번');
+    session.final('여든아홉 번 문장');
+    await settle();
+    expect(finals).toEqual(['여든아홉 번 문장']);
+  });
+
+  test('a confirmed part and the final tail join as one row', async () => {
+    const hook = await startMic();
+    const session = net.sessions[0];
+    part(session, '오늘 수업은');
+    hook.current.toggleMic();
+    hook.rerun();
+    session.final(' 재미있었어요.');
+    await settle();
+    expect(finals).toEqual(['오늘 수업은 재미있었어요.']);
+  });
+
+  test('the final tail replaces interim after a confirmed part', async () => {
+    const hook = await startMic();
+    const session = net.sessions[0];
+    part(session, '앞말 ');
+    session.interim('89번');
+    hook.current.toggleMic();
+    hook.rerun();
+    session.final('여든아홉 번');
+    await settle();
+    expect(finals).toEqual(['앞말 여든아홉 번']);
+  });
+
+  test('when only interim arrived the last interim is committed', async () => {
+    const hook = await startMic();
+    const session = net.sessions[0];
+    session.interim('앞말');
+    session.interim('마지막 임시');
+    hook.current.toggleMic();
+    hook.rerun();
+    await fireTimers(LIVE_TAIL_FLUSH_DRAIN_MS);
+    expect(finals).toEqual(['마지막 임시']);
+  });
+
+  test('a confirmed part and interim after stop both survive', async () => {
+    const hook = await startMic();
+    const session = net.sessions[0];
+    part(session, '앞말 ');
+    hook.current.toggleMic();
+    hook.rerun();
+    session.interim('뒷말');
+    await fireTimers(LIVE_TAIL_FLUSH_DRAIN_MS);
+    expect(finals).toEqual(['앞말 뒷말']);
+  });
+
+  test('rotation replaces interim with the confirmed tail just like stopping', async () => {
+    await startMic();
+    const first = net.sessions[0];
+    first.interim('89번');
+    await rotate();
+    first.final('여든아홉 번 문장');
+    await settle();
+    expect(finals).toEqual(['여든아홉 번 문장']);
   });
 });
