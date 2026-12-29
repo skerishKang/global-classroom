@@ -32,7 +32,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
     currentSessionIdRef.current = currentSessionId;
     const [isSessionsReady, setIsSessionsReady] = useState(false);
     const [isOutputOnly, setIsOutputOnly] = useState(false);
-    const isHydratingHistoryRef = useRef(false);
+    const hydratedHistoryRef = useRef<ConversationItem[] | null>(null);
     // Keep rapid transcription/translation/answer updates off the synchronous
     // localStorage write path; flush on page hide or hook teardown (#87).
     const pendingSessionsSaveRef = useRef<ConversationSession[] | null>(null);
@@ -46,6 +46,13 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
     if (!saveFailureGateRef.current) {
         saveFailureGateRef.current = createSaveFailureGate();
     }
+
+    const hydrateSession = useCallback((session: ConversationSession) => {
+        const items = [...(session.items || [])];
+        hydratedHistoryRef.current = items;
+        setCurrentSessionId(session.id);
+        setHistory(items);
+    }, []);
 
     // 1. Load sessions on mount
     useEffect(() => {
@@ -61,9 +68,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
                     title: DEFAULT_SESSION_TITLE,
                 };
                 setSessions([initial]);
-                setCurrentSessionId(initial.id);
-                isHydratingHistoryRef.current = true;
-                setHistory([]);
+                hydrateSession(initial);
             } else {
                 const latest = loaded.reduce((acc, cur) => {
                     const a = typeof acc.updatedAt === 'number' ? acc.updatedAt : acc.createdAt;
@@ -72,9 +77,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
                 }, loaded[0]);
 
                 setSessions(loaded);
-                setCurrentSessionId(latest.id);
-                isHydratingHistoryRef.current = true;
-                setHistory([...(latest.items || [])]);
+                hydrateSession(latest);
             }
         } catch (e) {
             console.error('Failed to load local sessions', e);
@@ -87,21 +90,19 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
                 title: DEFAULT_SESSION_TITLE,
             };
             setSessions([initial]);
-            setCurrentSessionId(initial.id);
-            isHydratingHistoryRef.current = true;
-            setHistory([]);
+            hydrateSession(initial);
         } finally {
             setIsSessionsReady(true);
         }
-    }, []);
+    }, [hydrateSession]);
 
     // 2. Auto-sync history to sessions and save to localStorage
     useEffect(() => {
         if (!isSessionsReady || !currentSessionId) return;
-        if (isHydratingHistoryRef.current) {
-            isHydratingHistoryRef.current = false;
-            return;
-        }
+        // Skip only the restored array: a first line can arrive in the same render.
+        const hydrated = hydratedHistoryRef.current;
+        hydratedHistoryRef.current = null;
+        if (history === hydrated) return;
 
         const now = Date.now();
         const titleCandidate = history.length > 0
@@ -219,11 +220,9 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
             title: DEFAULT_SESSION_TITLE,
         };
         setSessions(prev => [newSession, ...prev]);
-        setCurrentSessionId(newSession.id);
-        isHydratingHistoryRef.current = true;
-        setHistory([]);
+        hydrateSession(newSession);
         setHistoryRenderLimit(HISTORY_RENDER_STEP);
-    }, []);
+    }, [hydrateSession]);
 
     const mergePair = useCallback((firstIndex: number): MergeUndo | null => {
         const first = history[firstIndex];
@@ -294,11 +293,9 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
     }, []);
 
     const loadSession = useCallback((session: ConversationSession) => {
-        setCurrentSessionId(session.id);
-        isHydratingHistoryRef.current = true;
-        setHistory([...(session.items || [])]);
+        hydrateSession(session);
         setHistoryRenderLimit(HISTORY_RENDER_STEP);
-    }, []);
+    }, [hydrateSession]);
 
     const handleSaveEdit = useCallback((id: string, original: string, translated: string) => {
         setHistory(prev => prev.map(item => {
@@ -345,10 +342,8 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
             title: DEFAULT_SESSION_TITLE,
         };
         setSessions([initial]);
-        setCurrentSessionId(initial.id);
-        isHydratingHistoryRef.current = true;
-        setHistory([]);
-    }, []);
+        hydrateSession(initial);
+    }, [hydrateSession]);
 
     const deleteSession = useCallback((id: string) => {
         setSessions(prev => {
@@ -368,14 +363,11 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
         });
         if (currentSessionId === id) {
             setSessions(prev => {
-                const latest = prev[0];
-                setCurrentSessionId(latest.id);
-                isHydratingHistoryRef.current = true;
-                setHistory([...(latest.items || [])]);
+                hydrateSession(prev[0]);
                 return prev;
             });
         }
-    }, [currentSessionId]);
+    }, [currentSessionId, hydrateSession]);
 
     return {
         history,

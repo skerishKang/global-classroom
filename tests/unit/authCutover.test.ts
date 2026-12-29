@@ -14,11 +14,11 @@ function sources(dir: string): string[] {
   for (const name of readdirSync(path.join(root, dir))) {
     const relative = path.posix.join(dir, name);
     if (statSync(path.join(root, relative)).isDirectory()) out.push(...sources(relative));
-    else if (/\.(ts|tsx|mts)$/.test(name)) out.push(relative);
+    else if (/\.(ts|tsx|mts|js)$/.test(name)) out.push(relative);
   }
   return out;
 }
-const appSources = ['App.tsx', 'index.tsx', 'constants.ts', 'types.ts', 'vite-env.d.ts', ...['components', 'hooks', 'utils', 'netlify', 'functions'].flatMap(sources)];
+const appSources = ['App.tsx', 'index.tsx', 'constants.ts', 'types.ts', 'vite-env.d.ts', ...['components', 'hooks', 'utils', 'netlify', 'functions', 'server'].flatMap(sources)];
 
 describe('Firebase sign-in is gone', () => {
   it('no source imports Firebase Auth or calls its sign-in functions', () => {
@@ -30,9 +30,9 @@ describe('Firebase sign-in is gone', () => {
     }
   });
 
-  it('Firebase is imported only by the live-sharing Firestore code', () => {
+  it('also excludes the retired SDK from live sharing', () => {
     const importers = appSources.filter((file) => /from ['"]firebase\//.test(read(file)) || /from ['"][^'"]*utils\/firebase['"]|from ['"]\.\/firebase['"]|from ['"]\.\.\/utils\/firebase['"]/.test(read(file)));
-    expect(importers.sort()).toEqual(['hooks/useLiveSharing.ts', 'utils/firebase.ts', 'utils/liveSharingRoom.ts']);
+    expect(importers).toEqual([]);
   });
 
   it('the login window has no guest, e-mail/password or Google sign-in', () => {

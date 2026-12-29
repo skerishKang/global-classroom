@@ -29,7 +29,7 @@ function jsonError(status, code, error, headers = {}) {
 }
 
 /** @param {unknown} value */
-function upstreamOrigin(value) {
+export function upstreamOrigin(value) {
   let url;
   try { url = new URL(typeof value === 'string' ? value.trim() : ''); } catch { return null; }
   if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null;

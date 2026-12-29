@@ -268,25 +268,16 @@ test('공유방 만들기를 누른 뒤에 로그인을 제안하고 직접 누�
 
 test('비회원도 공유방에 입장하고 나갈 수 있고 손들기와 비디오에는 로그인 안내가 뜬다', async ({ page }) => {
     const starts = await mockSession(page);
-    // Keep the room hook and UI intact. Replace only the remote document store in the dev server.
-    await page.route('**/firebase_firestore.js*', route => route.fulfill({
-        contentType: 'application/javascript',
-        body: `
-          const room = { exists: () => true, data: () => ({ status: 'active', micRestricted: true }) };
-          export const getFirestore = () => ({});
-          export const doc = (db, path, id) => id;
-          export const getDoc = async id => id === '123456' ? room : { exists: () => false };
-          export const onSnapshot = (ref, callback) => {
-              if (ref === '123456') callback(room);
-              return () => {};
-          };
-          export const collection = () => ({}), orderBy = () => null, query = () => null, Timestamp = {};
-          const unexpected = () => { throw new Error('Unexpected guest write'); };
-          export { unexpected as setDoc, unexpected as addDoc, unexpected as limit, unexpected as where,
-              unexpected as updateDoc, unexpected as deleteDoc, unexpected as collectionGroup,
-              unexpected as serverTimestamp, unexpected as runTransaction };
-        `,
-    }));
+    const sent: unknown[] = [];
+    await page.routeWebSocket('**/api/live-room', socket => {
+        socket.onMessage(data => {
+            const packet = JSON.parse(String(data));
+            sent.push(packet);
+            if (packet.type !== 'join' || packet.roomId !== '123456') return;
+            socket.send(JSON.stringify({ type: 'joined', roomId: '123456', host: false, ticket: 'opaque', epoch: 'one', seq: 0, id: 'guest' }));
+            socket.send(JSON.stringify({ type: 'state', restricted: true, hand: 'idle', pending: [], peers: [] }));
+        });
+    });
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.name));
     await page.goto('/classroom');
@@ -308,6 +299,7 @@ test('비회원도 공유방에 입장하고 나갈 수 있고 손들기와 비�
     await share.click();
     await page.getByRole('button', { name: '방 나가기' }).click();
     await expect(page.locator('#room-id-input')).toBeVisible();
+    await expect.poll(() => sent).toEqual([{ type: 'join', roomId: '123456' }, { type: 'leave' }]);
     expect(starts).toEqual([]);
     expect(errors).toEqual([]);
 });

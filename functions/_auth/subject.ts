@@ -10,6 +10,7 @@ import {
 } from './session';
 import { clientIpOf, personaCheck } from './persona';
 import { isAdminSub } from './padiem';
+import { liveDisplayName } from '../_lib/liveProof.js';
 
 /**
  * Reads gc_session from the request cookie and returns only the account subject (sub).
@@ -50,6 +51,8 @@ export interface SessionIdentity {
   subject: string;
   /** Only administrators and persona sessions carry a role. */
   role?: string;
+  /** Opt-in display data only, never an authorization input. */
+  name?: string;
 }
 
 /**
@@ -62,6 +65,7 @@ export interface SessionIdentity {
 export async function sessionIdentity(
   request: Request,
   env: Record<string, unknown>,
+  { includeName = false }: { includeName?: boolean } = {},
 ): Promise<SessionIdentity | null> {
   const token = parseCookies(request.headers.get('cookie'))[COOKIE_SESSION];
   if (!token) return null;
@@ -69,8 +73,13 @@ export async function sessionIdentity(
   const data = await unseal<SessionData>(key, SESSION_PURPOSE, token);
   const session = asSessionData(data, Math.floor(Date.now() / 1000));
   if (!session) return null;
-  if (session.persona) return { subject: session.sub, role: `persona:${session.persona.kid}` };
+  const identity: SessionIdentity = { subject: session.sub };
   const readEnv: EnvReader = (name) => cleanSecret(env?.[name]);
-  if (isAdminSub(readEnv, session.sub)) return { subject: session.sub, role: 'admin' };
-  return { subject: session.sub };
+  if (session.persona) identity.role = `persona:${session.persona.kid}`;
+  else if (isAdminSub(readEnv, session.sub)) identity.role = 'admin';
+  if (includeName) {
+    const name = liveDisplayName(session.name);
+    if (name) identity.name = name;
+  }
+  return identity;
 }

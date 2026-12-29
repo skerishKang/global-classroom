@@ -135,7 +135,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   const [selectedVoice, setSelectedVoice] = useState<VoiceOption>(VOICE_OPTIONS[0]);
 
   // --- UI Display State ---
-  const [confirmation, setConfirmation] = useState<'new' | 'clear' | null>(null);
+  const [confirmation, setConfirmation] = useState<'new' | 'clear' | 'logout' | null>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isInterviewImageOpen, setIsInterviewImageOpen] = useState(false);
   const interviewImageSubmitRef = useRef<((text: string, kind?: 'text' | 'image') => void) | null>(null);
@@ -157,7 +157,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     connectGoogle,
     handleLogout,
   } = useAuth(() => enqueueToast(t.dialogs.googlePreparing, 'info'));
-  const { membership, refreshIfStale, refreshNow } = useMembership({ authReady: isAuthReady, user });
+  const { membership, refreshIfStale, refreshNow, checked: membershipChecked } = useMembership({ authReady: isAuthReady, user });
 
   const { toasts, enqueueToast, dismissToast } = useToast();
 
@@ -353,20 +353,40 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   // suspended while the microphone is connecting or streaming.
 
   // --- Live Sharing ---
-  const onLiveMessageReceived = useCallback((text: string, langCode: string) => {
-    const newItem: ConversationItem = {
-      id: crypto.randomUUID(),
-      original: text,
-      translated: '',
-      isTranslating: true,
-      timestamp: Date.now(),
-    };
-    setHistory(prev => [...prev, newItem]);
-    // Determine source language for translation
-    const sourceLang = SUPPORTED_LANGUAGES.find(l => l.code === langCode) || SUPPORTED_LANGUAGES[1]; // fallback to Korean
-    translateText(text, newItem.id, sourceLang, langOutput);
-  }, [langOutput, setHistory, translateText]);
+  const [received, setReceived] = useState<{ id: string; text: string; lang: string }[]>([]);
+  const [readBlocked, setReadBlocked] = useState(false);
+  const onLiveMessageReceived = useCallback((text: string, lang: string) => {
+    const id = crypto.randomUUID();
+    setHistory(prev => [...prev, {
+      id, original: text, translated: '', receivedLive: true, isTranslating: false, timestamp: Date.now(),
+    }]);
+    setReceived(prev => [...prev, { id, text, lang }]);
+  }, [setHistory]);
 
+  // Stop through the normal drain. The old callbacks keep this object, not
+  // the next speaker's permission, even if approval arrives before a render.
+  const [speechId, setSpeechId] = useState(0);
+  const [hardStopId, setHardStopId] = useState(0);
+  const speechOwner = useMemo(() => ({
+    currentSessionId,
+    hardStopId,
+  }), [currentSessionId, hardStopId]);
+  const currentOwner = useRef<typeof speechOwner | null>(speechOwner);
+  useLayoutEffect(() => {
+    currentOwner.current = speechOwner;
+    return () => {
+      currentOwner.current = null;
+    };
+  }, [speechOwner]);
+
+  const speech = useMemo(() => ({
+    owner: speechOwner,
+    revoked: false,
+    partial: '',
+    saved: '',
+    settled: false,
+    separateDrain: false,
+  }), [speechId, speechOwner]);
   const {
     roomId,
     isHost,
@@ -376,6 +396,8 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     pendingHandRaises,
     createRoom,
     joinRoom,
+    isCurrentVisit,
+    canStartMic,
     broadcastMessage,
     leaveRoom,
     toggleMicRestriction,
@@ -387,11 +409,112 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     remoteStreams,
     isVideoOn,
     startWebRTC,
-    stopWebRTC
-  } = useLiveSharing({ user, onMessageReceived: onLiveMessageReceived });
+    stopWebRTC,
+    connection,
+    cancelEntry,
+  } = useLiveSharing({
+    user,
+    onMessageReceived: onLiveMessageReceived,
+    onMicRevoked: () => {
+      speech.revoked = true;
+      // The browser fallback has no live analyser or separate tail callback.
+      speech.separateDrain = stopping && Boolean(analyser);
+    },
+    onEntered: () => {
+      setSpeechId((id: number) => id + 1);
+      // An already running recognizer still belongs to the previous visit.
+      if (isMicOn || status === ConnectionStatus.CONNECTING) stopMicHard();
+      // Switching sessions avoids erasing the previous one through auto-save.
+      if (history.length) handleNewConversation();
+      setCurrentTurnText('');
+      setEditingItemId(null);
+      setReadBlocked(false);
+      setReceived([]);
+    },
+    onIssue: issue => enqueueToast(issue === 'video' ? t.screen.shareVideoFailed
+      : issue === 'limited' ? t.screen.shareLimited : t.screen.shareActionFailed, 'warning'),
+  });
+
+  // Show originals immediately. Wait for the existing tier check before
+  // sending even a language-detection request for an incoming sentence.
+  const liveBlock = !user ? 'login' : gateBlockedReason();
+  const liveReadBlock = user && !membership.confirmed ? 'tiercheck' : liveBlock;
+  const readNotice = readBlocked ? liveReadBlock : null;
+  useEffect(() => {
+    if (!received.length) return;
+    if (roomStatus === 'idle') {
+      setReceived([]);
+      return;
+    }
+    if (user && !membershipChecked) return;
+    setReceived([]);
+    setReadBlocked(!!liveReadBlock);
+    if (liveReadBlock) return;
+    const ids = new Set(received.map(item => item.id));
+    setHistory(prev => prev.map(item => ids.has(item.id) ? { ...item, isTranslating: true } : item));
+    for (const { text, id, lang } of received) {
+      const source = SUPPORTED_LANGUAGES.find(l => l.code === lang) || SUPPORTED_LANGUAGES[1];
+      void translateText(text, id, source, langOutput);
+    }
+  }, [received, roomStatus, user, membershipChecked, liveReadBlock, langOutput, setHistory, translateText]);
+
+  const leaveAndLogout = async () => {
+    try {
+      await leaveRoom();
+      await handleLogout();
+    } catch {
+      // Keep the host signed in so the room can reconnect and be ended again.
+      enqueueToast(t.screen.shareActionFailed, 'warning');
+    }
+  };
+
+  // The browser recognizer may stop without a final event. Preserve its
+  // caption using the same original-only protection as received room rows.
+  const drainingSpeech = useRef<typeof speech | null>(null);
+  const savePrivateTail = useCallback((text: string, turn: 'tail' | 'recovery' = 'tail') => {
+    if (!text.trim()) return;
+    const id = speech.saved;
+    if (id && turn === 'tail') {
+      setHistory((rows: ConversationItem[]) => rows.map(row =>
+        row.id === id ? { ...row, original: text } : row
+      ));
+      return;
+    }
+    const item: ConversationItem = {
+      id: crypto.randomUUID(),
+      original: text,
+      translated: '',
+      isTranslating: false,
+      receivedLive: true,
+      timestamp: Date.now(),
+    };
+    if (turn === 'tail') speech.saved = item.id;
+    setHistory((rows: ConversationItem[]) => {
+      const index = turn === 'recovery' && id
+        ? rows.findIndex(row => row.id === id)
+        : -1;
+      if (index < 0) return [...rows, item];
+      return [...rows.slice(0, index), item, ...rows.slice(index)];
+    });
+  }, [speech, setHistory]);
 
   // Gemini Props Helpers
+  // Only the stop callback captures the revoked render. A recovery already
+  // in flight still calls the callback from when the mic was active.
+  const draining = speech.revoked;
   const onTranscriptReceived = useCallback((text: string, isFinal: boolean) => {
+    if (!isCurrentVisit() || speech.owner !== currentOwner.current) return;
+    if (speech.revoked) {
+      if (!isFinal) return;
+      if (speech.separateDrain && !draining) {
+        savePrivateTail(text, 'recovery');
+      } else if (!speech.settled) {
+        speech.settled = true;
+        savePrivateTail(text);
+      }
+      return;
+    }
+    speech.partial = isFinal ? '' : text;
     if (isFinal) {
       // The finalized row becomes the source of truth; never leave the previous
       // interim caption rendered beside it.
@@ -414,7 +537,10 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     } else {
       setCurrentTurnText(text);
     }
-  }, [langInput, langOutput, setHistory, roomStatus, micRestricted, handRaiseStatus, broadcastMessage]);
+  }, [
+    isCurrentVisit, speech, draining, savePrivateTail, langInput, langOutput,
+    setHistory, roomStatus, micRestricted, handRaiseStatus, broadcastMessage,
+  ]);
 
   const onAudioReceived = useCallback((base64: string) => {
     // Gemini Live handles internal playback now
@@ -442,6 +568,16 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     postApi,
     settings
   });
+
+  const [currentTurnText, setCurrentTurnText] = useState('');
+  const stopConversationMic = useCallback(() => {
+    // Invalidate both the active mic and any older drain before stopping.
+    currentOwner.current = null;
+    drainingSpeech.current = null;
+    setHardStopId((id: number) => id + 1);
+    setCurrentTurnText('');
+    stopMicHard();
+  }, [stopMicHard]);
 
   // --- Custom Service: Audio & TTS ---
   const {
@@ -528,7 +664,16 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     setSelectedLocalSessionId,
     handleOpenHistory,
     handleRestoreFromDrive
-  } = useStorage({ t, accessToken, setHistory, setCurrentSessionId, enqueueToast });
+  } = useStorage({
+    t,
+    accessToken,
+    setHistory: (restored: React.SetStateAction<ConversationItem[]>) => {
+      stopConversationMic();
+      setHistory(restored);
+    },
+    setCurrentSessionId,
+    enqueueToast,
+  });
 
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   // Every way of opening the settings window asks the gate again when stale.
@@ -551,7 +696,34 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   const summaryInFlightRef = useRef<{ key: string; seq: number } | null>(null);
   const summarySeqRef = useRef(0);
 
-  const [currentTurnText, setCurrentTurnText] = useState('');
+  const stopping = status === ConnectionStatus.CONNECTED || status === ConnectionStatus.CONNECTING;
+  // A processing error can change the status while the device is still live.
+  const lastStop = useRef(toggleMic);
+  useLayoutEffect(() => {
+    if (stopping) lastStop.current = toggleMic;
+    if (!speech.revoked || speech.owner !== currentOwner.current) return;
+    drainingSpeech.current = speech;
+    if (stopping || isMicOn) {
+      if (!speech.settled) savePrivateTail(speech.partial);
+      setCurrentTurnText('');
+      lastStop.current();
+      enqueueToast(t.screen.shareMicRevoked, 'info');
+    }
+    setSpeechId((id: number) => id + 1);
+  });
+
+  // Reconnecting or failing to send an end request does not end the visit.
+  const wasInRoom = useRef(false);
+  useLayoutEffect(() => {
+    const inRoom = roomStatus !== 'idle';
+    if (wasInRoom.current && !inRoom) {
+      stopMicHard();
+      setSpeechId((id: number) => id + 1);
+      setCurrentTurnText('');
+    }
+    wasInRoom.current = inRoom;
+  }, [roomStatus, stopMicHard]);
+
   const [interviewLivePreview, setInterviewLivePreview] = useState('');
   const [interviewLiveError, setInterviewLiveError] = useState<InterviewIssue | ''>('');
   const [interviewLiveWarning, setInterviewLiveWarning] = useState<InterviewIssue | ''>('');
@@ -866,7 +1038,7 @@ setHistory((prev) => [...prev, newItem]);
     currentSessionId,
     isSessionsReady,
     postApi,
-    suspended: interviewMode && (interviewLiveStatus === 'connecting' || interviewLiveStatus === 'live'),
+    suspended: (roomStatus !== 'idle' && !!liveBlock) || interviewMode && (interviewLiveStatus === 'connecting' || interviewLiveStatus === 'live'),
   });
 
   useEffect(() => {
@@ -918,23 +1090,29 @@ setHistory((prev) => [...prev, newItem]);
     }
   }, [interviewMode, stopInterviewLive]);
 
-  const effectiveStatus = interviewMode ? interviewConnectionStatus : status;
+  const effectiveStatus = interviewMode ? interviewConnectionStatus : isMicOn ? ConnectionStatus.CONNECTED : status;
   const effectiveIsMicOn = interviewMode ? interviewLiveStatus === 'live' : isMicOn;
   const effectiveAnalyser = interviewMode ? null : analyser;
-  const effectiveToggleMic = interviewMode ? toggleInterviewMic : toggleMic;
+  const effectiveToggleMic = interviewMode ? toggleInterviewMic : isMicOn && !stopping ? lastStop.current : toggleMic;
   const effectiveConnect = interviewMode ? toggleInterviewMic : connectToGemini;
   const gatedToggleMic = useCallback(() => {
-    if (!effectiveIsMicOn) {
+    if (!effectiveIsMicOn && effectiveStatus !== ConnectionStatus.CONNECTING && effectiveStatus !== ConnectionStatus.CONNECTED) {
+      if (!interviewMode && !canStartMic()) return;
       const blocked = gateBlockedReason();
       if (blocked) { showBlockedNotice(blocked); return; }
     }
     effectiveToggleMic();
-  }, [effectiveIsMicOn, effectiveToggleMic, membership, settings, t]);
+    // Starting settles any outstanding normal drain synchronously. Late
+    // browser-recognition events must no longer replace that private row.
+    if (drainingSpeech.current) drainingSpeech.current.settled = true;
+  }, [effectiveIsMicOn, effectiveStatus, effectiveToggleMic, interviewMode, canStartMic, membership, settings, t]);
   const gatedConnect = useCallback(() => {
+    if (!interviewMode && !canStartMic()) return;
     const blocked = gateBlockedReason();
     if (blocked) { showBlockedNotice(blocked); return; }
     void effectiveConnect();
-  }, [effectiveConnect, membership, settings, t]);
+    if (drainingSpeech.current) drainingSpeech.current.settled = true;
+  }, [effectiveConnect, interviewMode, canStartMic, membership, settings, t]);
   const gatedCamera = useCallback((open: boolean) => {
     if (open) {
       const blocked = gateBlockedReason();
@@ -1092,8 +1270,14 @@ setHistory((prev) => [...prev, newItem]);
 
   const liveForUndoRef = useRef({ sessionId: currentSessionId, history, editingItemId });
   liveForUndoRef.current = { sessionId: currentSessionId, history, editingItemId };
-  const notifyMerged = useCallback((undo: MergeUndo | null) => {
-    if (!undo) return;
+  const finishMerge = useCallback((result: MergeUndo | null) => {
+    if (!result) return;
+    // Merging copies the first row. If only the second came from a room, carry
+    // its protection forward too, using the same replacement for undo.
+    const protect = !result.merged.receivedLive && result.items[1].receivedLive;
+    const undo = protect ? { ...result, merged: { ...result.merged, receivedLive: true } } : result;
+    if (protect) setHistory((rows: ConversationItem[]) => rows.map(row => row === result.merged ? undo.merged : row));
+    if (interviewMode) return;
     enqueueToast(t.cardMerged, 'success', 8000, {
       label: t.cardUndo,
       onClick: () => {
@@ -1109,13 +1293,13 @@ setHistory((prev) => [...prev, newItem]);
         handleUndoMerge(undo);
       },
     });
-  }, [enqueueToast, handleUndoMerge, t]);
+  }, [enqueueToast, handleUndoMerge, interviewMode, setHistory, t]);
   const mergeWithAboveAndNotify = useCallback((id: string) => {
-    notifyMerged(handleMergeWithAbove(id));
-  }, [handleMergeWithAbove, notifyMerged]);
+    finishMerge(handleMergeWithAbove(id));
+  }, [handleMergeWithAbove, finishMerge]);
   const mergeWithBelowAndNotify = useCallback((id: string) => {
-    notifyMerged(handleMergeWithBelow(id));
-  }, [handleMergeWithBelow, notifyMerged]);
+    finishMerge(handleMergeWithBelow(id));
+  }, [handleMergeWithBelow, finishMerge]);
 
   const handleSwapLanguages = useCallback(() => {
     const prevInput = langInputRef.current;
@@ -1138,15 +1322,6 @@ setHistory((prev) => [...prev, newItem]);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationMenuRef = useRef<HTMLDivElement>(null);
 
-  // 공유방 전환 시 로컬 표시 히스토리 초기화
-  useEffect(() => {
-    if (roomStatus === 'hosting' || roomStatus === 'joined') {
-      setHistory([]);
-      setCurrentTurnText('');
-      setEditingItemId(null);
-    }
-  }, [roomStatus, setHistory]);
-
   const unreadVisionCount = visionNotifications.filter((n) => !n.isRead).length;
 
   const handleLoadMoreHistory = () => {
@@ -1164,28 +1339,32 @@ setHistory((prev) => [...prev, newItem]);
   const handleNewConversationAction = useCallback(() => {
     stopTTS();
     if (history.length === 0) {
-      stopMicHard();
+      stopConversationMic();
       handleNewConversation();
       return;
     }
 
     setConfirmation('new');
-  }, [history, handleNewConversation]);
+  }, [history, handleNewConversation, stopConversationMic, stopTTS]);
 
   const acceptConfirmation = () => {
     setConfirmation(null);
+    if (confirmation === 'logout') {
+      void leaveAndLogout();
+      return;
+    }
     if (confirmation === 'clear') {
+      stopConversationMic();
       void clearCachedAudio();
       handleClearSessions();
       return;
     }
     if (confirmation !== 'new') return;
 
-    stopMicHard();
+    stopConversationMic();
     stopTTS();
     // The saving logic is already handled by the auto-sync in useConversationHistory
     handleNewConversation();
-    setCurrentTurnText('');
     setLangInput(SUPPORTED_LANGUAGES[0]); // Reset to Auto
     // Interview mode keeps its automatic selected-target routing, so a new
     // conversation must never reset the output to one fixed language.
@@ -1276,7 +1455,7 @@ setHistory((prev) => [...prev, newItem]);
     if (!selectedLocalSessionId) return;
     const target = sessions.find(s => s.id === selectedLocalSessionId);
     if (target) {
-      stopMicHard();
+      stopConversationMic();
       loadSession(target);
       setIsHistoryModalOpen(false);
     }
@@ -1305,7 +1484,7 @@ setHistory((prev) => [...prev, newItem]);
   }, [setIsProfileMenuOpen, setIsNotificationMenuOpen, profileMenuRef, notificationMenuRef]);
 
   // Personal API keys are credentials: persist to this browser's localStorage
-  // only. Never write or read them via the Firestore user profile (#32).
+  // only. Never write or read them via a remote user profile (#32).
   useEffect(() => {
     try {
       persistSettings(settings);
@@ -1358,7 +1537,10 @@ setHistory((prev) => [...prev, newItem]);
         user={user}
         accessToken={accessToken}
         isAdmin={isAdmin}
-        handleLogout={handleLogout}
+        handleLogout={async () => {
+          if (isHost) setConfirmation('logout');
+          else await leaveAndLogout();
+        }}
         isProfileMenuOpen={isProfileMenuOpen}
         setIsProfileMenuOpen={setIsProfileMenuOpen}
         setIsHistoryModalOpen={(open: boolean) => { if (open) stopTTS(); setIsHistoryModalOpen(open); }}
@@ -1395,6 +1577,28 @@ setHistory((prev) => [...prev, newItem]);
       />
       )}
 
+
+      {!isLiveModalOpen && (connection === 'reconnecting' || connection === 'ended') && (
+        <div role="status" data-testid="live-status" className="shrink-0 bg-indigo-50 px-4 py-2 text-center text-sm font-bold text-indigo-900">
+          {connection === 'ended' ? t.screen.shareEnded : t.screen.shareReconnecting}
+        </div>
+      )}
+      {connection === 'connected' && readNotice && (
+        <div data-testid="live-read-notice" role="status" className="flex shrink-0 items-center gap-3 bg-indigo-50 px-4 py-2 text-sm text-indigo-950">
+          <span className="min-w-0 flex-1 break-keep wrap-anywhere">
+            {readNotice === 'login' ? t.screen.shareReadLogin
+              : readNotice === 'ownkey' ? t.screen.shareReadKey : t.dialogs.tierCheckFailed}
+          </span>
+          <button className="min-h-11 max-w-1/3 rounded-xl bg-indigo-700 px-3 py-2 font-bold text-white wrap-anywhere"
+            onClick={readNotice === 'login' ? requestLogin : readNotice === 'tiercheck' ? refreshNow : () => {
+              settingsFocusRef.current += 1;
+              setSettingsFocusRequest(settingsFocusRef.current);
+              setIsSettingsModalOpen(true);
+            }}>
+            {readNotice === 'login' ? t.loginModalTitle : readNotice === 'tiercheck' ? t.retry : t.dialogs.settingsOpen}
+          </button>
+        </div>
+      )}
 
       <VisionToastSystem
         toastIds={visionToastIds}
@@ -1443,8 +1647,8 @@ setHistory((prev) => [...prev, newItem]);
         setEditTranslatedText={setEditTranslatedText}
         startEditing={startEditing}
         handleSaveEdit={handleSaveEditAction}
-        handleMergeWithAbove={interviewMode ? handleMergeWithAbove : mergeWithAboveAndNotify}
-        handleMergeWithBelow={interviewMode ? handleMergeWithBelow : mergeWithBelowAndNotify}
+        handleMergeWithAbove={mergeWithAboveAndNotify}
+        handleMergeWithBelow={mergeWithBelowAndNotify}
         handleSplitItem={handleSplitItem}
         copyToClipboard={copyToClipboard}
         playTTS={(text: string, id: string) => { void playTTS(text, id, true); }}
@@ -1640,7 +1844,8 @@ setHistory((prev) => [...prev, newItem]);
         closeLabel={t.summaryClose}
         title={t.header.live}
         isOpen={isLiveModalOpen}
-        onClose={() => setIsLiveModalOpen(false)}
+        onClose={() => { cancelEntry(); setIsLiveModalOpen(false); }}
+        connection={connection}
         roomId={roomId}
         roomStatus={roomStatus}
         onJoin={joinRoom}

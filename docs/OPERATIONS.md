@@ -24,7 +24,7 @@ ACTIVE_PRODUCT_ISSUES=#84,#85
 OPEN_DEFERRED_ISSUE=#20
 ```
 
-- #20 — **DEFERRED / FUTURE**. 현재 Firebase Auth, Firestore live sharing, Google OAuth/Drive/Docs/Classroom 경로를 유지합니다. 실제 cross-product account/SSO 필요가 생길 때만 재검토합니다.
+- #20 — **DEFERRED / FUTURE**. Google Drive·Docs·Classroom 연동은 로그인과 별개로 유지합니다.
 - #21~#24 — Interview 초기 UX/runtime tracker와 child issues 완료.
 - #53 — final voice translation guarantee 완료.
 - #58/#59 — normal voice resilience와 Interview empty-state visual 완료.
@@ -50,9 +50,16 @@ OPEN_DEFERRED_ISSUE=#20
 
 ## Padiem shared-platform boundary
 
-Global Classroom은 저장소와 제품 authority를 유지합니다. Padiem 공용 identity/Control Plane/Google connector 연계는 기술적으로 가능한 미래 선택지이지만 **현재 migration 대상이 아닙니다**. 단순한 아키텍처 통일을 위해 작동 중인 Firebase/Google Workspace 경로를 교체하지 않습니다.
+로그인은 PADIEM 인증을 쓰며 Google 계정은 로그인한 회원이 Drive·Docs·Classroom에 연결할 때만 사용합니다.
 
-> **갱신 — 로그인 전환:** 로그인은 padiem-auth(PADIEM 인증)를 씁니다. *로그인*에 한해 위 문단과 #20 항목의 "현재 Firebase Auth 유지"보다 우선합니다. Google Workspace(Drive/Docs/Classroom) 연결과 Firestore 라이브 공유는 대상이 아니며, Google 연결은 로그인과 분리되어 로그인한 회원에게만 붙습니다.
+### 실시간 강의 공유 설치 순서
+
+**API 서버를 먼저 설치해야 함**. 기존 서버를 교체하기 전 새 `server.mjs`의 `--preflight`와 설정 점검을 실행하고, 교체 후 `/healthz`와 일반 API를 확인합니다. 그다음 화면과 Pages 함수를 함께 올립니다. 이전 서버만으로는 새 공유방을 열 수 없습니다. 되돌릴 때는 화면과 함수를 먼저 되돌립니다.
+
+- 브라우저는 같은 출처의 `GET /api/live-room`으로 연결합니다. 중간 통로는 웹소켓 업그레이드와 101 응답을 그대로 통과시켜야 합니다. 기존 `GC_API_ORIGIN`과 `GC_PROXY_SECRET`을 사용하며 일반 API 요청과 서명을 섞지 않습니다. 쿠키나 서명 머리글, 방의 내용은 로그에 남기지 않습니다.
+- 단일 API 프로세스 메모리에서만 운영합니다. 여러 프로세스에 연결을 나누면 같은 번호로도 서로 만나지 못합니다. 연결 확인은 약 25초마다 하므로 중간 통로의 유휴 제한에 여유를 둡니다. 참가자 100명(방장 포함), 문장당 2,000자이며 최근 200개만 재연결에 사용합니다.
+- 연결만 끊긴 방장은 10분 이내에 돌아올 수 있습니다. 서버를 재시작하면 대화와 발언 승인은 복구되지 않습니다. 같은 계정과 유효한 방장 증표(12시간)가 있는 열린 탭이 같은 번호로 방을 다시 만듭니다. 복구 직후 마이크는 제한되며 학생은 자동 재입장합니다. 새로고침하거나 탭을 닫으면 증표가 사라집니다.
+- 수업 전 회원 두 명과 손님 한 명으로 번호 발급·입장, 양방향 문장, 손들기와 승인, 종료를 확인합니다. 영상은 브라우저끼리 연결하므로 네트워크에서 영상이 막혀도 자막은 별도로 확인합니다.
 
 구체적인 cross-product 로그인, 반복 OAuth, entitlement 또는 유지비 문제가 실제로 발생하면 #20을 fresh-read하고 그 시점의 Padiem 공용 기능을 다시 검증한 뒤 가장 작은 연계 범위를 결정합니다.
 

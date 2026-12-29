@@ -109,7 +109,6 @@ const CUSTOM_VOCABULARY = [
   'React',
   'Playwright',
   'WebRTC',
-  'Firebase',
   'Google Drive',
   'R2',
   'D1',

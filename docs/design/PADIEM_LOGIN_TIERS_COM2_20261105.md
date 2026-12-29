@@ -63,20 +63,17 @@ GROQ_API_KEY                        translate·interview-answer·vision·summari
 - 버스트·분당: `_rateLimit.ts`의 토큰 버킷 + 고정 창. **함수 인스턴스 메모리**라 인스턴스 수만큼 한도가 늘어난다. 식별은 IP(`x-nf-client-connection-ip` 우선), 기기 번호가 있으면 기기 버킷. 식별 불가 요청은 `unknown` 하나로 묶어 fail-closed.
 - 맛보기 누적: `Netlify Blobs` 스토어 `padiem-trial-usage`에 기기 번호 SHA-256 해시 키로 `{count, last}`만 저장. Blobs를 못 쓰면 메모리로 폴백(재시작 시 초기화). 기기 누적 30회·세션 10회는 `_rateLimit.ts` 상수다. `#121`이 `x-trial-remaining`·`x-trial-store`와 로그 한 줄로 관찰 수단을 붙였다.
 
-**사용자 데이터** — Firebase 프로젝트 `global-classroom-b4322`가 인증과 실시간 공유의 저장소다. 웹 설정(apiKey 포함)은 `utils/firebase.ts`에 공개 값으로 들어 있다.
+**사용자 데이터** — 로그인과 실시간 강의 공유는 다음 경로로 전환했다.
 
 ```text
-Firebase Auth      익명 로그인(자동), 이메일/비밀번호 가입·로그인
-Firestore          users/{uid}                       프로필
-                   rooms/{roomId}/messages           라이브 공유 채팅
-                   rooms/{roomId}/handRaises         손들기
-                   rooms/{roomId}/webRTC/{uid}       WebRTC 신호(candidates 포함)
+PADIEM 인증        봉인한 세션 쿠키
+API 서버           메모리 방, 문장, 손들기, 브라우저 간 영상 연결 신호
 Google OAuth(GIS)  Drive/Docs/Classroom 스코프, 액세스 토큰은 sessionStorage
 로컬               대화 히스토리 localStorage, 음성 캐시 IndexedDB
 Google Drive       세션 폴더 백업(transcript/manifest/문장별 wav)
 ```
 
-익명 로그인은 `hooks/useAuth.ts`가 자동으로 시도한다 — **로그인 없는 무료 사용이 지금 구조에 내장되어 있다.** `LoginModal`은 Google·이메일/비밀번호·게스트 세 갈래다.
+로그인하지 않은 사용자도 공유방에 들어가 원문을 읽을 수 있다.
 
 ### 1.3 음성 직접 연결
 
@@ -101,7 +98,7 @@ Google Drive       세션 폴더 백업(transcript/manifest/문장별 wav)
 1. **사용량이 진짜 계정 단위가 아니다.** 기기·세션 카운터는 브라우저를 지우면 초기화되고, 버스트 한도는 인스턴스마다 따로 센다.
 2. **등급 개념이 없다.** 개인/반/공용 세 갈래뿐이라 Plus·Pro·Max를 구분할 자리가 없다.
 3. **개인 키가 브라우저에만 있다.** 공용 PC 교실에서 키가 남고, 서버가 사용자별로 토큰을 발급할 때 쓸 수 없다.
-4. **인증이 두 개다.** Firebase(제품) + Google GIS(Drive). PADIEM 표준(padiem-auth)과 별개다.
+4. **로그인과 연동은 별개다.** PADIEM은 제품 로그인, Google GIS는 Drive 연결을 담당한다.
 5. **서버 함수가 Netlify에 묶여 있다.** 로그·쿼터·키 회전·등급 집행을 한 곳에서 하기 어렵다.
 
 ---
@@ -166,9 +163,9 @@ GOOGLE_WORKSPACE_SCOPE_REQUIRED_FOR_PADIEM_LOGIN=NO
 
 - Chat의 `padiem_session` 쿠키를 재사용하지 않는다. **제품별 세션**이 원칙이다(Chat의 `cpython_shared_login.py`와 같은 형태로 GC 전용 클라이언트 키를 쓴다).
 - Google Workspace(Drive/Docs/Classroom) 스코프는 로그인과 분리한다. Drive를 쓰는 사용자만 GIS 동의를 따로 받는다 — 지금 `hooks/useAuth.ts`의 GIS 경로를 그대로 유지.
-- Firebase 인증은 **한 번에 지우지 않는다.** 로그인 화면만 PADIEM으로 바꾸고, Firebase 익명 세션은 라이브 공유(Firestore 규칙이 uid를 요구한다)의 전송 수단으로만 남긴다. 익명 uid는 계정이 아니라고 화면·문서에 명시한다. 제거는 별도 단계(§3 P16).
+- 실시간 공유는 세션 쿠키로 신원을 확인하고 별도 서명을 거쳐 API 서버에 연결한다.
 
-**화면**: `LoginModal`의 게스트·이메일/비밀번호를 없애고 PADIEM 로그인 하나로 바꾼다. 로그아웃은 gc_session 폐기 + 기존 Firebase 로그아웃을 함께 수행한다.
+**화면**: `LoginModal`은 PADIEM 로그인을 사용한다. 로그아웃하면 공유방에서 나가고 세션 쿠키를 폐기한다.
 
 ### (b) 등급별 사용 — 이름은 Free·Plus·Pro·Max
 
@@ -312,7 +309,7 @@ health   GET /health -> {"status":"ok","release":"<sha>"}
 
 | # | PR | 내용 | 크기 | 위험 |
 | ---: | --- | --- | --- | --- |
-| P16 | Firebase 인증 은퇴 | 익명·이메일/비밀번호 로그인 제거, Firestore 전송 경로 정리, 계정 이관 안내 | M | **높음** |
+| P16 | 기존 인증 은퇴 | 로그인 전환, 공유방 전송 경로 정리, 계정 이관 안내 | M | **높음** |
 
 **총 16개 PR / 5묶음(로그인·등급·BYOK·이전·정리).** 각 PR은 이 저장소 규칙대로 `npm ci → lint → test:unit → build`를 통과해야 한다(`docs/CI.md`).
 
@@ -336,7 +333,7 @@ health   GET /health -> {"status":"ok","release":"<sha>"}
 
 1. **턴 임계 경로 지연 (LA 경유).** `translate`·`interview-answer`는 면접 중 사람이 기다리는 경로다. com2 왕복이 늘면 체감이 바로 무너진다. 완화: 6번을 마지막에서 두 번째로 두고, p95 게이트를 통과할 때만 넘기며, 플래그로 Netlify 구현을 즉시 되살린다.
 2. **수업 중 중단.** 로그인 전환은 진행 중인 익명 세션과 로컬 맛보기 카운터를 무효화하고, Netlify 자동 배포로 즉시 전파된다. 완화: P3을 수업 시간 밖에 내보내고, PADIEM 로그인 실패 시 안내 화면(수업 도구가 멈추지 않게 로컬 히스토리는 유지), 롤백은 플래그 하나.
-3. **계정·데이터 분리.** canonical sub ↔ Firebase uid ↔ Drive 폴더 소유권이 서로 다르다. 이메일로 자동 병합하면 규칙 위반이고, 잘못 옮기면 라이브 공유 방과 Drive 백업이 고아가 된다. 완화: 명시적 연결 표만 사용, 이메일 병합 금지, P16 전까지 Firebase 인증을 읽기 전용으로 유지.
+3. **계정·데이터 분리.** 제품 계정과 Drive 폴더 소유권을 이메일만으로 자동 병합하지 않는다.
 
 준위험: com2가 새 단일 장애점이 된다(터널·서비스·디스크). 완화: health·systemd 재시작·백업(`VACUUM INTO`, Chat 런북과 같은 방식), 그리고 "com2 장애 = AI 기능만 정지, 화면과 로컬 히스토리는 동작"을 계약으로 명시.
 
@@ -352,7 +349,7 @@ health   GET /health -> {"status":"ok","release":"<sha>"}
 6. Free 등급도 로그인 필수로 두면 "맛보기 30/10회"는 폐기인지, Free 한도로 대체인지.
 7. BYOK 키로 Live 음성까지 쓸 수 있게 할지(공급사 프로젝트가 Live를 지원해야 함).
 8. 한도·과금을 계정 단위로 볼지, 한 교사가 여러 학생을 가르치는 반 단위로 볼지.
-9. Firebase 이메일/비밀번호 계정을 언제 은퇴시킬지, 기존 사용자 이관 공지 방식.
+9. 이전 계정의 데이터 이관 공지 방식.
 10. com2 이전 후 Netlify를 화면 호스팅으로 계속 쓸지(비용·한도 관점).
 
 ---

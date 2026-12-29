@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createApp } from './app';
+import { attachLiveUpgrade } from './liveUpgrade';
 import { HOST, readConfig } from './config';
 import { ENDPOINTS } from './handlers';
 import { createFeedbackEndpoint, FEEDBACK_STORE } from './feedback';
@@ -55,6 +56,7 @@ function main(): void {
   endpoints.set('/api/_internal/persona-login', { run: (request) => persona.login(request) });
   endpoints.set('/api/_internal/persona-check', { run: (request) => persona.check(request) });
   const server = createServer(createApp({ secret: config.secret, endpoints, ready: localBlobsReady, tierGate }));
+  const live = attachLiveUpgrade(server, { secret: config.secret, personaStore });
   server.requestTimeout = 100_000;
   // 앞의 통로가 쉬는 연결을 90초쯤 다시 쓰므로, 서버가 5초 만에 먼저 닫으면
   // 그 순간의 요청이 끊긴다. 그보다 길게 유지한다.
@@ -71,6 +73,7 @@ function main(): void {
   const stop = () => {
     if (stopping) return;
     stopping = true;
+    live.close();
     feedback.stop();
     server.close(() => {
       if (idleTimer) clearInterval(idleTimer);
