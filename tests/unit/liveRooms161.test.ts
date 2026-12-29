@@ -373,6 +373,83 @@ describe('recovery and replay', () => {
   });
 });
 
+describe('receipt ownership', () => {
+  const resume = (rooms: Rooms, who: string, pass: Pass) => {
+    const socket = open(rooms, who);
+    socket.write({ type: 'resume', roomId: pass.roomId, ticket: pass.ticket, after: 0, delivery: 2 });
+    return socket;
+  };
+
+  test('a ticket from before restart cannot inherit another visit’s new approval', () => {
+    const old = start();
+    const h = open(old, 'host');
+    h.write({ type: 'create', delivery: 2 });
+    const join = { type: 'join', roomId: h.pass.roomId, delivery: 2 };
+    const student = open(old, 'student');
+    student.write(join);
+    old.close();
+    const rooms = start();
+    resume(rooms, 'student', student.pass).error('not_found');
+    const host = resume(rooms, 'host', h.pass);
+    expect(host.last('state')?.restricted).toBe(true);
+    const active = open(rooms, 'student');
+    active.write(join);
+    active.write({ type: 'raise' });
+    host.write({ type: 'approve', id: active.pass.id });
+    expect(active.last('state')?.hand).toBe('approved');
+    resume(rooms, 'student', student.pass).error('invalid_ticket');
+    expect(active.readyState).toBe(1);
+    expect(active.all('ended')).toHaveLength(0);
+  });
+
+  test('late joins and resumed tickets expire with the room after a sweep', () => {
+    vi.useFakeTimers();
+    const rooms = start();
+    const host = create(rooms);
+    time = 60 * minute;
+    const guest = open(rooms).join(host.pass);
+    const student = open(rooms, 'student');
+    student.write({ type: 'join', roomId: host.pass.roomId, delivery: 2 });
+
+    time = lifetime - 1;
+    student.terminate();
+    const back = resume(rooms, 'student', student.pass);
+    expect(back.pass.id).toBe(student.pass.id);
+    back.terminate();
+
+    time = lifetime;
+    vi.advanceTimersByTime(15_000);
+    expect(guest.all('ended')).toHaveLength(1);
+    resume(rooms, 'student', student.pass).error('invalid_ticket');
+    resume(rooms, 'student', back.pass).error('invalid_ticket');
+    open(rooms).resume(guest.pass).error('invalid_ticket');
+  });
+
+  test('receipt numbers and grants are checked before advancing the room cursor', () => {
+    const rooms = start();
+    const h = create(rooms);
+    const s = open(rooms, 'member');
+    s.write({ type: 'join', roomId: h.pass.roomId, delivery: 2 });
+    const grant = s.last('state')?.grant;
+    expect(grant).toMatch(/^[a-zA-Z0-9_-]{22}$/);
+    const message = { type: 'text', text: 'same', lang: 'en', grant, serial: 1 };
+    for (const serial of [0, -1, 1.5, '1', 2, Number.MAX_SAFE_INTEGER + 1]) {
+      s.reject({ ...message, serial }, 'invalid');
+    }
+    s.reject({ ...message, grant: '' }, 'invalid');
+    s.reject({ type: 'text', text: 'untracked', lang: 'en' });
+    s.write(message);
+    s.terminate();
+    const back = resume(rooms, 'member', s.pass);
+    expect(back.last('state')?.received).toBe(1);
+    back.write(message);
+    back.write({ ...message, serial: 2 });
+    expect(back.all('ack')).toEqual([{ type: 'ack', grant, serial: 1 }, { type: 'ack', grant, serial: 2 }]);
+    expect(h.all('text').map(row => row.seq)).toEqual([1, 2]);
+    expect(JSON.stringify(h.out)).not.toContain(grant);
+  });
+});
+
 describe('room lifecycle', () => {
   test('host reconnects within grace; exact cutoff is terminal even before the next sweep', () => {
     const rooms = start();

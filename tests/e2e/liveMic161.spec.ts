@@ -13,8 +13,8 @@ async function setup(page: Page, initial: Hand = 'approved', delayOpen = false) 
     let resumes = 0;
     const sent: string[] = [];
     const translated: string[] = [];
-    const state = (hand: Hand, restricted = true) => ws.send(JSON.stringify({
-        type: 'state', hand, restricted, pending: [], peers: [],
+    const state = (hand: Hand, restricted = true, grant?: string, received = 0) => ws.send(JSON.stringify({
+        type: 'state', hand, restricted, pending: [], peers: [], ...(grant && { grant, received }),
     }));
     const joined = (epoch = 'first') => ws.send(JSON.stringify({
         type: 'joined', roomId: '123456', host: false, id: 'student', seq: 0, epoch, ticket: 'opaque',
@@ -109,7 +109,8 @@ async function setup(page: Page, initial: Hand = 'approved', delayOpen = false) 
         await expect(page.getByTestId('live-status')).toHaveText('다시 연결하는 중');
         await expect.poll(() => resumes).toBe(1);
     };
-    return { start, state, interrupt, joined, sent, translated, inspect, speak };
+    const ended = () => ws.send(JSON.stringify({ type: 'ended' }));
+    return { start, state, interrupt, joined, sent, translated, inspect, speak, ended };
 }
 
 for (const cause of ['서버 재시작', '방장이 제한을 켬', '승인 취소', '거절', '재접속 시 승인 소실']) {
@@ -192,6 +193,39 @@ test('승인이 유지된 짧은 단절: 상태 확인까지 기다리고 확정
     await expect(page.getByTestId('card-original')).toHaveText(r.sent);
     expect(await r.inspect()).toMatchObject({ tracks: ['live'], drains: [], count: 1 });
     await expect(page.getByText(notice, { exact: true })).toHaveCount(0);
+});
+
+test('단절 중 제한을 켰다 풀어도 그동안의 말은 학생 기록에만 남는다', async ({ page }) => {
+    const r = await setup(page, 'idle');
+    r.state('idle', false, 'a'.repeat(22));
+    await r.start();
+    await r.interrupt();
+    await r.speak('Private');
+    await expect(page.getByTestId('card-original')).toHaveText(['Private']);
+    r.joined();
+    r.state('idle', false, 'b'.repeat(22));
+    // 기대값: 최종 상태가 허용이어도 이전 발화는 번역하거나 방에 보내지 않는다.
+    await expect.poll(async () => (await r.inspect()).tracks).toEqual(['ended']);
+    await expect(page.getByText(notice, { exact: true })).toHaveCount(1);
+    expect(r.translated).toEqual([]);
+    expect(r.sent).toEqual([]);
+    await r.start();
+    await r.speak('Fresh', true, 1);
+    await expect.poll(() => r.sent).toEqual(['Fresh']);
+    await expect(page.getByTestId('card-original')).toHaveText(['Private', 'Fresh']);
+});
+
+test('단절 중 종료된 방의 복귀 응답은 장치와 대기 발화를 정리한다', async ({ page }) => {
+    const r = await setup(page);
+    await r.start();
+    await r.interrupt();
+    await r.speak('Unsent');
+    await expect(page.getByTestId('card-original')).toHaveText(['Unsent']);
+    r.ended();
+    await expect(page.getByText('방이 종료됨', { exact: true })).toBeVisible();
+    await expect.poll(async () => (await r.inspect()).tracks).toEqual(['ended']);
+    expect(r.sent).toEqual([]);
+    expect(r.translated).toEqual([]);
 });
 
 test('재연결 중에도 본인이 끌 수 있고 이후 제한 상태가 와도 다시 켜지지 않는다', async ({ page }) => {

@@ -461,6 +461,7 @@ const LiveSharingModal = ({
                                 {!isVideoOn ? (
                                     <button
                                         data-testid="live-start-video"
+                                        disabled={signedIn && roomStatus === 'joined' && micRestricted && handRaiseStatus !== 'approved'}
                                         onClick={memberAction(roomAction(onStartVideo, 'shareVideoFailed'))}
                                         className="col-span-2 bg-indigo-600 text-white font-black py-3.5 rounded-2xl shadow-lg shadow-indigo-100 hover:bg-indigo-700 active:scale-95 transition-all text-sm flex items-center justify-center gap-2"
                                     >

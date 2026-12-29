@@ -11,6 +11,7 @@ export interface Pass {
   id: string;
   host: boolean;
   first: number;
+  visit?: string;
   expires: number;
 }
 
@@ -31,8 +32,8 @@ export function createTickets(secret: string | Buffer) {
       .update(JSON.stringify(subject ?? null)).digest('base64url');
   }
 
-  function issue({ roomId, instance, epoch, id, host, first, expires }: Pass, subject?: string) {
-    const body = Buffer.from(JSON.stringify({ roomId, instance, epoch, id, host, first, expires })).toString('base64url');
+  function issue({ roomId, instance, epoch, id, host, first, expires, visit }: Pass, subject?: string) {
+    const body = Buffer.from(JSON.stringify({ roomId, instance, epoch, id, host, first, expires, visit })).toString('base64url');
     return `${body}.${signature(body, subject)}`;
   }
 
@@ -44,6 +45,7 @@ export function createTickets(secret: string | Buffer) {
     try {
       const pass: Pass = JSON.parse(Buffer.from(body, 'base64url').toString());
       if (pass.roomId !== roomId || !isHandle(pass.instance) || !isHandle(pass.epoch) || !isHandle(pass.id)
+        || (pass.visit !== undefined && !isHandle(pass.visit))
         || typeof pass.host !== 'boolean' || (pass.host && !subject)
         || !Number.isSafeInteger(pass.first) || pass.first < 0
         || !Number.isSafeInteger(pass.expires) || pass.expires <= at) return;

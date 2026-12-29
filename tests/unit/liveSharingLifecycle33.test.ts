@@ -234,7 +234,7 @@ async function open(ms = 0) {
 async function enter(view: ReturnType<typeof render>, host = false) {
     const pending = host ? view.current.createRoom() : view.current.joinRoom('123456');
     const socket = await open();
-    expect(socket.sent).toEqual([host ? { type: 'create' } : { type: 'join', roomId: '123456' }]);
+    expect(socket.sent).toEqual([host ? { type: 'create', delivery: 2 } : { type: 'join', roomId: '123456', delivery: 2 }]);
     socket.joined(host);
     await pending;
     view.flush();
@@ -262,6 +262,59 @@ describe('#33 video and listener ownership', () => {
         expect(socket.readyState).toBe(3);
         expect(socket.onmessage).toBeNull();
         expect(view.current.roomStatus).toBe('idle');
+    });
+
+    test.each(['approved', 'unrestricted'])('video audio stays off after permission returns: %s', async mode => {
+        const view = render();
+        const socket = await enter(view);
+        const audio = vi.fn();
+        const camera = vi.fn();
+        const getUserMedia = vi.fn(async () => ({ getTracks: () => [
+            { kind: 'audio', stop: audio }, { kind: 'video', stop: camera },
+        ] }));
+        vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+        await view.current.startWebRTC();
+        view.flush();
+        expect(view.current.isVideoOn).toBe(true);
+        const state = { type: 'state', hand: 'idle', restricted: true, pending: [], peers: [] };
+        socket.receive(state);
+        view.flush();
+        expect(audio).toHaveBeenCalledOnce();
+        expect(camera).toHaveBeenCalledOnce();
+        expect(view.current.isVideoOn).toBe(false);
+        await view.current.startWebRTC();
+        socket.receive({ ...state, restricted: mode === 'approved', hand: mode === 'approved' ? 'approved' : 'idle' });
+        view.flush();
+        expect(view.current.isVideoOn).toBe(false);
+        expect(getUserMedia).toHaveBeenCalledOnce();
+        expect(socket.sent.filter(row => row.type === 'video').map(row => row.value)).toEqual([true, false]);
+        await view.current.startWebRTC();
+        view.flush();
+        expect(view.current.isVideoOn).toBe(true);
+        expect(getUserMedia).toHaveBeenCalledTimes(2);
+        view.unmount();
+    });
+
+    test('a capture prompt crossing revocation cannot publish late audio', async () => {
+        const view = render();
+        const socket = await enter(view);
+        let finish!: () => void;
+        const gate = new Promise<void>(resolve => { finish = resolve; });
+        vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => {
+            await gate;
+            return { getTracks: () => [{ kind: 'audio', stop }] };
+        } } });
+        const pending = view.current.startWebRTC();
+        const state = { type: 'state', hand: 'idle', restricted: true, pending: [], peers: [] };
+        socket.receive(state);
+        socket.receive({ ...state, restricted: false });
+        finish();
+        await pending;
+        view.flush();
+        expect(stop).toHaveBeenCalledOnce();
+        expect(view.current.isVideoOn).toBe(false);
+        expect(socket.sent.map(p => p.type)).toEqual(['join']);
+        view.unmount();
     });
 
     test('unmount closes signaling and media but does not end a recoverable room', async () => {
@@ -583,7 +636,7 @@ test('reconnect refreshes once, backs off, skips duplicates, resets cursor only 
     view.flush();
     expect(view.current.connection).toBe('reconnecting');
     const second = await open(500);
-    expect(second.sent).toEqual([{ type: 'resume', ticket: 'opaque', roomId: '123456', after: 5 }]);
+    expect(second.sent).toEqual([{ type: 'resume', ticket: 'opaque', roomId: '123456', after: 5, delivery: 2 }]);
     second.receive({ type: 'error', code: 'not_found' });
     await vi.advanceTimersByTimeAsync(999);
     expect(Socket.list).toHaveLength(2);

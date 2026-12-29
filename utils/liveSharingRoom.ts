@@ -3,6 +3,8 @@ import type { ErrorCode, Signal } from '../server/liveRoomProtocol';
 export type RoomConnection = 'idle' | 'connected' | 'reconnecting' | 'ended';
 export interface RoomState {
     type: 'state';
+    grant?: string;
+    received?: number;
     restricted: boolean;
     hand: 'idle' | 'pending' | 'approved' | 'denied';
     pending: { id: string; name: string }[];
@@ -18,7 +20,8 @@ interface Admission {
 }
 type Event = Admission | RoomState | { type: 'ended' }
     | { type: 'text'; text: string; seq: number; lang: string }
-    | { type: 'error'; code: ErrorCode }
+    | { type: 'ack'; grant: string; serial: number }
+    | { type: 'error'; code: ErrorCode; grant?: string; serial?: number }
     | { type: 'signal'; from: string; data: Signal };
 
 interface Handlers {
@@ -58,7 +61,10 @@ export class LiveRoom {
     private hasState = false;
     private allowed = false;
     private restarted = false;
-    private unsent: { type: 'text'; text: string; lang: string }[] = [];
+    private outbox: { text: string; lang: string; accepted?: () => void }[] = [];
+    private authority?: string;
+    private received = 0;
+    private receiptTimer?: ReturnType<typeof setTimeout>;
     private grant = 0;
 
     get textGrant() { return this.grant; }
@@ -96,8 +102,9 @@ export class LiveRoom {
                 if (this.socket !== socket) return;
                 const prior = this.admitted;
                 socket.send(JSON.stringify(prior
-                    ? { type: 'resume', roomId: prior.roomId, ticket: prior.ticket, after: prior.seq }
-                    : roomId === undefined ? { type: 'create' } : { type: 'join', roomId }));
+                    ? { type: 'resume', roomId: prior.roomId, ticket: prior.ticket, after: prior.seq, delivery: 2 }
+                    : roomId === undefined ? { type: 'create', delivery: 2 }
+                    : { type: 'join', roomId, delivery: this.userRef ? 2 : undefined }));
                 if (!prior && roomId === undefined && this.pending) this.pending.createSent = true;
             };
             socket.onmessage = event => {
@@ -117,7 +124,17 @@ export class LiveRoom {
     private receive(message: Event) {
         if (message.type === 'ended') return this.fail('not_found');
         if (message.type === 'error') {
-            if (this.ready) return this.handlers.error(message.code);
+            if (this.ready) {
+                if (message.code === 'limited' && message.grant && message.grant === this.authority
+                    && message.serial === this.received + 1 && this.outbox.length) {
+                    this.clearReceipt();
+                    this.receiptTimer = setTimeout(() => {
+                        this.receiptTimer = undefined;
+                        this.flush();
+                    }, 10_000);
+                }
+                return this.handlers.error(message.code);
+            }
             // Never fall back to joining by number: it may already be a different class.
             if (this.admitted && ['not_found', 'limited', 'unavailable', 'full'].includes(message.code)) {
                 return this.interrupted();
@@ -132,7 +149,7 @@ export class LiveRoom {
             if (prior && prior.epoch !== message.epoch) {
                 const revoke = !message.host && !this.restarted;
                 this.restarted = true;
-                this.unsent = [];
+                this.outbox = [];
                 if (revoke) this.handlers.revoked?.();
                 if (this.stopped) return;
             }
@@ -143,6 +160,12 @@ export class LiveRoom {
         }
         if (!this.ready || !this.admitted) return;
         switch (message.type) {
+            case 'ack':
+                if (this.hasState && message.grant === this.authority && message.serial === this.received + 1) {
+                    this.acknowledge(message.serial);
+                    this.flush();
+                }
+                return;
             case 'text':
                 if (message.seq <= this.admitted.seq) return;
                 this.admitted.seq = message.seq;
@@ -155,14 +178,24 @@ export class LiveRoom {
                 }
                 const host = this.admitted.host;
                 const allowed = host || !message.restricted || message.hand === 'approved';
-                const lost = this.allowed && !allowed;
-                if (this.allowed !== allowed) this.grant++;
+                // A lock/unlock pair can be invisible in the final boolean.
+                const changed = this.authority !== undefined && this.authority !== message.grant;
+                const lost = this.allowed && (!allowed || (!host && changed));
+                if (this.allowed !== allowed || lost) this.grant++;
+                if (changed || !allowed || this.restarted) {
+                    this.clearReceipt();
+                    this.outbox = [];
+                    this.received = 0;
+                }
+                this.authority = message.grant;
                 this.hasState = true;
                 this.allowed = allowed;
                 if (lost && !this.restarted) this.handlers.revoked?.();
                 this.restarted = false;
-                if (!allowed) this.unsent = [];
-                while (this.unsent.length && this.send(this.unsent[0])) this.unsent.shift();
+                if (message.received !== undefined && message.received > this.received) {
+                    this.acknowledge(message.received);
+                }
+                this.flush();
                 return this.handlers.state(message, host);
             }
             case 'signal': return this.handlers.signal(message.from, message.data);
@@ -192,19 +225,51 @@ export class LiveRoom {
         return true;
     }
 
-    // Only frames never handed to a socket may be retried. A resume reply alone
-    // is not a grant; wait for the first authoritative state of that connection.
-    sendText(grant: number, text: string, lang: string) {
+    // Keep the head until the server acknowledges it. At most one serial
+    // is in flight; a resume may confirm that head before any retransmission.
+    sendText(grant: number, text: string, lang: string, accepted?: () => void) {
         if (grant !== this.grant || !this.allowed || this.stopped || this.restarted) return;
-        const packet = { type: 'text' as const, text, lang };
-        if (this.hasState && this.send(packet)) return;
-        if (this.unsent.length >= 30 || text.length > 4000 || [...text].length > 2000) {
+        if (this.outbox.length >= 30 || text.length > 4000 || [...text].length > 2000) {
             return this.handlers.error('limited');
         }
-        this.unsent.push(packet);
+        if (!text.trim() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ud800-\udfff]/u.test(text)
+            || lang.length > 35 || !/^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(lang)) {
+            return this.handlers.error('invalid');
+        }
+        this.outbox.push({ text, lang, accepted });
+        this.flush();
+    }
+
+    private clearReceipt() {
+        clearTimeout(this.receiptTimer);
+        this.receiptTimer = undefined;
+    }
+
+    private acknowledge(serial: number) {
+        if (serial !== this.received + 1 || !this.outbox.length) return;
+        this.clearReceipt();
+        this.received = serial;
+        this.outbox.shift()?.accepted?.();
+    }
+
+    private flush() {
+        if (!this.hasState || !this.allowed || this.receiptTimer !== undefined) return;
+        while (this.outbox.length) {
+            const { text, lang } = this.outbox[0];
+            const grant = this.authority;
+            const serial = grant ? this.received + 1 : undefined;
+            if (!this.send({ type: 'text', text, lang, grant, serial })) return;
+            if (grant) {
+                this.receiptTimer = setTimeout(() => this.interrupted(), 15_000);
+                return;
+            }
+            // An unversioned peer cannot disambiguate a lost receipt.
+            this.outbox.shift()?.accepted?.();
+        }
     }
 
     private release() {
+        this.clearReceipt();
         this.hasState = false;
         this.ready = false;
         clearTimeout(this.deadline);
@@ -232,7 +297,7 @@ export class LiveRoom {
             if (host && !sent) throw failure();
         }
         this.stopped = true;
-        this.unsent = [];
+        this.outbox = [];
         this.release();
         this.admitted = undefined;
         this.pending?.reject(failure());

@@ -5,10 +5,11 @@ export type Signal =
   | { type: 'ice'; candidate: string; sdpMid: string | null; sdpMLineIndex: number | null };
 
 export type Command =
-  | { type: 'create' | 'raise' | 'lower' | 'leave' | 'end' }
-  | { type: 'join'; roomId: string }
-  | { type: 'resume'; roomId: string; ticket: string; after: number }
-  | { type: 'text'; text: string; lang: string }
+  | { type: 'raise' | 'lower' | 'leave' | 'end' }
+  | { type: 'create'; delivery?: 2 }
+  | { type: 'join'; roomId: string; delivery?: 2 }
+  | { type: 'resume'; roomId: string; ticket: string; after: number; delivery?: 2 }
+  | { type: 'text'; text: string; lang: string; serial?: number; grant?: string }
   | { type: 'restrict' | 'video'; value: boolean }
   | { type: 'approve' | 'deny'; id: string }
   | { type: 'signal'; to: string; data: Signal };
@@ -33,6 +34,10 @@ function exact(row: Record<string, unknown>, ...fields: string[]) {
     && fields.every(field => Object.hasOwn(row, field));
 }
 
+function admission(row: Record<string, unknown>, ...fields: string[]) {
+  return exact(row, ...fields) || (row.delivery === 2 && exact(row, ...fields, 'delivery'));
+}
+
 function clean(value: unknown): value is string {
   // JSON escapes can still introduce unpaired surrogate code units in a valid UTF-8 frame.
   return typeof value === 'string' && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ud800-\udfff]/u.test(value);
@@ -54,16 +59,20 @@ function signal(data: unknown): data is Signal {
 function valid(cmd: unknown): cmd is Command {
   if (!object(cmd)) return false;
   switch (cmd.type) {
-    case 'create': case 'raise': case 'lower': case 'leave': case 'end':
+    case 'create':
+      return admission(cmd);
+    case 'raise': case 'lower': case 'leave': case 'end':
       return exact(cmd);
     case 'join':
-      return exact(cmd, 'roomId') && isCode(cmd.roomId);
+      return admission(cmd, 'roomId') && isCode(cmd.roomId);
     case 'resume':
-      return exact(cmd, 'roomId', 'ticket', 'after') && isCode(cmd.roomId)
+      return admission(cmd, 'roomId', 'ticket', 'after') && isCode(cmd.roomId)
         && typeof cmd.ticket === 'string' && cmd.ticket.length > 0 && cmd.ticket.length <= 1024
         && typeof cmd.after === 'number' && Number.isSafeInteger(cmd.after) && cmd.after >= 0;
     case 'text':
-      return exact(cmd, 'text', 'lang') && clean(cmd.text) && cmd.text.length <= 4000
+      return (exact(cmd, 'text', 'lang') || (exact(cmd, 'text', 'lang', 'grant', 'serial')
+        && isHandle(cmd.grant) && typeof cmd.serial === 'number' && Number.isSafeInteger(cmd.serial) && cmd.serial > 0))
+        && clean(cmd.text) && cmd.text.length <= 4000
         && cmd.text.trim().length > 0 && [...cmd.text].length <= 2000
         && typeof cmd.lang === 'string' && cmd.lang.length <= 35 && /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(cmd.lang);
     case 'video': case 'restrict':

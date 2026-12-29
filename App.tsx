@@ -498,6 +498,32 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     });
   }, [speech, setHistory]);
 
+  // Until the server accepts a student's final, keep it original-only. A
+  // hidden restriction or an ended visit must not trigger a translation later.
+  const recordFinal = useCallback((text: string) => {
+    const student = roomStatus === 'joined' && !!user;
+    const id = crypto.randomUUID();
+    const item: ConversationItem = {
+      id, original: text, translated: '', isTranslating: !student,
+      ...(student && { receivedLive: true }),
+      timestamp: Date.now(),
+    };
+    setHistory((prev: ConversationItem[]) => [...prev, item]);
+    if (!student) {
+      translateText(text, id, langInput, langOutput);
+      if (roomStatus === 'hosting') broadcastMessage(text, langInput.code);
+      return;
+    }
+    if (micRestricted && handRaiseStatus !== 'approved') return;
+    broadcastMessage(text, langInput.code, () => {
+      if (!isCurrentVisit() || currentOwner.current !== speechOwner) return;
+      setHistory((prev: ConversationItem[]) => prev.map(row => row.id === id
+        ? { ...row, receivedLive: false, isTranslating: true } : row));
+      translateText(text, id, langInput, langOutput);
+    });
+  }, [roomStatus, user, setHistory, translateText, langInput, langOutput, broadcastMessage,
+    micRestricted, handRaiseStatus, isCurrentVisit, speechOwner]);
+
   // Gemini Props Helpers
   // Only the stop callback captures the revoked render. A recovery already
   // in flight still calls the callback from when the mic was active.
@@ -519,27 +545,12 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
       // The finalized row becomes the source of truth; never leave the previous
       // interim caption rendered beside it.
       setCurrentTurnText('');
-      const newItem: ConversationItem = {
-        id: crypto.randomUUID(),
-        original: text,
-        translated: '',
-        isTranslating: true,
-        timestamp: Date.now(),
-      };
-      setHistory(prev => [...prev, newItem]);
-      // Translate automatically
-      translateText(text, newItem.id, langInput, langOutput);
-
-      // Broadcast if hosting or if we are a student and allowed
-      if (roomStatus === 'hosting' || (roomStatus === 'joined' && (!micRestricted || handRaiseStatus === 'approved'))) {
-        broadcastMessage(text, langInput.code);
-      }
+      recordFinal(text);
     } else {
       setCurrentTurnText(text);
     }
   }, [
-    isCurrentVisit, speech, draining, savePrivateTail, langInput, langOutput,
-    setHistory, roomStatus, micRestricted, handRaiseStatus, broadcastMessage,
+    isCurrentVisit, speech, draining, savePrivateTail, recordFinal,
   ]);
 
   const onAudioReceived = useCallback((base64: string) => {
@@ -1685,20 +1696,7 @@ setHistory((prev) => [...prev, newItem]);
         handRaiseStatus={handRaiseStatus}
         isHost={isHost}
         uiLangCode={uiLangCode}
-        onTextSubmit={interviewMode ? undefined : (text) => {
-          const newItem = {
-            id: crypto.randomUUID(),
-            original: text,
-            translated: '',
-            isTranslating: true,
-            timestamp: Date.now(),
-          };
-          setHistory(prev => [...prev, newItem]);
-          translateText(text, newItem.id, langInput, langOutput);
-          if (roomStatus === 'hosting' || (roomStatus === 'joined' && (!micRestricted || handRaiseStatus === 'approved'))) {
-            broadcastMessage(text, langInput.code);
-          }
-        }}
+        onTextSubmit={interviewMode ? undefined : recordFinal}
         onTextInputOpenChange={setIsTextInputOpen}
       />
 

@@ -68,6 +68,7 @@ export function useLiveSharing(props: UseLiveSharingProps) {
             remote: setRemote,
             failed: () => latest.current.onIssue?.('video'),
         });
+        let resumeVideo = false;
         const client = new LiveRoom(uid, {
             joined(id, host, reconnected) {
                 if (!reconnected) {
@@ -76,9 +77,14 @@ export function useLiveSharing(props: UseLiveSharingProps) {
                 }
                 setRoom({ ...initial, roomId: id, isHost: host,
                     roomStatus: host ? 'hosting' : 'joined', connection: 'connected' });
-                if (reconnected) video.resume();
+                resumeVideo = reconnected;
             },
-            revoked: () => latest.current.onMicRevoked?.(),
+            revoked() {
+                // Release both tracks and invalidate an outstanding permission prompt.
+                // Only a new user action may acquire audio after a revocation.
+                video.stop();
+                latest.current.onMicRevoked?.();
+            },
             reconnecting() {
                 video.disconnect();
                 setRoom(prev => ({ ...prev, connection: 'reconnecting', pendingHandRaises: [] }));
@@ -91,6 +97,8 @@ export function useLiveSharing(props: UseLiveSharingProps) {
             state(state, host) {
                 setRoom(prev => ({ ...prev, micRestricted: state.restricted, handRaiseStatus: state.hand,
                     pendingHandRaises: state.pending.map(({ id, name }) => ({ studentUid: id, displayName: name })) }));
+                if (resumeVideo && client.canStartMic) video.resume();
+                resumeVideo = false;
                 video.sync(state.peers, host);
             },
             signal: (from, data) => video.signal(from, data),
@@ -117,16 +125,21 @@ export function useLiveSharing(props: UseLiveSharingProps) {
         isCurrentVisit,
         canStartMic: useCallback(() => isCurrentVisit() && (!visit.client ||
             (!!visit.uid && visit.client.canStartMic && grant === visit.client.textGrant)), [grant, isCurrentVisit, visit]),
-        broadcastMessage: useCallback((text: string, lang: string) => {
+        broadcastMessage: useCallback((text: string, lang: string, accepted?: () => void) => {
             if (!isCurrentVisit() || !visit.uid || !visit.client || grant === undefined || !text.trim()) return;
-            visit.client.sendText(grant, text, lang);
+            visit.client.sendText(grant, text, lang, accepted);
         }, [grant, isCurrentVisit, visit]),
         toggleMicRestriction: (value: boolean) => send({ type: 'restrict', value }),
         raiseHand: () => send({ type: 'raise' }),
         lowerHand: () => send({ type: 'lower' }),
         approveHandRaise: (id: string) => send({ type: 'approve', id }),
         denyHandRaise: (id: string) => send({ type: 'deny', id }),
-        startWebRTC: async () => { await active.current?.video.start(); },
+        startWebRTC: async () => {
+            const session = active.current;
+            if (session && session.client === visit.client && visit.uid && isCurrentVisit() && session.client.canStartMic) {
+                await session.video.start();
+            }
+        },
         stopWebRTC: () => active.current?.video.stop(),
     };
 }
