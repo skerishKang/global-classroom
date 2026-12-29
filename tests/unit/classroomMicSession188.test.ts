@@ -550,4 +550,26 @@ describe('#191 classroom microphone tail overlap', () => {
     await settle();
     expect(finals).toEqual(['여든아홉 번 문장']);
   });
+
+  test('an interim already replaced by a confirmed part does not come back', async () => {
+    const hook = await startMic();
+    const session = net.sessions[0];
+    session.interim('89번');
+    part(session, '여든아홉 번');
+    hook.current.toggleMic();
+    hook.rerun();
+    await fireTimers(LIVE_TAIL_FLUSH_DRAIN_MS);
+    expect(finals).toEqual(['여든아홉 번']);
+  });
+
+  test('an interim that follows a confirmed part is kept when nothing final arrives', async () => {
+    await startMic();
+    const session = net.sessions[0];
+    session.interim('89번');
+    part(session, '여든아홉 번');
+    session.interim(' 문장');
+    session.closeByProvider({ status: 429 });
+    await flush();
+    expect(finals).toEqual(['여든아홉 번 문장']);
+  });
 });

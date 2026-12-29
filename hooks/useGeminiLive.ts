@@ -698,20 +698,22 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
                     });
                 } else if (interim) {
                     // #191: keep late interim text aside; it never joins the final tail.
-                    entry.latestInterim = String(interim).trim();
+                    entry.latestInterim = String(interim);
                 }
             }
             return;
         }
 
         if (interim) {
-            interimRef.current = String(interim).trim();
-            visiblePartialRef.current = interimRef.current;
-            onTranscriptReceived(interimRef.current, false);
+            interimRef.current = String(interim);
+            visiblePartialRef.current = interimRef.current.trim();
+            onTranscriptReceived(visiblePartialRef.current, false);
         }
 
         if (final?.text) {
             confirmedRef.current = mergeLiveTranscriptChunk(confirmedRef.current, String(final.text));
+            // The confirmed text covers the hypothesis that was on screen until now.
+            interimRef.current = '';
         }
         const turn = turnTracker.receive({
             text: final?.text,
