@@ -90,6 +90,16 @@ function blobToDataUrl(blob: Blob): Promise<string> {
     });
 }
 
+/**
+ * #191: confirmed fragments and the undecided interim caption are different things.
+ * A final tail replaces the interim caption; without one, the last interim stays.
+ */
+function finalizeLiveTranscript(confirmed: string, interim: string, tail: string | null): string {
+    if (tail) return mergeLiveTranscriptChunk(confirmed, tail);
+    if (!interim) return confirmed;
+    return mergeLiveTranscriptChunk(confirmed, interim);
+}
+
 export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioReceived, postApi, settings }: UseGeminiLiveProps) {
     const [status, setStatus] = useState<ConnectionStatus>(ConnectionStatus.DISCONNECTED);
     const [isMicOn, setIsMicOn] = useState(false);
@@ -122,9 +132,13 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
     const liveGenerationRef = useRef(0);
     const rotateTimerRef = useRef<number | null>(null);
     const handoffRef = useRef(createAudioHandoffBuffer<LiveFrame>(LIVE_AUDIO_HANDOFF_FRAMES));
-    const tailFlushRef = useRef<{ id: number; generation: number; dropped: boolean; flush: LiveTailFlush } | null>(null);
+    const tailFlushRef = useRef<{ id: number; generation: number; dropped: boolean; confirmed: string; latestInterim: string; flush: LiveTailFlush } | null>(null);
     const tailSeqRef = useRef(0);
+    // #191: confirmed inputTranscription fragments, the latest interim hypothesis,
+    // and the last partial caption shown on screen are kept apart.
+    const confirmedRef = useRef('');
     const interimRef = useRef('');
+    const visiblePartialRef = useRef('');
     const rotatingRef = useRef(false);
     const pendingRotationRef = useRef<'scheduled' | 'closed' | 'goAway' | null>(null);
     const lastReconnectAtRef = useRef(0);
@@ -191,7 +205,9 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             tailFlushRef.current = null;
         }
         handoffRef.current.reset();
+        confirmedRef.current = '';
         interimRef.current = '';
+        visiblePartialRef.current = '';
         const liveSession = liveSessionRef.current;
         liveSessionRef.current = null;
         if (liveSession) {
@@ -520,8 +536,10 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         const waiting = tailFlushRef.current;
         tailFlushRef.current = null;
         waiting?.flush.cancel();
-        const text = interimRef.current.trim();
+        const text = finalizeLiveTranscript(confirmedRef.current, interimRef.current, null).trim();
+        confirmedRef.current = '';
         interimRef.current = '';
+        visiblePartialRef.current = '';
         if (text) onTranscriptReceived(text, true);
     }, [onTranscriptReceived]);
 
@@ -596,7 +614,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
         if (!finalText) return;
         onTranscriptReceived(finalText, true);
         // The next session may already be captioning; its words stay on screen.
-        if (interimRef.current) onTranscriptReceived(interimRef.current, false);
+        if (visiblePartialRef.current) onTranscriptReceived(visiblePartialRef.current, false);
     }, [onTranscriptReceived]);
 
     const clearRotateTimer = useCallback(() => {
@@ -618,24 +636,27 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
 
     /**
      * #188: drain what the outgoing session still holds and commit it once.
-     * `pendingText` is the undecided interim caption that belongs to that session.
+     * #191: confirmed fragments and the interim caption stay apart; a final tail
+     * replaces the interim, while a session without one keeps the latest interim.
      */
-    const flushTailFor = useCallback((session: any, pendingText: string, generation: number) => {
+    const flushTailFor = useCallback((session: any, pending: { confirmed: string; interim: string }, generation: number) => {
         if (tailFlushRef.current) {
             const previous = tailFlushRef.current;
             tailFlushRef.current = null;
             previous.flush.cancel();
         }
         if (!session) {
-            commitTurn(pendingText);
+            commitTurn(finalizeLiveTranscript(pending.confirmed, pending.interim, null));
             return;
         }
         const id = tailSeqRef.current + 1;
         tailSeqRef.current = id;
-        const entry: { id: number; generation: number; dropped: boolean; flush: LiveTailFlush } = {
+        const entry: { id: number; generation: number; dropped: boolean; confirmed: string; latestInterim: string; flush: LiveTailFlush } = {
             id,
             generation,
             dropped: false,
+            confirmed: pending.confirmed,
+            latestInterim: pending.interim,
             flush: null as any,
         };
         entry.flush = flushLiveTranscriptTail(session, {
@@ -644,7 +665,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             onSettled: (tail) => {
                 if (entry.dropped) return;
                 if (tailFlushRef.current === entry) tailFlushRef.current = null;
-                commitTurn(mergeLiveTranscriptChunk(pendingText, tail || ''));
+                commitTurn(finalizeLiveTranscript(entry.confirmed, entry.latestInterim, tail));
             },
         });
         tailFlushRef.current = entry;
@@ -676,17 +697,24 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
                         finished: Boolean(final.finished || content?.turnComplete || content?.generationComplete),
                     });
                 } else if (interim) {
-                    entry.flush.accept({ text: String(interim) });
+                    // #191: keep late interim text aside; it never joins the final tail.
+                    entry.latestInterim = String(interim);
                 }
             }
             return;
         }
 
         if (interim) {
-            interimRef.current = String(interim).trim();
-            onTranscriptReceived(interimRef.current, false);
+            interimRef.current = String(interim);
+            visiblePartialRef.current = interimRef.current.trim();
+            onTranscriptReceived(visiblePartialRef.current, false);
         }
 
+        if (final?.text) {
+            confirmedRef.current = mergeLiveTranscriptChunk(confirmedRef.current, String(final.text));
+            // The confirmed text covers the hypothesis that was on screen until now.
+            interimRef.current = '';
+        }
         const turn = turnTracker.receive({
             text: final?.text,
             finished: final?.finished,
@@ -694,11 +722,13 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             turnComplete: content?.turnComplete,
         });
         if (turn.transcript) {
-            interimRef.current = String(turn.transcript).trim();
+            visiblePartialRef.current = String(turn.transcript).trim();
             onTranscriptReceived(turn.transcript, false);
         }
         if (turn.commit) {
+            confirmedRef.current = '';
             interimRef.current = '';
+            visiblePartialRef.current = '';
             // Rows keep the order they were spoken in.
             const waiting = tailFlushRef.current;
             tailFlushRef.current = null;
@@ -807,8 +837,10 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
 
         const previous = liveSessionRef.current;
         liveSessionRef.current = null;
-        const pendingText = interimRef.current;
+        const pendingTranscript = { confirmed: confirmedRef.current, interim: interimRef.current };
+        confirmedRef.current = '';
         interimRef.current = '';
+        visiblePartialRef.current = '';
         const previousGeneration = liveGenerationRef.current;
         liveGenerationRef.current += 1;
         const connectId = geminiConnectIdRef.current;
@@ -817,7 +849,7 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
 
         // Frames produced while the session is swapped wait in the handoff buffer.
         handoffRef.current.start();
-        flushTailFor(previous, pendingText, previousGeneration);
+        flushTailFor(previous, pendingTranscript, previousGeneration);
 
         let connected = false;
         for (let attempt = 0; attempt < 2 && !connected; attempt += 1) {
@@ -1081,9 +1113,11 @@ export function useGeminiLive({ t, langInput, onTranscriptReceived, onAudioRecei
             handoffRef.current.reset();
             turnTracker.reset();
             clearTurnAudio();
-            const pendingText = interimRef.current;
+            const pending = { confirmed: confirmedRef.current, interim: interimRef.current };
+            confirmedRef.current = '';
             interimRef.current = '';
-            flushTailFor(session, pendingText, previousGeneration);
+            visiblePartialRef.current = '';
+            flushTailFor(session, pending, previousGeneration);
         } else {
             // Turning the mic back on while the previous words are still draining:
             // settle them first so they never mix with the new turn.
