@@ -13,7 +13,7 @@ export function sessionPreviewTitle(session: Pick<ConversationSession, 'title' |
 
 export function needsSessionMetadata(session: ConversationSession): boolean {
   return !String(session.summary || '').trim() &&
-    (session.items || []).some((item) => Boolean(String(item.original || '').trim()));
+    (session.items || []).some((item) => !item.receivedLive && Boolean(String(item.original || '').trim()));
 }
 
 /**
@@ -23,6 +23,7 @@ export function needsSessionMetadata(session: ConversationSession): boolean {
  */
 export function makeSessionMetadataInput(items: readonly ConversationItem[]): string {
   const turns = items
+    .filter((item) => !item.receivedLive)
     .map((item, index) => ({ index, text: String(item.original || '').replace(/\s+/g, ' ').trim().slice(0, 850) }))
     .filter((turn) => turn.text);
   const serialize = (turnsToUse: typeof turns) => turnsToUse

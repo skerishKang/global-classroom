@@ -244,6 +244,41 @@ describe('#39 useConversationHistory retention + save surface', () => {
         expect(h.current.isSessionsReady).toBe(true);
     });
 
+    test('#161 keeps the first received line batched with a new session and preserves the previous conversation', async () => {
+        vi.useFakeTimers();
+        try {
+            const previous = makeSession('previous', 1000, [
+                { id: 'old', original: '이전 대화', translated: '', isTranslating: false, timestamp: 1000 },
+            ]);
+            store.set(SESSIONS_KEY, JSON.stringify([previous]));
+            const h = renderHistory();
+            expect(h.current.history).toEqual(previous.items);
+            const received = {
+                id: 'first', original: '첫 수신 문장', translated: '', receivedLive: true, isTranslating: false, timestamp: Date.now(),
+            };
+
+            await h.act(() => {
+                h.current.handleNewConversation();
+                h.current.setHistory((prev: ConversationSession['items']) => [...prev, received]);
+            });
+
+            const newId = h.current.currentSessionId;
+            expect(newId).not.toBe(previous.id);
+            expect(h.current.history).toEqual([received]);
+            vi.advanceTimersByTime(750);
+            const saved = JSON.parse(store.get(SESSIONS_KEY) as string);
+            expect(saved).toEqual([expect.objectContaining({ id: newId, items: [received] }), previous]);
+            expect(h.current.sessions).toEqual(saved);
+
+            await h.act(() => h.current.loadSession(previous));
+            vi.advanceTimersByTime(750);
+            expect(h.current.history).toEqual(previous.items);
+            expect(JSON.parse(store.get(SESSIONS_KEY) as string)).toEqual(saved);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     test('state over MAX is pruned to MAX in React state and storage; active preserved', async () => {
         const onSaveFailure = vi.fn();
         const h = renderHistory(onSaveFailure);

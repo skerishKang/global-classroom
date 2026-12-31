@@ -301,11 +301,11 @@ sequenceDiagram
 - Google Gemini Live / Gemini API
 - Groq API (Whisper STT, text translation route)
 - PADIEM 로그인(padiem-auth) — Cloudflare Pages Functions(`functions/auth`)가 로그인·세션을 처리합니다
-- Firebase Firestore (라이브 공유 전용)
+- 실시간 공유: 같은 출처의 `/api/live-room` 웹소켓과 API 서버의 메모리 방
 - Google OAuth(GIS)
 - Google Drive/Docs/Classroom API
 
-로그인은 PADIEM 인증(padiem-auth) 하나입니다. 계정은 PADIEM이 준 sub로만 식별하며, 이메일 일치만으로 기존 계정을 자동 병합하지 않습니다. 기존 Firebase 로그인(익명·이메일/비밀번호)은 제거되었습니다. Google 계정은 로그인이 아니라 Drive·Docs·Classroom 연결용이며, 로그인한 회원에게만 연결됩니다.
+로그인은 PADIEM 인증(padiem-auth) 하나입니다. 계정은 PADIEM이 준 sub로만 식별하며, 이메일 일치만으로 기존 계정을 자동 병합하지 않습니다. Google 계정은 로그인이 아니라 Drive·Docs·Classroom 연결용이며, 로그인한 회원에게만 연결됩니다.
 
 ## 설정(프로필 메뉴)
 
@@ -472,7 +472,8 @@ global-classroom/
     vision.ts
   utils/
     audioUtils.ts
-    firebase.ts
+    liveSharingRoom.ts
+    liveVideo.ts
     googleWorkspace.ts
     idbAudioCache.ts
     localStorage.ts

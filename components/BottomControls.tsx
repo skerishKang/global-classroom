@@ -82,7 +82,8 @@ const BottomControls: React.FC<BottomControlsProps> = ({
     const [inputText, setInputText] = useState('');
     const inputRef = useRef<HTMLInputElement>(null);
 
-    const isMicDisabled = !isHost && micRestricted && handRaiseStatus !== 'approved';
+    const canStop = status === ConnectionStatus.CONNECTED || status === ConnectionStatus.CONNECTING;
+    const isMicDisabled = !canStop && !isHost && micRestricted && handRaiseStatus !== 'approved';
 
     // Move notifications clear of the text row before the first paint.
     useLayoutEffect(() => {
@@ -204,7 +205,7 @@ const BottomControls: React.FC<BottomControlsProps> = ({
                         disabled={isMicDisabled}
                         title={isMicDisabled
                             ? t.screen.micRestricted
-                            : (status === ConnectionStatus.CONNECTED
+                            : (canStop
                                 ? t.screen.micOff
                                 : t.screen.micOn)}
                     >

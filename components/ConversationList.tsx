@@ -2,7 +2,7 @@ import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react
 import Visualizer from './Visualizer';
 import { CopyIcon } from './Icons';
 import { ConversationItem, TranslationMap, ConnectionStatus } from '../types';
-import { displayTranslation } from '../utils/speechIssue';
+import { displayTranslation, TRANSLATION_ERROR } from '../utils/speechIssue';
 import { isAnswerTranslationFresh } from '../utils/interviewAnswer';
 import { interviewState } from '../utils/interviewStatus';
 import { useScrollFollow } from '../hooks/useScrollFollow';
@@ -550,13 +550,15 @@ const ConversationList: React.FC<ConversationListProps> = ({
                         const isEditingOriginal = isEditing && editingField === 'original';
                         const isEditingTranslated = isEditing && editingField === 'translated';
                         const translationTargets = Object.keys(item.translations || {});
+                        const hasTranslation = Boolean(item.translated?.trim());
+                        const showOriginal = !isOutputOnly || (item.receivedLive &&
+                            (!hasTranslation || item.isTranslating || item.translated === TRANSLATION_ERROR));
 
                         if (!interviewMode) {
                             // #154: general classroom card. Actions live in one row at the bottom
                             // of the translation box (never floating over the text).
                             const isFirstCard = itemIndex === 0;
                             const isLastCard = itemIndex === visibleHistory.length - 1;
-                            const hasTranslation = Boolean(item.translated?.trim());
                             const menuOpen = openMenuId === item.id;
                             const hasMenu = hasTranslation || !isFirstCard || !isLastCard;
                             const actionButton = 'inline-flex wrap-anywhere [&>svg]:shrink-0 min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center gap-1 rounded-full px-1.5 sm:px-2 text-xs font-bold transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1';
@@ -607,14 +609,14 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                         </div>
                                     ) : (
                                         <>
-                                            {!isOutputOnly && (
+                                            {showOriginal && (
                                                 <div data-testid="card-original" dir="auto" className="wrap-anywhere rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed text-gray-800 shadow-sm md:px-4 md:py-2.5 md:text-base">
                                                     {item.original}
                                                 </div>
                                             )}
                                             <div
                                                 data-testid="card-translation"
-                                                className={`${isOutputOnly ? '' : 'mt-1'} rounded-xl border px-3 py-2 text-sm leading-relaxed transition-all md:px-4 md:py-2.5 md:text-base ${item.isTranslating ? 'border-gray-100 bg-gray-50' : 'border-indigo-100 bg-indigo-50/50 shadow-sm'}`}
+                                                className={`${showOriginal ? 'mt-1' : ''} rounded-xl border px-3 py-2 text-sm leading-relaxed transition-all md:px-4 md:py-2.5 md:text-base ${item.isTranslating ? 'border-gray-100 bg-gray-50' : 'border-indigo-100 bg-indigo-50/50 shadow-sm'}`}
                                             >
                                                 {item.isTranslating ? (
                                                     <div role="status" aria-label={t.screen.cardTranslating} className="flex h-6 items-center gap-1" data-testid="card-translating">
@@ -1186,14 +1188,14 @@ const ConversationList: React.FC<ConversationListProps> = ({
 
 
                                         <div className={interviewMode && !isOutputOnly ? 'grid grid-cols-2 gap-4 items-stretch' : ''}>
-                                        {!isOutputOnly && (
+                                        {showOriginal && (
                                             <div dir="auto" className="bg-white border border-gray-200 p-4 rounded-xl shadow-sm text-gray-800 leading-relaxed text-sm md:text-base">
                                                 {item.original}
                                             </div>
                                         )}
 
                                         <div
-                                            className={`${!isOutputOnly && !interviewMode ? 'mt-2' : ''} p-4 rounded-xl border transition-all text-sm md:text-base relative ${item.isTranslating
+                                            className={`${showOriginal ? 'mt-2' : ''} p-4 rounded-xl border transition-all text-sm md:text-base relative ${item.isTranslating
                                                 ? 'bg-gray-50 border-gray-100'
                                                 : 'bg-indigo-50/50 border-indigo-100 shadow-sm'
                                                 }`}

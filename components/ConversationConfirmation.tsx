@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import type { TranslationMap } from '../types';
 
 interface Props {
-    action: 'new' | 'clear';
+    action: 'new' | 'clear' | 'logout';
     t: TranslationMap;
     onAccept: () => void;
     onCancel: () => void;
@@ -13,7 +13,8 @@ export function ConversationConfirmation({ action, t, onAccept, onCancel }: Prop
     const cancel = useRef<HTMLButtonElement>(null);
     const accept = useRef<HTMLButtonElement>(null);
     const deleting = action === 'clear';
-    const title = deleting ? t.dialogs.eraseAll : t.header.newChat;
+    const logout = action === 'logout';
+    const title = logout ? t.interviewUi.logout : deleting ? t.dialogs.eraseAll : t.header.newChat;
 
     useLayoutEffect(() => {
         const element = modal.current!;
@@ -53,7 +54,7 @@ export function ConversationConfirmation({ action, t, onAccept, onCancel }: Prop
         >
             <h2 id="conversation-action" className="text-lg font-bold">{title}</h2>
             <p id="conversation-prompt" className="mt-2 text-sm leading-relaxed text-slate-700 break-keep wrap-anywhere">
-                {deleting ? t.dialogs.erasePrompt : t.dialogs.newPrompt}
+                {logout ? t.screen.shareLogoutPrompt : deleting ? t.dialogs.erasePrompt : t.dialogs.newPrompt}
             </p>
             <div className="mt-6 flex flex-wrap justify-end gap-2">
                 <button type="button" ref={cancel} onClick={onCancel}

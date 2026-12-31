@@ -7,7 +7,7 @@ import { getDefaultTargets, normalizeInterviewTargets } from './interviewLanguag
  *
  * Personal API keys (userApiKey / savedApiKeys) are credentials and must stay
  * on this device only. These helpers read from and write to this browser's
- * localStorage exclusively — they never touch Firestore/cloud profiles.
+ * localStorage exclusively — they never touch remote profiles.
  */
 
 export function createDefaultSettings(): AppSettings {

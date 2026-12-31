@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useLiveSharing } from '../../hooks/useLiveSharing';
-import { createRoomWithUniqueCode, MAX_ROOM_CODE_ATTEMPTS } from '../../utils/liveSharingRoom';
 
 /**
  * Issue #33 regression tests.
  *
- * Covers: room lifecycle stability across startWebRTC, Firestore listener
- * ownership/disposal, leave/rejoin callback isolation, and bounded atomic
- * room-code allocation.
+ * Covers: room lifecycle stability across startWebRTC, socket listener
+ * ownership/disposal, leave/rejoin callback isolation, and delivery of server-side allocation errors.
  *
  * The repo ships without jsdom/@testing-library, so the hook runs against a
  * minimal React dispatcher that reproduces the exact semantics this issue is
@@ -166,378 +164,6 @@ const reactRuntime = vi.hoisted(() => {
     return { useState, useRef, useCallback, useMemo, useEffect, createRenderer, reset };
 });
 
-/**
- * In-memory Firestore double with listener bookkeeping, so tests can assert
- * "onSnapshot creations == disposals" and detect leaked/stale listeners.
- */
-const firestore = vi.hoisted(() => {
-    type DocData = Record<string, any>;
-
-    interface Listener {
-        kind: 'doc' | 'col';
-        path: string;
-        cb: (snapshot: any) => void;
-        active: boolean;
-        invocations: number;
-        seen: Map<string, DocData>;
-    }
-
-    const db = { kind: 'db' };
-    const docs = new Map<string, DocData>();
-    const listeners: Listener[] = [];
-    const stats = { created: 0, unsubscribed: 0, transactions: 0 };
-    let docSeq = 0;
-    let clock = 0;
-
-    const depthOf = (path: string): number => path.split('/').filter(Boolean).length;
-
-    const docSnapshot = (path: string) => {
-        const data = docs.get(path);
-        return {
-            id: path.split('/').filter(Boolean).pop(),
-            exists: () => data !== undefined,
-            data: () => data,
-        };
-    };
-
-    const childrenOf = (colPath: string): Map<string, DocData> => {
-        const result = new Map<string, DocData>();
-        const prefix = `${colPath}/`;
-        const targetDepth = depthOf(colPath) + 1;
-        docs.forEach((data, key) => {
-            if (key.startsWith(prefix) && depthOf(key) === targetDepth) {
-                result.set(key.slice(prefix.length), data);
-            }
-        });
-        return result;
-    };
-
-    const collectionSnapshot = (listener: Listener, changes: any[]) => {
-        const children = childrenOf(listener.path);
-        const docSnaps = [...children.entries()].map(([id, data]) => ({
-            id,
-            exists: () => true,
-            data: () => data,
-        }));
-        return {
-            id: listener.path,
-            empty: children.size === 0,
-            size: children.size,
-            docs: docSnaps,
-            forEach: (fn: (snap: any) => void) => docSnaps.forEach(fn),
-            docChanges: () => changes,
-        };
-    };
-
-    const notify = (writePath: string): void => {
-        [...listeners].forEach(listener => {
-            if (!listener.active) return;
-            if (listener.kind === 'doc') {
-                // A document listener only fires for writes to that exact document.
-                if (writePath !== listener.path) return;
-                listener.invocations += 1;
-                listener.cb(docSnapshot(listener.path));
-                return;
-            }
-            // A collection/query listener only sees its direct children.
-            const matches = writePath === listener.path
-                || (writePath.startsWith(`${listener.path}/`) && depthOf(writePath) === depthOf(listener.path) + 1);
-            if (!matches) return;
-
-            const children = childrenOf(listener.path);
-            const changes: any[] = [];
-            children.forEach((data, id) => {
-                const prev = listener.seen.get(id);
-                if (prev === undefined) {
-                    changes.push({ type: 'added', doc: { id, exists: () => true, data: () => data } });
-                } else if (prev !== data) {
-                    changes.push({ type: 'modified', doc: { id, exists: () => true, data: () => data } });
-                }
-            });
-            listener.seen.forEach((data, id) => {
-                if (!children.has(id)) {
-                    changes.push({ type: 'removed', doc: { id, exists: () => false, data: () => data } });
-                }
-            });
-            listener.seen = new Map(children);
-            if (changes.length === 0) return;
-            listener.invocations += 1;
-            listener.cb(collectionSnapshot(listener, changes));
-        });
-    };
-
-    const setPath = (path: string, data: DocData, merge: boolean): void => {
-        const existing = docs.get(path);
-        docs.set(path, merge && existing ? { ...existing, ...data } : { ...data });
-        notify(path);
-    };
-
-    const resolvePath = (target: any, rest: string[]): string => {
-        if (target && target.kind === 'db') return rest.join('/');
-        if (target && typeof target.path === 'string') return [target.path, ...rest].join('/');
-        return rest.join('/');
-    };
-
-    const doc = (...args: any[]): any => ({ kind: 'doc', path: resolvePath(args[0], args.slice(1)) });
-    const collection = (...args: any[]): any => ({ kind: 'col', path: resolvePath(args[0], args.slice(1)) });
-    const query = (ref: any, ..._constraints: any[]): any => ({
-        kind: ref.kind === 'doc' ? 'doc' : 'col',
-        path: ref.path,
-    });
-    const orderBy = (_field: string, _direction?: string): any => ({ type: 'orderBy' });
-    const where = (_field: string, _operator: string, _value: any): any => ({ type: 'where' });
-    const limit = (_count: number): any => ({ type: 'limit' });
-    const collectionGroup = (_id: string): any => ({ kind: 'col', path: '__collectionGroup__' });
-    const serverTimestamp = (): null => null;
-
-    const onSnapshot = (ref: any, cb: (snapshot: any) => void) => {
-        const listener: Listener = {
-            kind: ref.kind === 'doc' ? 'doc' : 'col',
-            path: ref.path,
-            cb,
-            active: true,
-            invocations: 0,
-            seen: new Map(),
-        };
-        listeners.push(listener);
-        stats.created += 1;
-
-        // Firestore always delivers an initial snapshot.
-        if (listener.kind === 'doc') {
-            listener.invocations += 1;
-            cb(docSnapshot(listener.path));
-        } else {
-            const children = childrenOf(listener.path);
-            listener.seen = new Map(children);
-            const changes = [...children.entries()].map(([id, data]) => ({
-                type: 'added',
-                doc: { id, exists: () => true, data: () => data },
-            }));
-            listener.invocations += 1;
-            cb(collectionSnapshot(listener, changes));
-        }
-
-        return () => {
-            if (!listener.active) return;
-            listener.active = false;
-            stats.unsubscribed += 1;
-        };
-    };
-
-    const setDoc = (ref: any, data: DocData, options?: { merge?: boolean }) => {
-        setPath(ref.path, data, !!options?.merge);
-        return Promise.resolve();
-    };
-    const updateDoc = (ref: any, data: DocData) => {
-        // Match Firestore updateDoc semantics: updating a document that was
-        // removed while an async signaling operation was in flight fails.
-        if (!docs.has(ref.path)) {
-            return Promise.reject(new Error('missing document: ' + ref.path));
-        }
-        setPath(ref.path, data, true);
-        return Promise.resolve();
-    };
-    const deleteDoc = (ref: any) => {
-        docs.delete(ref.path);
-        notify(ref.path);
-        return Promise.resolve();
-    };
-    const getDoc = (ref: any) => Promise.resolve(docSnapshot(ref.path));
-    const addDoc = (ref: any, data: DocData) => {
-        docSeq += 1;
-        const id = `auto_${docSeq}`;
-        docs.set(`${ref.path}/${id}`, { ...data });
-        notify(ref.path);
-        return Promise.resolve({ id, path: `${ref.path}/${id}` });
-    };
-
-    const Timestamp = {
-        now: () => {
-            clock = Math.max(Date.now(), clock + 5);
-            const value = clock;
-            return {
-                toMillis: () => value,
-                seconds: Math.floor(value / 1000),
-                nanoseconds: 0,
-            };
-        },
-    };
-
-    const runTransaction = async (_db: any, update: (transaction: any) => Promise<any>): Promise<any> => {
-        stats.transactions += 1;
-        const writes: Array<{ path: string; data: DocData }> = [];
-        const transaction = {
-            get: (ref: any) => Promise.resolve(docSnapshot(ref.path)),
-            set: (ref: any, data: DocData) => {
-                writes.push({ path: ref.path, data });
-            },
-        };
-        const result = await update(transaction);
-        // Commit atomically: all reads happened before any write.
-        writes.forEach(write => docs.set(write.path, { ...write.data }));
-        writes.forEach(write => notify(write.path));
-        return result;
-    };
-
-    const api = {
-        collection,
-        doc,
-        query,
-        orderBy,
-        where,
-        limit,
-        addDoc,
-        setDoc,
-        updateDoc,
-        deleteDoc,
-        getDoc,
-        onSnapshot,
-        runTransaction,
-        Timestamp,
-        serverTimestamp,
-        collectionGroup,
-    };
-
-    return {
-        db,
-        api,
-        stats,
-        reset(): void {
-            docs.clear();
-            listeners.length = 0;
-            stats.created = 0;
-            stats.unsubscribed = 0;
-            stats.transactions = 0;
-            docSeq = 0;
-            clock = 0;
-        },
-        seed(path: string, data: DocData): void {
-            docs.set(path, { ...data });
-        },
-        write(path: string, data: DocData, merge = false): void {
-            setPath(path, data, merge);
-        },
-        read(path: string): DocData | undefined {
-            return docs.get(path);
-        },
-        activeListeners(): Listener[] {
-            return listeners.filter(listener => listener.active);
-        },
-        timestampNow() {
-            return Timestamp.now();
-        },
-    };
-});
-
-// --- WebRTC / media doubles -------------------------------------------------
-
-interface FakeTrack {
-    kind: string;
-    stopped: boolean;
-    stop: () => void;
-}
-
-const createdTracks: FakeTrack[] = [];
-
-const makeTrack = (kind: string): FakeTrack => {
-    const track: FakeTrack = { kind, stopped: false, stop: () => undefined };
-    track.stop = () => {
-        track.stopped = true;
-    };
-    return track;
-};
-
-const makeStream = () => {
-    const tracks = [makeTrack('video'), makeTrack('audio')];
-    tracks.forEach(track => createdTracks.push(track));
-    return { getTracks: () => tracks };
-};
-
-class FakeRTCPeerConnection {
-    static instances: FakeRTCPeerConnection[] = [];
-    onicecandidate: ((event: any) => void) | null = null;
-    ontrack: ((event: any) => void) | null = null;
-    currentRemoteDescription: any = null;
-    localDescription: any = null;
-    closed = false;
-    addedTracks: any[] = [];
-
-    constructor(_config?: any) {
-        FakeRTCPeerConnection.instances.push(this);
-    }
-
-    addTrack(track: any, _stream?: any) {
-        this.addedTracks.push(track);
-        return { track };
-    }
-
-    async createOffer() {
-        return { type: 'offer', sdp: 'v=0\r\nfake-offer' };
-    }
-
-    async createAnswer() {
-        return { type: 'answer', sdp: 'v=0\r\nfake-answer' };
-    }
-
-    async setLocalDescription(description: any) {
-        this.localDescription = description;
-    }
-
-    async setRemoteDescription(description: any) {
-        this.currentRemoteDescription = description;
-    }
-
-    async addIceCandidate(_candidate: any) {
-        // no-op
-    }
-
-    close() {
-        this.closed = true;
-    }
-}
-
-const installGlobals = (): void => {
-    (globalThis as any).RTCPeerConnection = FakeRTCPeerConnection;
-    (globalThis as any).RTCSessionDescription = class {
-        init: any;
-        constructor(init: any) {
-            this.init = init;
-            Object.assign(this, init);
-        }
-    };
-    (globalThis as any).RTCIceCandidate = class {
-        init: any;
-        constructor(init: any) {
-            this.init = init;
-            Object.assign(this, init);
-        }
-    };
-
-    const navigatorValue = {
-        mediaDevices: {
-            getUserMedia: async (_constraints: any) => makeStream(),
-        },
-    };
-    try {
-        Object.defineProperty(globalThis, 'navigator', {
-            value: navigatorValue,
-            configurable: true,
-            writable: true,
-        });
-    } catch {
-        try {
-            (globalThis as any).navigator = navigatorValue;
-        } catch {
-            Object.defineProperty((globalThis as any).navigator, 'mediaDevices', {
-                value: navigatorValue.mediaDevices,
-                configurable: true,
-            });
-        }
-    }
-};
-
-// --- module mocks -------------------------------------------------------------
-
 vi.mock('react', () => ({
     useState: reactRuntime.useState,
     useRef: reactRuntime.useRef,
@@ -546,475 +172,500 @@ vi.mock('react', () => ({
     useEffect: reactRuntime.useEffect,
 }));
 
-vi.mock('firebase/firestore', () => firestore.api);
-
-vi.mock('../../utils/firebase', () => ({
-    getAppFirestore: () => firestore.db,
-}));
-
-// --- harness ------------------------------------------------------------------
-
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-interface LiveSharingHarness {
-    current: ReturnType<typeof useLiveSharing>;
-    onMessageReceived: ReturnType<typeof vi.fn>;
-    act: (fn: () => Promise<void> | void) => Promise<void>;
-    unmount: () => void;
+class Socket {
+    static list: Socket[] = [];
+    sent: any[] = [];
+    readyState = 0;
+    onopen: (() => void) | null = null;
+    onmessage: ((event: { data: string }) => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor(public url: string) { Socket.list.push(this); }
+    send(frame: string) { this.sent.push(JSON.parse(frame)); }
+    open() {
+        this.readyState = 1;
+        this.onopen?.();
+    }
+    close() {
+        this.readyState = 3;
+        this.onclose?.();
+    }
+    receive(packet: object) { this.onmessage?.({ data: JSON.stringify(packet) }); }
+    joined(host = false, seq = 0, epoch = 'one', roomId = '123456') {
+        this.receive({ type: 'joined', roomId, ticket: 'opaque', id: 'self', host, seq, epoch });
+        this.receive({ type: 'state', hand: 'idle', pending: [], peers: [], restricted: false });
+    }
+    text(seq: number) { this.receive({ type: 'text', from: 'other', text: String(seq), lang: 'en', seq }); }
 }
 
-const renderLiveSharing = (user: any, onMessageReceived = vi.fn()): LiveSharingHarness => {
-    reactRuntime.reset();
-    const renderer = reactRuntime.createRenderer(() => useLiveSharing({ user, onMessageReceived }));
-    renderer.render();
-    return {
-        get current() {
-            return renderer.current;
-        },
-        onMessageReceived,
-        act: async (fn: () => Promise<void> | void) => {
-            await fn();
-            renderer.flush();
-        },
-        unmount: () => renderer.unmount(),
-    };
-};
+const refresh = vi.fn(async () => Response.json({ authenticated: true, user: { ref: 'aaaabbbbcccc' } }));
+const stop = vi.fn();
+const received = vi.fn();
+const entered = vi.fn();
+const user = { uid: 'aaaabbbbcccc' };
+function render() {
+    const view = reactRuntime.createRenderer(() => useLiveSharing({ user, onMessageReceived: received, onEntered: entered }));
+    view.render();
+    return view;
+}
 
 beforeEach(() => {
-    firestore.reset();
-    FakeRTCPeerConnection.instances.length = 0;
-    createdTracks.length = 0;
-    installGlobals();
+    vi.useFakeTimers();
+    reactRuntime.reset();
+    Socket.list = [];
+    vi.stubGlobal('location', new URL('https://class.example/'));
+    vi.stubGlobal('fetch', refresh);
+    vi.stubGlobal('WebSocket', Socket);
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop }] }) } });
 });
-
 afterEach(() => {
-    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
 });
 
-// --- #33 regression tests -----------------------------------------------------
+async function open(ms = 0) {
+    await vi.advanceTimersByTimeAsync(ms);
+    const socket = Socket.list.at(-1)!;
+    expect(socket.url).toBe('wss://class.example/api/live-room');
+    socket.open();
+    return socket;
+}
 
-describe('#33 host WebRTC lifecycle', () => {
-    test('startWebRTC does not reset roomId/isHost/roomStatus', async () => {
-        const h = renderLiveSharing({ uid: 'host-1', displayName: 'Host' });
+async function enter(view: ReturnType<typeof render>, host = false) {
+    const pending = host ? view.current.createRoom() : view.current.joinRoom('123456');
+    const socket = await open();
+    expect(socket.sent).toEqual([host ? { type: 'create', delivery: 2 } : { type: 'join', roomId: '123456', delivery: 2 }]);
+    socket.joined(host);
+    await pending;
+    view.flush();
+    return socket;
+}
 
-        let created: string | null = null;
-        await h.act(async () => {
-            created = await h.current.createRoom();
-        });
-
-        expect(created).toMatch(/^\d{6}$/);
-        expect(h.current.roomId).toBe(created);
-        expect(h.current.isHost).toBe(true);
-        expect(h.current.roomStatus).toBe('hosting');
-        expect(firestore.activeListeners().map(l => l.path)).toEqual([`rooms/${created}/handRaises`]);
-
-        await h.act(async () => {
-            await h.current.startWebRTC();
-        });
-
-        // WEBRTC_START_RESETS_ROOM=0: acquiring the camera must not reset the session.
-        expect(h.current.roomId).toBe(created);
-        expect(h.current.isHost).toBe(true);
-        expect(h.current.roomStatus).toBe('hosting');
-        expect(h.current.localStream).not.toBeNull();
-        expect(h.current.isVideoOn).toBe(true);
-        expect(createdTracks.some(track => track.stopped)).toBe(false);
-
-        // Host owns its webrtc collection listener in addition to the hands listener.
-        expect(firestore.activeListeners()).toHaveLength(2);
-        expect(firestore.stats.unsubscribed).toBe(0);
+describe('#33 video and listener ownership', () => {
+    test.each([true, false])('video start/stop preserves room, leave closes only for host=%s', async host => {
+        const view = render();
+        const socket = await enter(view, host);
+        for (let i = 0; i < 3; i++) {
+            await view.current.startWebRTC();
+            view.flush();
+            expect(view.current).toMatchObject({ isVideoOn: true, roomStatus: host ? 'hosting' : 'joined', roomId: '123456', isHost: host });
+            await view.current.stopWebRTC();
+            view.flush();
+            expect(view.current.isVideoOn).toBe(false);
+            expect(socket.sent.slice(-2)).toEqual([{ type: 'video', value: true }, { type: 'video', value: false }]);
+        }
+        expect(stop).toHaveBeenCalledTimes(3);
+        expect(Socket.list).toHaveLength(1);
+        await view.current.leaveRoom();
+        view.flush();
+        expect(socket.sent.at(-1)).toEqual({ type: host ? 'end' : 'leave' });
+        expect(socket.readyState).toBe(3);
+        expect(socket.onmessage).toBeNull();
+        expect(view.current.roomStatus).toBe('idle');
     });
 
-    test('host leave closes the room document (existing semantics kept)', async () => {
-        const h = renderLiveSharing({ uid: 'host-1' });
-        let created: string | null = null;
-        await h.act(async () => {
-            created = await h.current.createRoom();
-        });
-        await h.act(async () => {
-            await h.current.startWebRTC();
-        });
-        await h.act(async () => {
-            await h.current.leaveRoom();
-        });
-
-        expect(firestore.read(`rooms/${created}`)?.status).toBe('closed');
-        expect(h.current.roomId).toBeNull();
-        expect(h.current.roomStatus).toBe('idle');
-        expect(h.current.isHost).toBe(false);
-        expect(h.current.localStream).toBeNull();
-        expect(firestore.activeListeners()).toHaveLength(0);
-    });
-});
-
-describe('#33 student lifecycle', () => {
-    test('startWebRTC keeps joined room state', async () => {
-        firestore.seed('rooms/246810', {
-            id: '246810',
-            hostUid: 'host-1',
-            status: 'active',
-            micRestricted: false,
-        });
-        const h = renderLiveSharing({ uid: 'student-1', displayName: 'Student' });
-
-        await h.act(async () => {
-            await h.current.joinRoom('246810');
-        });
-        expect(h.current.roomId).toBe('246810');
-        expect(h.current.isHost).toBe(false);
-        expect(h.current.roomStatus).toBe('joined');
-        // room doc + own handRaise + messages
-        expect(firestore.activeListeners()).toHaveLength(3);
-
-        await h.act(async () => {
-            await h.current.startWebRTC();
-        });
-
-        expect(h.current.roomId).toBe('246810');
-        expect(h.current.isHost).toBe(false);
-        expect(h.current.roomStatus).toBe('joined');
-        expect(h.current.localStream).not.toBeNull();
-        expect(h.current.isVideoOn).toBe(true);
-        // + signal doc listener + candidates listener for the HOST peer
-        expect(firestore.activeListeners()).toHaveLength(5);
-        expect(firestore.stats.unsubscribed).toBe(0);
-    });
-});
-
-describe('#33 listener ownership', () => {
-    test('host tolerates a peer disappearing while its offer is being created', async () => {
-        const h = renderLiveSharing({ uid: 'host-race' });
-        let created: string | null = null;
-        await h.act(async () => {
-            created = await h.current.createRoom();
-        });
-        await h.act(async () => {
-            await h.current.startWebRTC();
-        });
-
-        // Added callback starts setupHostPeer(), which yields at createOffer().
-        // Remove the signal document in the same turn before updateDoc(offer).
-        await h.act(async () => {
-            firestore.write('rooms/' + created + '/webRTC/fast-student', { uid: 'fast-student' });
-            await firestore.api.deleteDoc(
-                firestore.api.doc(firestore.db, 'rooms', created, 'webRTC', 'fast-student')
-            );
-            await sleep(0);
-        });
-
-        expect(firestore.read('rooms/' + created + '/webRTC/fast-student')).toBeUndefined();
-        expect(FakeRTCPeerConnection.instances).toHaveLength(1);
-        expect(FakeRTCPeerConnection.instances[0].closed).toBe(true);
-        // hands + host webRTC collection only; no stale per-peer listeners.
-        expect(firestore.activeListeners()).toHaveLength(2);
+    test.each(['approved', 'unrestricted'])('video audio stays off after permission returns: %s', async mode => {
+        const view = render();
+        const socket = await enter(view);
+        const audio = vi.fn();
+        const camera = vi.fn();
+        const getUserMedia = vi.fn(async () => ({ getTracks: () => [
+            { kind: 'audio', stop: audio }, { kind: 'video', stop: camera },
+        ] }));
+        vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+        await view.current.startWebRTC();
+        view.flush();
+        expect(view.current.isVideoOn).toBe(true);
+        const state = { type: 'state', hand: 'idle', restricted: true, pending: [], peers: [] };
+        socket.receive(state);
+        view.flush();
+        expect(audio).toHaveBeenCalledOnce();
+        expect(camera).toHaveBeenCalledOnce();
+        expect(view.current.isVideoOn).toBe(false);
+        await view.current.startWebRTC();
+        socket.receive({ ...state, restricted: mode === 'approved', hand: mode === 'approved' ? 'approved' : 'idle' });
+        view.flush();
+        expect(view.current.isVideoOn).toBe(false);
+        expect(getUserMedia).toHaveBeenCalledOnce();
+        expect(socket.sent.filter(row => row.type === 'video').map(row => row.value)).toEqual([true, false]);
+        await view.current.startWebRTC();
+        view.flush();
+        expect(view.current.isVideoOn).toBe(true);
+        expect(getUserMedia).toHaveBeenCalledTimes(2);
+        view.unmount();
     });
 
-    test('host leave disposes every listener including per-peer ones', async () => {
-        const h = renderLiveSharing({ uid: 'host-1' });
-        let created: string | null = null;
-        await h.act(async () => {
-            created = await h.current.createRoom();
-        });
-        await h.act(async () => {
-            await h.current.startWebRTC();
-        });
-
-        // A student registers in the signaling collection → host opens a peer.
-        await h.act(async () => {
-            firestore.write(`rooms/${created}/webRTC/student-1`, { uid: 'student-1' });
-            await sleep(0);
-        });
-
-        // hands + webrtc collection + peer signal + peer candidates
-        expect(firestore.stats.created).toBe(4);
-        expect(firestore.activeListeners()).toHaveLength(4);
-        expect(FakeRTCPeerConnection.instances).toHaveLength(1);
-
-        await h.act(async () => {
-            await h.current.leaveRoom();
-        });
-
-        expect(firestore.stats.unsubscribed).toBe(firestore.stats.created);
-        expect(firestore.activeListeners()).toHaveLength(0);
-        expect(FakeRTCPeerConnection.instances.every(pc => pc.closed)).toBe(true);
-        expect(createdTracks.every(track => track.stopped)).toBe(true);
+    test('a capture prompt crossing revocation cannot publish late audio', async () => {
+        const view = render();
+        const socket = await enter(view);
+        let finish!: () => void;
+        const gate = new Promise<void>(resolve => { finish = resolve; });
+        vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => {
+            await gate;
+            return { getTracks: () => [{ kind: 'audio', stop }] };
+        } } });
+        const pending = view.current.startWebRTC();
+        const state = { type: 'state', hand: 'idle', restricted: true, pending: [], peers: [] };
+        socket.receive(state);
+        socket.receive({ ...state, restricted: false });
+        finish();
+        await pending;
+        view.flush();
+        expect(stop).toHaveBeenCalledOnce();
+        expect(view.current.isVideoOn).toBe(false);
+        expect(socket.sent.map(p => p.type)).toEqual(['join']);
+        view.unmount();
     });
 
-    test('stopWebRTC/startWebRTC cycles never accumulate listeners', async () => {
-        firestore.seed('rooms/135790', { id: '135790', hostUid: 'host-1', status: 'active' });
-        const h = renderLiveSharing({ uid: 'student-2' });
-
-        await h.act(async () => {
-            await h.current.joinRoom('135790');
-        });
-        expect(firestore.activeListeners()).toHaveLength(3);
-
-        await h.act(async () => {
-            await h.current.startWebRTC();
-        });
-        expect(firestore.activeListeners()).toHaveLength(5);
-
-        // stopWebRTC disposes WebRTC/peer listeners only; room listeners survive.
-        await h.act(async () => {
-            h.current.stopWebRTC();
-        });
-        expect(firestore.activeListeners()).toHaveLength(3);
-        expect(h.current.roomStatus).toBe('joined');
-        expect(h.current.roomId).toBe('135790');
-
-        // restart → exactly 3 room + 2 peer listeners again (no stale duplicates)
-        await h.act(async () => {
-            await h.current.startWebRTC();
-        });
-        expect(firestore.activeListeners()).toHaveLength(5);
-
-        await h.act(async () => {
-            await h.current.leaveRoom();
-        });
-        expect(firestore.activeListeners()).toHaveLength(0);
-        expect(firestore.stats.unsubscribed).toBe(firestore.stats.created);
+    test('unmount closes signaling and media but does not end a recoverable room', async () => {
+        const view = render();
+        const socket = await enter(view, true);
+        await view.current.startWebRTC();
+        view.unmount();
+        expect(stop).toHaveBeenCalledOnce();
+        expect(socket.onmessage).toBeNull();
+        expect(socket.onclose).toBeNull();
+        expect(socket.readyState).toBe(3);
+        expect(socket.sent.map(p => p.type)).not.toContain('end');
+        expect(vi.getTimerCount()).toBe(0);
     });
 
-    test('student leave does not close the room document', async () => {
-        firestore.seed('rooms/222200', { id: '222200', hostUid: 'host-1', status: 'active' });
-        const h = renderLiveSharing({ uid: 'student-3' });
-
-        await h.act(async () => {
-            await h.current.joinRoom('222200');
-        });
-        await h.act(async () => {
-            await h.current.leaveRoom();
-        });
-
-        expect(firestore.read('rooms/222200')?.status).toBe('active');
-        expect(firestore.read('rooms/222200')?.hostUid).toBe('host-1');
-        expect(h.current.roomStatus).toBe('idle');
-    });
-
-    test('student stop/leave removes its signaling document so the host can drop the peer', async () => {
-        firestore.seed('rooms/222201', { id: '222201', hostUid: 'host-1', status: 'active' });
-        const h = renderLiveSharing({ uid: 'student-signal', displayName: 'Student' });
-
-        await h.act(async () => {
-            await h.current.joinRoom('222201');
-        });
-        await h.act(async () => {
-            await h.current.startWebRTC();
-        });
-
-        expect(firestore.read('rooms/222201/webRTC/student-signal')).toBeDefined();
-        expect(firestore.activeListeners()).toHaveLength(5);
-
-        // Explicit WebRTC stop removes remote signaling presence while keeping
-        // the joined-room listeners/session alive.
-        await h.act(async () => {
-            await h.current.stopWebRTC();
-        });
-        expect(firestore.read('rooms/222201/webRTC/student-signal')).toBeUndefined();
-        expect(firestore.activeListeners()).toHaveLength(3);
-        expect(h.current.roomId).toBe('222201');
-        expect(h.current.roomStatus).toBe('joined');
-
-        // Re-start creates exactly one fresh signaling document, and leave
-        // removes it before room state/listeners are reset.
-        await h.act(async () => {
-            await h.current.startWebRTC();
-        });
-        expect(firestore.read('rooms/222201/webRTC/student-signal')).toBeDefined();
-
-        await h.act(async () => {
-            await h.current.leaveRoom();
-        });
-        expect(firestore.read('rooms/222201/webRTC/student-signal')).toBeUndefined();
-        expect(firestore.read('rooms/222201')?.status).toBe('active');
-        expect(firestore.activeListeners()).toHaveLength(0);
-    });
-
-    test('student unmount best-effort removes its signaling document', async () => {
-        firestore.seed('rooms/222202', { id: '222202', hostUid: 'host-1', status: 'active' });
-        const h = renderLiveSharing({ uid: 'student-unmount', displayName: 'Student' });
-
-        await h.act(async () => {
-            await h.current.joinRoom('222202');
-        });
-        await h.act(async () => {
-            await h.current.startWebRTC();
-        });
-        expect(firestore.read('rooms/222202/webRTC/student-unmount')).toBeDefined();
-
-        h.unmount();
-        await sleep(0);
-
-        expect(firestore.read('rooms/222202/webRTC/student-unmount')).toBeUndefined();
-        expect(firestore.activeListeners()).toHaveLength(0);
-    });
-
-    test('unmount disposes all listeners', async () => {
-        firestore.seed('rooms/333300', { id: '333300', hostUid: 'host-1', status: 'active' });
-        const h = renderLiveSharing({ uid: 'student-4' });
-
-        await h.act(async () => {
-            await h.current.joinRoom('333300');
-        });
-        expect(firestore.activeListeners()).toHaveLength(3);
-
-        h.unmount();
-
-        expect(firestore.activeListeners()).toHaveLength(0);
-        expect(firestore.stats.unsubscribed).toBe(firestore.stats.created);
+    test('queued callback cannot write to a new room; new messages arrive once', async () => {
+        const view = render();
+        const a = await enter(view);
+        const stale = a.onmessage!;
+        await view.current.leaveRoom();
+        const b = await enter(view);
+        stale({ data: JSON.stringify({ type: 'ended' }) });
+        stale({ data: JSON.stringify({ type: 'text', seq: 1, text: 'old', lang: 'en' }) });
+        b.text(1);
+        b.text(1);
+        expect(received.mock.calls).toEqual([['1', 'en']]);
+        expect(entered).toHaveBeenCalledTimes(2);
+        view.unmount();
     });
 });
 
-describe('#33 leave → rejoin isolation', () => {
-    test('room A listeners are gone; room B callbacks fire exactly once', async () => {
-        firestore.seed('rooms/411111', { id: '411111', hostUid: 'host-a', status: 'active' });
-        firestore.seed('rooms/422222', { id: '422222', hostUid: 'host-b', status: 'active' });
-        const onMessageReceived = vi.fn();
-        const h = renderLiveSharing({ uid: 'student-9' }, onMessageReceived);
+describe('#161 visit-scoped transcripts', () => {
+    test.each(['654321', '123456'])('a delayed broadcast cannot follow a new visit to %s', async roomId => {
+        const view = render();
+        const idle = view.current;
+        await enter(view);
+        const previous = view.current;
+        await previous.leaveRoom();
+        const pending = view.current.joinRoom(roomId);
+        const next = await open();
+        next.joined(false, 0, 'one', roomId);
+        await pending;
+        view.flush();
 
-        await h.act(async () => {
-            await h.current.joinRoom('411111');
-        });
-        expect(h.current.roomId).toBe('411111');
+        idle.broadcastMessage('1', 'en');
+        previous.broadcastMessage('2', 'en');
+        expect(next.sent.map(p => p.type)).toEqual(['join']);
+        expect(previous.isCurrentVisit()).toBe(false);
+        expect(view.current.isCurrentVisit()).toBe(true);
+        view.current.broadcastMessage('3', 'en');
+        expect(next.sent.map(p => p.type)).toEqual(['join', 'text']);
+        view.unmount();
+    });
 
-        await h.act(async () => {
-            await h.current.leaveRoom();
-        });
-        expect(firestore.activeListeners()).toHaveLength(0);
+    test('idle and room callbacks expire at admission, exit and unmount, not on ordinary renders', async () => {
+        const view = render();
+        const idle = view.current.isCurrentVisit;
+        view.render();
+        expect(view.current.isCurrentVisit).toBe(idle);
+        expect(idle()).toBe(true);
+        entered.mockImplementationOnce(() => expect(idle()).toBe(false));
+        await enter(view, true);
+        const host = view.current.isCurrentVisit;
+        expect(host()).toBe(true);
+        await view.current.leaveRoom();
+        expect(host()).toBe(false);
+        view.flush();
+        expect(idle()).toBe(false);
+        const outside = view.current.isCurrentVisit;
+        expect(outside()).toBe(true);
+        view.unmount();
+        expect(outside()).toBe(false);
+    });
 
-        await h.act(async () => {
-            await h.current.joinRoom('422222');
-        });
-        expect(h.current.roomId).toBe('422222');
-        expect(h.current.roomStatus).toBe('joined');
+    test('state and reconnection preserve both callbacks until the server ends the visit', async () => {
+        const view = render();
+        const first = await enter(view);
+        const { isCurrentVisit, broadcastMessage } = view.current;
+        const sameVisit = () => {
+            view.flush();
+            expect(view.current.isCurrentVisit).toBe(isCurrentVisit);
+            expect(view.current.broadcastMessage).toBe(broadcastMessage);
+            expect(isCurrentVisit()).toBe(true);
+        };
+        first.receive({ type: 'state', hand: 'approved', pending: [], peers: [], restricted: true });
+        sameVisit();
+        first.close();
+        sameVisit();
+        const resumed = await open(500);
+        resumed.joined(false, 0, 'two');
+        sameVisit();
+        broadcastMessage('1', 'en');
+        expect(resumed.sent.map(p => p.type)).toEqual(['resume', 'text']);
+        resumed.receive({ type: 'ended' });
+        expect(isCurrentVisit()).toBe(false);
+        view.unmount();
+    });
 
-        const activePaths = firestore.activeListeners().map(l => l.path);
-        expect(activePaths).toHaveLength(3);
-        expect(activePaths.every(p => p === 'rooms/422222' || p.startsWith('rooms/422222/'))).toBe(true);
-        expect(activePaths.some(p => p === 'rooms/411111' || p.startsWith('rooms/411111/'))).toBe(false);
+    test('a lost grant invalidates old speech immediately, even if the room approves again before rendering', async () => {
+        const view = render();
+        const socket = await enter(view);
+        const before = view.current.broadcastMessage;
+        const state = { type: 'state', hand: 'idle', restricted: true, peers: [], pending: [] };
+        socket.receive(state);
+        before('revoked', 'en');
+        socket.receive({ ...state, hand: 'approved' });
+        before('old grant', 'en');
+        view.flush();
+        before('late', 'en');
+        view.current.broadcastMessage('new', 'en');
+        expect(socket.sent.filter(x => x.type === 'text').map(x => x.text)).toEqual(['new']);
+        view.unmount();
+    });
 
-        // A write into the OLD room must reach nobody.
-        firestore.write('rooms/411111/messages/m1', {
-            text: 'stale',
-            langCode: 'ko',
-            timestamp: firestore.timestampNow(),
-        });
-        expect(onMessageReceived).not.toHaveBeenCalled();
-        expect(h.current.roomId).toBe('422222');
+    test('a reconnect cannot release unsent speech before state, after revocation or on a new server', async () => {
+        const view = render();
+        const first = await enter(view);
+        const say = view.current.broadcastMessage;
+        first.close();
+        say('in backoff', 'en');
+        const second = await open(500);
+        second.receive({ type: 'joined', roomId: '123456', host: false, epoch: 'one', ticket: 'opaque', seq: 0 });
+        say('before state', 'en');
+        expect(second.sent.map(x => x.type)).toEqual(['resume']);
+        const state = { type: 'state', hand: 'idle', restricted: true, pending: [], peers: [] };
+        second.receive(state);
+        second.receive({ ...state, hand: 'approved' });
+        view.flush();
+        expect(second.sent.map(x => x.type)).toEqual(['resume']);
+        second.close();
+        view.current.broadcastMessage('old server', 'en');
+        const third = await open(500);
+        third.joined(false, 0, 'other');
+        expect(third.sent.map(x => x.type)).toEqual(['resume']);
+        view.unmount();
+    });
 
-        // A write into the CURRENT room fires exactly one listener callback.
-        const messageListener = firestore.activeListeners().find(l => l.path === 'rooms/422222/messages');
-        expect(messageListener).toBeDefined();
-        const invocationsBefore = messageListener!.invocations;
-        await sleep(10);
-        firestore.write('rooms/422222/messages/m2', {
-            text: 'fresh',
-            langCode: 'ko',
-            timestamp: firestore.timestampNow(),
-        });
-        expect(messageListener!.invocations).toBe(invocationsBefore + 1);
-        expect(onMessageReceived).toHaveBeenCalledTimes(1);
-        expect(onMessageReceived).toHaveBeenCalledWith('fresh', 'ko');
+    test('a callback captured while blocked cannot speak on the next approval', async () => {
+        const view = render();
+        const socket = await enter(view);
+        const state = { type: 'state', hand: 'idle', restricted: true, pending: [], peers: [] };
+        socket.receive(state);
+        view.flush();
+        expect(view.current.canStartMic()).toBe(false);
+        const blocked = view.current.broadcastMessage;
+        socket.receive({ ...state, hand: 'approved' });
+        view.flush();
+        expect(view.current.canStartMic()).toBe(true);
+        blocked('blocked', 'en');
+        view.current.broadcastMessage('new', 'en');
+        expect(socket.sent.filter(x => x.type === 'text').map(x => x.text)).toEqual(['new']);
+        view.unmount();
+    });
+
+    test('the reconnect queue uses the same Unicode limit as the server', async () => {
+        const view = render();
+        const first = await enter(view);
+        const message = '🙂'.repeat(2000);
+        first.close();
+        expect(view.current.canStartMic()).toBe(false);
+        view.current.broadcastMessage(message, 'en');
+        const second = await open(500);
+        second.joined();
+        expect(second.sent.filter(x => x.type === 'text').map(x => x.text)).toEqual([message]);
+        view.unmount();
+    });
+
+    test('switching accounts and back does not restore old room or idle callbacks', async () => {
+        let account = user;
+        const view = reactRuntime.createRenderer(() => useLiveSharing({ user: account, onMessageReceived: received }));
+        view.render();
+        const idle = view.current.isCurrentVisit;
+        await enter(view);
+        const first = view.current;
+        account = { uid: 'ddddccccbbbb' };
+        view.render();
+        expect(first.isCurrentVisit()).toBe(false);
+        const other = view.current.isCurrentVisit;
+        expect(other()).toBe(true);
+        account = user;
+        view.render();
+        expect(other()).toBe(false);
+        expect(idle()).toBe(false);
+        const next = await enter(view);
+        first.broadcastMessage('1', 'en');
+        expect(next.sent.map(p => p.type)).toEqual(['join']);
+        const current = view.current.isCurrentVisit;
+        view.unmount();
+        expect(current()).toBe(false);
     });
 });
 
-describe('#33 room code collision', () => {
-    test('existing room is never overwritten; the next candidate is used', async () => {
-        firestore.seed('rooms/111111', {
-            id: '111111',
-            hostUid: 'other-host',
-            status: 'active',
-            createdAt: 'original',
-        });
+describe('#161 explicit room exit', () => {
+    test('a host cannot leave during backoff or before resume admission; retry still ends the room', async () => {
+        const view = render();
+        const first = await enter(view, true);
+        const { isCurrentVisit } = view.current;
+        await view.current.startWebRTC();
+        first.close();
+        view.flush();
+        await expect(view.current.leaveRoom()).rejects.toBeInstanceOf(Error);
+        view.flush();
+        expect(view.current).toMatchObject({ roomStatus: 'hosting', connection: 'reconnecting', isVideoOn: true });
+        expect(stop).not.toHaveBeenCalled();
+        expect(isCurrentVisit()).toBe(true);
 
-        const candidates = ['111111', '222222'];
-        const roomId = await createRoomWithUniqueCode(
-            firestore.db as any,
-            code => ({ id: code, hostUid: 'me', status: 'active' }),
-            { generateCode: () => candidates.shift()! }
-        );
-
-        expect(roomId).toBe('222222');
-        expect(firestore.read('rooms/111111')).toEqual({
-            id: '111111',
-            hostUid: 'other-host',
-            status: 'active',
-            createdAt: 'original',
-        });
-        expect(firestore.read('rooms/222222')).toEqual({ id: '222222', hostUid: 'me', status: 'active' });
-        expect(firestore.stats.transactions).toBe(2);
+        const resumed = await open(500);
+        await expect(view.current.leaveRoom()).rejects.toBeInstanceOf(Error);
+        expect(resumed.sent.map(p => p.type)).toEqual(['resume']);
+        resumed.joined(true);
+        view.flush();
+        expect(view.current.connection).toBe('connected');
+        await view.current.leaveRoom();
+        view.flush();
+        expect(resumed.sent.map(p => p.type)).toEqual(['resume', 'video', 'end']);
+        expect(isCurrentVisit()).toBe(false);
+        expect(stop).toHaveBeenCalledOnce();
+        expect(view.current.roomStatus).toBe('idle');
+        expect(vi.getTimerCount()).toBe(0);
+        view.unmount();
     });
 
-    test('hook createRoom skips a colliding active room', async () => {
-        firestore.seed('rooms/550000', { id: '550000', hostUid: 'other-host', status: 'active' });
-        // Math.random 0.5 → floor(100000 + 0.5 * 900000) = 550000 (collision first)
-        const randomSpy = vi.spyOn(Math, 'random')
-            .mockReturnValueOnce(0.5)
-            .mockReturnValue(0.123456789);
-
-        const h = renderLiveSharing({ uid: 'host-7' });
-        let created: string | null = null;
-        await h.act(async () => {
-            created = await h.current.createRoom();
-        });
-        randomSpy.mockRestore();
-
-        expect(created).not.toBe('550000');
-        expect(created).toMatch(/^\d{6}$/);
-        expect(firestore.read('rooms/550000')).toEqual({
-            id: '550000',
-            hostUid: 'other-host',
-            status: 'active',
-        });
-        expect(firestore.read(`rooms/${created}`)?.hostUid).toBe('host-7');
-        expect(h.current.roomStatus).toBe('hosting');
-        expect(h.current.roomId).toBe(created);
-        expect(firestore.stats.transactions).toBe(2);
+    test('an exception sending end does not discard the host or block the next attempt', async () => {
+        const view = render();
+        const socket = await enter(view, true);
+        const { isCurrentVisit } = view.current;
+        vi.spyOn(socket, 'send').mockImplementationOnce(() => { throw new Error(); });
+        await expect(view.current.leaveRoom()).rejects.toBeInstanceOf(Error);
+        expect(isCurrentVisit()).toBe(true);
+        await view.current.leaveRoom();
+        expect(socket.sent.map(p => p.type)).toEqual(['create', 'end']);
+        expect(socket.readyState).toBe(3);
+        view.unmount();
     });
 
-    test('bounded retry: clear error at MAX attempts, never an infinite loop', async () => {
-        firestore.seed('rooms/999999', { id: '999999', hostUid: 'other-host', status: 'active' });
-
-        await expect(
-            createRoomWithUniqueCode(
-                firestore.db as any,
-                code => ({ id: code, hostUid: 'me', status: 'active' }),
-                { generateCode: () => '999999' }
-            )
-        ).rejects.toThrow(`최대 ${MAX_ROOM_CODE_ATTEMPTS}회 시도`);
-
-        expect(firestore.stats.transactions).toBe(MAX_ROOM_CODE_ATTEMPTS);
-        expect(firestore.read('rooms/999999')).toEqual({
-            id: '999999',
-            hostUid: 'other-host',
-            status: 'active',
-        });
-    });
-
-    test('hook createRoom surfaces the bounded failure to the caller', async () => {
-        firestore.seed('rooms/550000', { id: '550000', hostUid: 'other-host', status: 'active' });
-        const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5); // always 550000 → always collides
-
-        const h = renderLiveSharing({ uid: 'host-8' });
-        await expect(
-            h.act(async () => {
-                await h.current.createRoom();
-            })
-        ).rejects.toThrow(/방 코드/);
-        randomSpy.mockRestore();
-
-        expect(firestore.stats.transactions).toBe(MAX_ROOM_CODE_ATTEMPTS);
-        expect(firestore.read('rooms/550000')?.hostUid).toBe('other-host');
-        expect(h.current.roomStatus).toBe('idle');
-        expect(h.current.roomId).toBeNull();
-        expect(firestore.activeListeners()).toHaveLength(0);
+    test('a participant can still exit while reconnecting and cancel the retry', async () => {
+        const view = render();
+        const first = await enter(view);
+        first.close();
+        await view.current.leaveRoom();
+        view.flush();
+        expect(view.current.roomStatus).toBe('idle');
+        expect(vi.getTimerCount()).toBe(0);
+        view.unmount();
     });
 });
 
+describe('#161 pending entry', () => {
+    test('cancel or logout cannot abandon a sent create before admission', async () => {
+        const view = render();
+        const pending = view.current.createRoom();
+        const socket = await open();
+        expect(socket.sent.map(p => p.type)).toEqual(['create']);
+        view.current.cancelEntry();
+        const leaving = view.current.leaveRoom();
+        socket.joined(true);
+        const [created, left] = await Promise.allSettled([pending, leaving]);
+        expect(created.status).toBe('fulfilled');
+        expect(left.status).toBe('rejected');
+        view.flush();
+        expect(view.current.roomStatus).toBe('hosting');
+        await view.current.leaveRoom();
+        expect(socket.sent.map(p => p.type)).toEqual(['create', 'end']);
+        view.unmount();
+    });
 
+    test('resume on another server without state releases the socket at the deadline', async () => {
+        const view = render();
+        const first = await enter(view);
+        first.close();
+        const second = await open(500);
+        second.receive({ type: 'joined', roomId: '123456', host: false, epoch: 'new', ticket: 'opaque', seq: 0 });
+        await vi.advanceTimersByTimeAsync(15_000);
+        view.flush();
+        expect(second.readyState).toBe(3);
+        expect(view.current.connection).toBe('reconnecting');
+        expect(view.current.canStartMic()).toBe(false);
+        view.unmount();
+        expect(vi.getTimerCount()).toBe(0);
+    });
 
+    test('a missing create reply still releases the request at the admission deadline', async () => {
+        const view = render();
+        const pending = view.current.createRoom();
+        const socket = await open();
+        const failed = expect(pending).rejects.toMatchObject({ name: 'UnavailableError' });
+        await vi.advanceTimersByTimeAsync(15_000);
+        await failed;
+        expect(socket.readyState).toBe(3);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(entered).not.toHaveBeenCalled();
+        await enter(view, true);
+        view.unmount();
+    });
 
+    test('a pending join remains cancellable without changing the idle visit', async () => {
+        const view = render();
+        const idle = view.current.isCurrentVisit;
+        const pending = view.current.joinRoom('123456');
+        const socket = await open();
+        view.current.cancelEntry();
+        await expect(pending).rejects.toBeInstanceOf(Error);
+        socket.joined();
+        view.flush();
+        expect(entered).not.toHaveBeenCalled();
+        expect(socket.readyState).toBe(3);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(view.current.isCurrentVisit).toBe(idle);
+        expect(idle()).toBe(true);
+        view.unmount();
+    });
+});
 
+test('reconnect refreshes once, backs off, skips duplicates, resets cursor only on a new epoch', async () => {
+    const view = render();
+    const first = await enter(view);
+    first.text(5);
+    first.close();
+    view.flush();
+    expect(view.current.connection).toBe('reconnecting');
+    const second = await open(500);
+    expect(second.sent).toEqual([{ type: 'resume', ticket: 'opaque', roomId: '123456', after: 5, delivery: 2 }]);
+    second.receive({ type: 'error', code: 'not_found' });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(Socket.list).toHaveLength(2);
+    const third = await open(1);
+    third.joined(false, 5);
+    third.text(5);
+    third.text(6);
+    third.close();
+    const fourth = await open(500);
+    fourth.joined(false, 0, 'two');
+    fourth.text(1);
+    fourth.receive({ type: 'ended' });
+    view.flush();
+    expect(view.current.connection).toBe('ended');
+    expect(received.mock.calls).toEqual([['5', 'en'], ['6', 'en'], ['1', 'en']]);
+    expect(entered).toHaveBeenCalledOnce();
+    expect(refresh.mock.calls).toHaveLength(4);
+    expect(vi.getTimerCount()).toBe(0);
+});
 
-
-
+test.each([['not_found', 'InvalidRoomError'], ['full', 'RoomFullError'], ['unavailable', 'UnavailableError'],
+    ['already_hosting', 'AlreadyHostingError'], ['limited', 'RoomLimitedError'], ['forbidden', 'ForbiddenError']])(
+    'room admission failure %s is surfaced and never loops', async (code, name) => {
+        const view = render();
+        const pending = code === 'not_found' ? view.current.joinRoom('123456') : view.current.createRoom();
+        const socket = await open();
+        socket.receive({ type: 'error', code });
+        await expect(pending).rejects.toMatchObject({ name });
+        expect(entered).not.toHaveBeenCalled();
+        expect(socket.readyState).toBe(3);
+        expect(vi.getTimerCount()).toBe(0);
+    });
