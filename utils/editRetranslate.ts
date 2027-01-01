@@ -32,9 +32,11 @@ export function decideAfterEdit(input: EditDecisionInput): EditDecision {
  */
 export class RetranslateGate {
     private readonly versions = new Map<string, number>();
+    private last = 0;
 
     begin(id: string): number {
-        const next = (this.versions.get(id) ?? 0) + 1;
+        // Never reuse a number: an old answer may arrive after a newer one finished.
+        const next = this.last += 1;
         this.versions.set(id, next);
         return next;
     }
@@ -47,7 +49,8 @@ export class RetranslateGate {
         if (this.isCurrent(id, version)) this.versions.delete(id);
     }
 
-    forget(id: string): void {
-        this.versions.delete(id);
+    /** Drops the request on its way, if any. Returns whether there was one. */
+    cancel(id: string): boolean {
+        return this.versions.delete(id);
     }
 }

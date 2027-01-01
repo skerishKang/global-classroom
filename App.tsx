@@ -1290,18 +1290,25 @@ setHistory((prev) => [...prev, newItem]);
 
   const retranslateRow = useCallback(async (id: string, text: string) => {
     if (!text.trim()) return;
-    const blocked = !user ? 'login' : gateBlockedReason();
+    const blocked = gateBlockedReason();
     if (blocked) {
       // No permission: ask nothing, keep the old translation and show the existing notice.
       showBlockedNotice(blocked);
       return;
     }
     const version = retranslateGate.current.begin(id);
-    setHistory(prev => prev.map(item => item.id === id ? { ...item, isTranslating: true } : item));
+    // The answer belongs to the conversation it was asked in, even after moving to another one.
+    const sessionId = currentSessionIdRef.current;
+    const updateRow = (change: (item: ConversationItem) => ConversationItem) => {
+      const apply = (items: ConversationItem[]) => items.map(item => item.id === id ? change(item) : item);
+      if (sessionId === currentSessionIdRef.current) setHistory(apply);
+      else setSessions(prev => prev.map(session => session.id === sessionId ? { ...session, items: apply(session.items || []) } : session));
+    };
+    updateRow(item => ({ ...item, isTranslating: true }));
     try {
       const result = await translateSentence(text, langInput, langOutput);
       if (!retranslateGate.current.isCurrent(id, version)) return;
-      setHistory(prev => prev.map(item => item.id === id && item.original === text ? {
+      updateRow(item => ({
         ...item,
         translated: result.text,
         activeTarget: result.targetCode,
@@ -1309,18 +1316,18 @@ setHistory((prev) => [...prev, newItem]);
         translationStale: false,
         translationKind: 'live',
         translationManual: false,
-      } : item));
+      }));
     } catch (error) {
       if (!retranslateGate.current.isCurrent(id, version)) return;
       const limit = apiUsageLimit(error);
       if (limit === 'login' || limit === 'ownkey' || limit === 'tiercheck') showBlockedNotice(limit);
       else if (limit) enqueueToast(limit === 'trial' ? t.screen.speechTranslationTrialLimit : t.screen.speechUsageLimit, 'warning', 6000);
       // The old translation and the marker stay, so [retranslate] is still offered.
-      setHistory(prev => prev.map(item => item.id === id ? { ...item, isTranslating: false } : item));
+      updateRow(item => ({ ...item, isTranslating: false }));
     } finally {
       retranslateGate.current.finish(id, version);
     }
-  }, [enqueueToast, gateBlockedReason, langInput, langOutput, setHistory, showBlockedNotice, t, translateSentence, user]);
+  }, [enqueueToast, gateBlockedReason, langInput, langOutput, setHistory, setSessions, showBlockedNotice, t, translateSentence]);
 
   const handleClassroomRetranslate = useCallback((item: ConversationItem) => {
     void retranslateRow(item.id, item.original);
@@ -1328,7 +1335,8 @@ setHistory((prev) => [...prev, newItem]);
 
   const handleSaveEditAction = useCallback((id: string) => {
     const before = history.find(item => item.id === id);
-    const decision = before
+    // Interview rows keep their own save and retranslation rules.
+    const decision = before && !interviewMode
       ? decideAfterEdit({
         originalBefore: before.original,
         translatedBefore: before.translated,
@@ -1337,13 +1345,18 @@ setHistory((prev) => [...prev, newItem]);
         translationManual: before.translationManual,
       })
       : 'none';
-    handleSaveEdit(id, editOriginalText, editTranslatedText);
+    // A save that changed the row wins over an answer that is still on its way.
+    const overtaken = !interviewMode && before
+      && (before.original !== editOriginalText || before.translated !== editTranslatedText)
+      && retranslateGate.current.cancel(id);
+    handleSaveEdit(id, editOriginalText, editTranslatedText, !interviewMode);
+    if (overtaken) setHistory(prev => prev.map(item => item.id === id ? { ...item, isTranslating: false } : item));
     setEditingItemId(null);
     setEditingField('both');
     // Nothing changed → no request. A hand-written translation keeps the marker and
     // the [retranslate] button instead of being replaced.
     if (decision === 'auto') void retranslateRow(id, editOriginalText);
-  }, [editOriginalText, editTranslatedText, handleSaveEdit, history, retranslateRow]);
+  }, [editOriginalText, editTranslatedText, handleSaveEdit, history, interviewMode, retranslateRow, setHistory]);
 
   // #154: copy announces success/failure in the app's own toast, and a merge offers
   // an inline "되돌리기" that only ever touches the conversation it happened in.

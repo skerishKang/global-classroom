@@ -226,6 +226,8 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
                                                         aria-label={t.dialogs.historyRename}
                                                         onChange={(event) => setRenameValue(event.target.value)}
                                                         onKeyDown={(event) => {
+                                                            // Enter may only be finishing a Korean or Japanese syllable.
+                                                            if (event.nativeEvent.isComposing) return;
                                                             if (event.key === 'Enter') { event.preventDefault(); commitRename(); }
                                                             if (event.key === 'Escape') { event.preventDefault(); cancelRename(); }
                                                         }}

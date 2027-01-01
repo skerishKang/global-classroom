@@ -82,7 +82,8 @@ const LiveSharingModal = ({
     onStopVideo,
     prefillJoinId
 }: LiveSharingModalProps) => {
-    const [joinId, setJoinId] = useState('');
+    // null until the field is touched, so the prefilled number can also be erased.
+    const [joinId, setJoinId] = useState<string | null>(null);
     const [pendingEntry, setPendingEntry] = useState<'create' | 'join' | null>(null);
     const [notice, setNotice] = useState<{ scope: string; key: ScreenKey | 'login' } | null>(null);
     const [isCameraFront, setIsCameraFront] = useState(true);
@@ -93,7 +94,7 @@ const LiveSharingModal = ({
     const inRoom = connection === 'connected' && roomStatus !== 'idle';
     const remoteCount = isVideoOn ? Object.keys(remoteStreams).length : 0;
     // #194: after signing in, the room number typed before is shown once.
-    const effectiveJoinId = joinId || prefillJoinId || '';
+    const effectiveJoinId = joinId ?? prefillJoinId ?? '';
     const isBusy = pendingEntry !== null;
     const creating = pendingEntry === 'create';
     // Do not carry a room's errors or login prompt over to the next room.
@@ -141,7 +142,7 @@ const LiveSharingModal = ({
                 await onCreate();
             } else {
                 await onJoin(effectiveJoinId);
-                setJoinId('');
+                setJoinId(null);
                 close();
             }
         } finally {

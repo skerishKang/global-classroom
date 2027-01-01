@@ -315,11 +315,15 @@ export function useConversationHistory({ onSaveFailure, isSpeaking }: UseConvers
         setSessions(prev => renameSessionTitle(prev, id, value));
     }, []);
 
-    const handleSaveEdit = useCallback((id: string, original: string, translated: string) => {
+    const handleSaveEdit = useCallback((id: string, original: string, translated: string, offerRetranslate = false) => {
         setHistory(prev => prev.map(item => {
             if (item.id !== id) return item;
             const sourceChanged = original !== item.original;
             const translationChanged = translated !== item.translated;
+            // Classroom keeps the marker when both sides changed, so [retranslate] stays on offer.
+            const staleAfter = (stale?: boolean) => translationChanged
+                ? offerRetranslate && sourceChanged
+                : (sourceChanged ? true : stale);
             // Keep the displayed variant of a multi-target row in sync with the
             // active translation the user just edited.
             const variantTarget = item.activeTarget;
@@ -333,7 +337,7 @@ export function useConversationHistory({ onSaveFailure, isSpeaking }: UseConvers
                         ...activeVariant,
                         text: translated,
                         kind: translationChanged ? 'manual' : activeVariant.kind,
-                        stale: sourceChanged ? true : (translationChanged ? false : activeVariant.stale),
+                        stale: staleAfter(activeVariant.stale),
                         updatedAt: Date.now(),
                     },
                 }
@@ -343,7 +347,7 @@ export function useConversationHistory({ onSaveFailure, isSpeaking }: UseConvers
                 original,
                 translated,
                 translations,
-                translationStale: sourceChanged ? true : (translationChanged ? false : item.translationStale),
+                translationStale: staleAfter(item.translationStale),
                 translationKind: translationChanged ? 'manual' : item.translationKind,
                 // A hand-written translation is never replaced automatically (#194).
                 translationManual: translationChanged ? true : item.translationManual,

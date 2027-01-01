@@ -173,3 +173,67 @@ test('로그인하지 않은 손님에게는 손들기 대신 로그인 안내�
     // 한 번 쓰고 나면 지워진다.
     expect(await page.evaluate(() => sessionStorage.getItem('gc_live_pending_room'))).toBeNull();
 });
+
+/** Holds every translation after the first until the test lets it go. */
+async function holdTranslations(page: Page) {
+    const held: Array<(text: string) => Promise<void>> = [];
+    let first = true;
+    await page.route('**/api/translate', async route => {
+        if (first) { first = false; return route.fulfill({ json: { translated: '첫 번역' } }); }
+        await new Promise<void>(resolve => {
+            held.push(async text => { await route.fulfill({ json: { translated: text } }); resolve(); });
+        });
+    });
+    return held;
+}
+
+async function editRow(page: Page, original: string, translated?: string) {
+    await page.getByRole('button', { name: '수정' }).last().click();
+    await page.locator('textarea').first().fill(original);
+    if (translated !== undefined) await page.locator('textarea').nth(1).fill(translated);
+    await page.getByRole('button', { name: '저장' }).click();
+}
+
+test('인터뷰에서는 원문을 고쳐도 저절로 다시 번역하지 않는다', async ({ page }) => {
+    const { translateCalls } = await memberRoutes(page);
+    await page.goto('/?mode=interview');
+    const box = page.getByRole('textbox', { name: '인터뷰 텍스트 입력' });
+    await box.fill('저는 학생입니다.');
+    await box.press('Enter');
+    await expect(page.getByText('번역 1')).toBeVisible();
+    const before = translateCalls.length;
+    await page.getByTitle('원문 수정').first().click();
+    await page.getByRole('textbox', { name: '원문 수정' }).fill('저는 대학생입니다.');
+    await page.getByRole('button', { name: '저장' }).click();
+    await expect(page.getByText('원문이 수정됨 · 다시 번역 권장')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(translateCalls.length).toBe(before);
+});
+
+test('다시 번역하는 동안 새 대화로 옮겨도 번역은 원래 대화에 남는다', async ({ page }) => {
+    await memberRoutes(page);
+    const held = await holdTranslations(page);
+    await page.goto('/classroom');
+    await typeLine(page, '처음 문장');
+    await expect(page.getByTestId('card-translated-text').last()).toHaveText('첫 번역');
+    await editRow(page, '고친 문장');
+    await expect.poll(() => held.length).toBe(1);
+    await page.getByTestId('new-conversation').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: '새 대화', exact: true }).click();
+    await held[0]('새 번역');
+    await expect.poll(() => page.evaluate(() => {
+        const rows = JSON.parse(localStorage.getItem('global_classroom_sessions') || '[]')
+            .flatMap((session: any) => session.items || []);
+        return rows.map((row: any) => [row.original, row.translated, row.isTranslating]);
+    })).toEqual([['고친 문장', '새 번역', false]]);
+});
+
+test('미리 채운 방 번호는 모두 지울 수 있다', async ({ page }) => {
+    await memberRoutes(page);
+    await page.addInitScript(() => sessionStorage.setItem('gc_live_pending_room', '123456'));
+    await page.goto('/classroom');
+    await page.getByTestId('tools').getByRole('button').last().click();
+    await expect(page.locator('#room-id-input')).toHaveValue('123456');
+    await page.locator('#room-id-input').fill('');
+    await expect(page.locator('#room-id-input')).toHaveValue('');
+});
