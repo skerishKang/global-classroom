@@ -191,7 +191,11 @@ const installLocalStorage = () => {
     });
 };
 
-const makeSession = (id: string, createdAt: number, items: any[] = []): ConversationSession => ({
+// #194: a conversation with no text and no user-chosen name is now dropped, so
+// these retention fixtures carry one line and stay ordinary conversations.
+const makeSession = (id: string, createdAt: number, items: any[] = [
+    { id: `${id}-item`, original: `문장 ${id}`, translated: '', isTranslating: false, timestamp: createdAt },
+]): ConversationSession => ({
     id,
     createdAt,
     updatedAt: createdAt,
@@ -326,7 +330,8 @@ describe('#39 useConversationHistory retention + save surface', () => {
         expect(onSaveFailure).toHaveBeenCalledTimes(1);
 
         // The app state still works; only persistence failed.
-        expect(h.current.sessions).toHaveLength(3);
+        // #194: blank conversations are no longer stacked, so the new one replaces the first.
+        expect(h.current.sessions).toHaveLength(1);
     });
 
     test('unknown failures are surfaced with their reason', () => {
@@ -350,7 +355,8 @@ describe('#39 useConversationHistory retention + save surface', () => {
         });
 
         expect(onSaveFailure).toHaveBeenCalledTimes(1);
-        expect(JSON.parse(store.get(SESSIONS_KEY) as string)).toHaveLength(2);
+        // #194: the blank conversation it left is not kept, so one session remains.
+        expect(JSON.parse(store.get(SESSIONS_KEY) as string)).toHaveLength(1);
     });
 });
 

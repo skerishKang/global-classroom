@@ -38,6 +38,8 @@ interface ConversationListProps {
     startEditing: (item: ConversationItem, field?: 'original' | 'translated' | 'both') => void;
     uiLangCode: string;
     onRetranslate?: (item: ConversationItem) => void;
+    /** #194: reopen the chalkboard result a picture row came from. */
+    onOpenVision?: (notificationId: string) => void;
     onSubmitText?: (text: string) => void;
     onSelectTranslationTarget?: (itemId: string, target: string) => void;
     /** General-mode master auto-scroll switch (#126). Ignored in interview mode. */
@@ -84,6 +86,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
     startEditing,
     uiLangCode,
     onRetranslate,
+    onOpenVision,
     onSubmitText,
     onSelectTranslationTarget,
     autoScrollEnabled = false,
@@ -609,6 +612,23 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                         </div>
                                     ) : (
                                         <>
+                                            {item.sourceKind === 'image' && (
+                                                <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                                                    <span data-testid="card-board-badge" className="inline-block w-fit rounded-full bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800">
+                                                        {t.screen.cardVisionBoard}
+                                                    </span>
+                                                    {item.visionNotificationId && onOpenVision && (
+                                                        <button
+                                                            type="button"
+                                                            data-testid="card-vision-open"
+                                                            onClick={(event) => { event.stopPropagation(); onOpenVision(item.visionNotificationId as string); }}
+                                                            className="min-h-11 min-w-11 rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs font-black text-emerald-800 transition hover:bg-emerald-50 active:scale-95 sm:min-h-9"
+                                                        >
+                                                            {t.screen.cardVisionOpen}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
                                             {showOriginal && (
                                                 <div data-testid="card-original" dir="auto" className="wrap-anywhere rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed text-gray-800 shadow-sm md:px-4 md:py-2.5 md:text-base">
                                                     {item.original}
@@ -627,9 +647,21 @@ const ConversationList: React.FC<ConversationListProps> = ({
                                                 ) : (
                                                     <>
                                                         {item.translationStale && (
-                                                            <span className="mb-1.5 inline-block w-fit rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
-                                                                {t.screen.cardSourceEdited}
-                                                            </span>
+                                                            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                                                                <span className="inline-block w-fit rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
+                                                                    {t.screen.cardSourceEdited}
+                                                                </span>
+                                                                {onRetranslate && (
+                                                                    <button
+                                                                        type="button"
+                                                                        data-testid="card-retranslate"
+                                                                        onClick={(event) => { event.stopPropagation(); onRetranslate(item); }}
+                                                                        className="min-h-11 min-w-11 rounded-full border border-amber-200 bg-white px-3 py-1 text-xs font-black text-amber-800 transition hover:bg-amber-50 active:scale-95 sm:min-h-9"
+                                                                    >
+                                                                        {t.screen.cardRetranslate}
+                                                                    </button>
+                                                                )}
+                                                            </div>
                                                         )}
                                                         {hasTranslation && (
                                                             <span data-testid="card-translated-text" dir="auto" className="block wrap-anywhere whitespace-pre-wrap font-medium text-indigo-900">

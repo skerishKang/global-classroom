@@ -16,6 +16,8 @@ export type DriveBackupOptions = {
     userApiKey?: string;
     /** Optional Groq key sent together with a Gemini key. */
     userGroqApiKey?: string;
+    /** #194: the name the user gave this conversation, kept in the Drive folder and manifest. */
+    sessionName?: string;
 };
 
 export type DriveBackupResult = {
@@ -344,7 +346,8 @@ export const backupToDrive = async (accessToken: string, history: ConversationIt
     try {
         const now = new Date();
         const today = localDateStamp(now);
-        const sessionName = `Session_${localTimeStamp(now)}`;
+        const chosenName = String(options?.sessionName ?? '').replace(/[\/:*?"<>|]+/g, ' ').trim().slice(0, 60);
+        const sessionName = chosenName || `Session_${localTimeStamp(now)}`;
         let rootFolderName = 'Global Classroom';
         if (options?.notebookLMMode) {
             rootFolderName = 'NotebookLM Sources (Global Classroom)';

@@ -51,6 +51,10 @@ export interface ConversationItem {
   originalRaw?: string;
   translationKind?: 'live' | 'manual';
   translationStale?: boolean;
+  /** The user wrote this translation by hand; automatic work never replaces it. */
+  translationManual?: boolean;
+  /** A chalkboard picture row can reopen its original result window (#194). */
+  visionNotificationId?: string;
   /** Authoritative detected source language (BCP-47), when known. */
   sourceLanguage?: string;
   /** Per-target translations keyed by target language code. */
@@ -96,6 +100,8 @@ export interface ConversationSession {
   updatedAt: number;
   items: ConversationItem[];
   title?: string;
+  /** #194: the user typed this name — automatic titles must not replace it. */
+  titleUserSet?: boolean;
   /** Cached one- or two-sentence AI description of this saved session. */
   summary?: string;
 }

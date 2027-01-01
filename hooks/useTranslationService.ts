@@ -154,6 +154,44 @@ export function useTranslationService({
         return data.translated?.trim() || '';
     }, [postApi, MODEL_TRANSLATE]);
 
+    /**
+     * #194: one translation of one sentence, with no side effect on the row.
+     * Used when an edited original needs a fresh translation; the caller decides
+     * which answer is still current.
+     */
+    const translateSentence = useCallback(async (
+        text: string,
+        fromLang: Language,
+        toLang: Language,
+        glossary: GlossaryEntry[] = [],
+    ): Promise<{ text: string; targetCode: string }> => {
+        let actualFrom = fromLang.name;
+        let actualTo = toLang.name;
+        let actualToCode = toLang.code;
+        if (fromLang.code === 'auto') {
+            try {
+                const detectRes = await postApi<{ code: string }>('detect-language', { text });
+                const detectedCode = detectRes.code;
+                const detectedLang = SUPPORTED_LANGUAGES.find(l => l.code === detectedCode);
+                if (detectedLang) {
+                    actualFrom = detectedLang.name;
+                    if (detectedCode === toLang.code) {
+                        const otherCode = toLang.code === 'ko' ? 'en' : 'ko';
+                        const otherLang = SUPPORTED_LANGUAGES.find(l => l.code === otherCode);
+                        if (otherLang) {
+                            actualTo = otherLang.name;
+                            actualToCode = otherLang.code;
+                        }
+                    }
+                }
+            } catch (de) {
+                console.error('Auto detection failed, falling back to English/target', de);
+            }
+        }
+        const translated = await requestTranslation(text, { ...fromLang, name: actualFrom }, { ...toLang, name: actualTo }, glossary);
+        return { text: translated, targetCode: actualToCode };
+    }, [postApi, requestTranslation]);
+
     const translateText = async (
         text: string,
         id: string,
@@ -492,6 +530,7 @@ export function useTranslationService({
     return {
         postApi,
         translateText,
+        translateSentence,
         translateToTargets,
         generateInterviewAnswer,
         translateAnswerToTarget,

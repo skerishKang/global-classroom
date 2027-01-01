@@ -10,9 +10,11 @@ interface UseVisionProps {
     interviewMode?: boolean;
     sessionId?: string;
     onExtractedText?: (text: string) => void;
+    /** #194: a finished classroom reading becomes one row in the conversation it was taken in. */
+    onVisionRow?: (payload: { sessionId?: string; notificationId: string; result: VisionResult }) => void;
 }
 
-export function useVision({ postApi, langInput, langOutput, MODEL_VISION, interviewMode = false, sessionId, onExtractedText }: UseVisionProps) {
+export function useVision({ postApi, langInput, langOutput, MODEL_VISION, interviewMode = false, sessionId, onExtractedText, onVisionRow }: UseVisionProps) {
     const latestSessionRef = useRef(sessionId);
     latestSessionRef.current = sessionId;
     const [visionNotifications, setVisionNotifications] = useState<VisionNotification[]>([]);
@@ -82,6 +84,8 @@ export function useVision({ postApi, langInput, langOutput, MODEL_VISION, interv
             // but usually it's one call. Let's just go to done after success since the API is 'vision' (transcribe + translate)
             setVisionNotifications(prev => prev.map(n => n.id === id ? { ...n, status: 'done', result, interviewImported: interviewMode } : n));
             enqueueVisionToast(id);
+            // Interview already imports the text on its own; classroom keeps it as a row.
+            if (!interviewMode) onVisionRow?.({ sessionId: sessionAtCapture, notificationId: id, result });
         } catch (error) {
             fail(imageFailureCode(error, failure));
         }

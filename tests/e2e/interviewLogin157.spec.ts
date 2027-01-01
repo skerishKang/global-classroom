@@ -266,7 +266,7 @@ test('공유방 만들기를 누른 뒤에 로그인을 제안하고 직접 누�
     expect(saved).toContain('첫 문장입니다.');
 });
 
-test('비회원도 공유방에 입장하고 나갈 수 있고 손들기와 비디오에는 로그인 안내가 뜬다', async ({ page }) => {
+test('비회원도 공유방에 입장하고 나갈 수 있고 손들기는 로그인 안내로 바뀌며 비디오에는 로그인 안내가 뜬다', async ({ page }) => {
     const starts = await mockSession(page);
     const sent: unknown[] = [];
     await page.routeWebSocket('**/api/live-room', socket => {
@@ -287,7 +287,14 @@ test('비회원도 공유방에 입장하고 나갈 수 있고 손들기와 비�
     await page.getByRole('button', { name: '입장' }).click();
     await expect(page.locator('#room-id-input')).toHaveCount(0);
     const prompt = page.getByTestId('login-required');
-    for (const name of ['손들기', '비디오 켜기']) {
+    // #194: 비회원에게는 손들기 단추 대신 로그인 안내와 [로그인] 단추를 보여 준다.
+    await share.click();
+    await expect(page.getByText('강의 시청 중')).toBeVisible();
+    await expect(page.getByTestId('live-guest-login')).toBeVisible();
+    await expect(page.getByText('로그인하면 손을 들고 말할 수 있어요')).toBeVisible();
+    await expect(page.getByRole('button', { name: /손들기/ })).toHaveCount(0);
+    await page.getByRole('button', { name: '닫기', exact: true }).click();
+    for (const name of ['비디오 켜기']) {
         await share.click();
         await expect(page.getByText('강의 시청 중')).toBeVisible();
         await expect(prompt).toHaveCount(0);

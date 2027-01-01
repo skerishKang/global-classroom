@@ -23,16 +23,27 @@ test('헤더는 현재 모드별 액션을 노출하고 새창 액션은 제거�
   await expect(interviewHeader.getByRole('button', { name: /로그인|Login|Google로 로그인/ })).toBeVisible();
 });
 
-test('새 대화 생성 시 로컬 세션이 증가하고, 대화 기록에서 선택한 세션을 불러온다', async ({ page }) => {
+test('새 대화를 만들고, 대화 기록에서 선택한 세션을 불러온다', async ({ page }) => {
+  // #194: 빈 대화는 더 이상 목록에 쌓이지 않으므로, 내용이 있는 대화 두 개로 시작한다.
+  await page.addInitScript(() => {
+    if (localStorage.getItem('global_classroom_sessions')) return;
+    const now = Date.now();
+    localStorage.setItem('global_classroom_sessions', JSON.stringify([
+      { id: 'seed-earlier', createdAt: now - 2000, updatedAt: now - 2000, title: '첫 대화',
+        items: [{ id: 'seed-1', original: 'First sentence.', translated: '첫 문장입니다.', isTranslating: false, timestamp: now - 2000 }] },
+      { id: 'seed-latest', createdAt: now - 1000, updatedAt: now - 1000, title: '둘째 대화',
+        items: [{ id: 'seed-2', original: 'Second sentence.', translated: '둘째 문장입니다.', isTranslating: false, timestamp: now - 1000 }] },
+    ]));
+  });
   await page.goto('/?mode=interview', { waitUntil: 'domcontentloaded' });
   const header = page.locator('header');
 
   const newChatButton = header.getByRole('button', { name: /새 대화/ }).first();
   await expect(newChatButton).toBeVisible();
   await newChatButton.click();
-
-  const sessions = await page.evaluate(() => JSON.parse(localStorage.getItem('global_classroom_sessions') || '[]'));
-  expect(sessions.length).toBeGreaterThanOrEqual(2);
+  const confirm = page.getByRole('alertdialog');
+  if (await confirm.count()) await confirm.getByRole('button', { name: /새 대화/ }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('global_classroom_sessions') || '[]').length)).toBeGreaterThanOrEqual(3);
 
   await header.getByRole('button', { name: '대화 기록' }).click();
   await expect(page.getByRole('heading', { name: '대화 기록' })).toBeVisible();
@@ -43,9 +54,10 @@ test('새 대화 생성 시 로컬 세션이 증가하고, 대화 기록에서 �
   expect(match).not.toBeNull();
   expect(Number(match![1])).toBeGreaterThanOrEqual(2);
 
-  const targetTitle = String(sessions[0]?.title || '대화');
+  const targetTitle = '첫 대화';
   const historyModal = page.getByRole('heading', { name: '대화 기록' }).locator('..').locator('..');
   await historyModal.getByRole('button').filter({ hasText: targetTitle }).first().click();
+  await expect(historyModal).toContainText(targetTitle);
 
   const loadButton = historyModal.getByRole('button', { name: '불러오기' });
   await expect(loadButton).toBeEnabled();

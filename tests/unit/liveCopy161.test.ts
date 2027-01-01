@@ -232,7 +232,7 @@ describe('공유방 요청 결과', () => {
         expect(participant.html().includes(ko.screen.shareVideoFailed)).toBe(false);
     });
 
-    test.each(['live-create', 'live-raise', 'live-start-video'])('%s: 비회원에게는 로그인만 안내한다', async id => {
+    test.each(['live-create', 'live-start-video'])('%s: 비회원에게는 로그인만 안내한다', async id => {
         const action = vi.fn(async () => {});
         const inRoom = id !== 'live-create';
         const guest = dialog({
@@ -243,5 +243,19 @@ describe('공유방 요청 결과', () => {
         expect(action).not.toHaveBeenCalled();
         expect(guest.props.requestLogin).not.toHaveBeenCalled();
         expect(guest.html().includes(ko.interviewUi.loginRequired)).toBe(true);
+    });
+
+    // #194: a guest no longer gets a hand-raise button that only asks for a sign-in.
+    test('live-raise: 비회원에게는 손들기 단추 대신 로그인 안내와 로그인 단추를 보여 준다', async () => {
+        const action = vi.fn(async () => {});
+        const guest = dialog({
+            signedIn: false, roomStatus: 'joined', connection: 'connected', micRestricted: true, onRaiseHand: action,
+        });
+        expect(guest.html()).not.toContain('data-testid="live-raise"');
+        expect(guest.html()).toContain('data-testid="live-guest-login"');
+        expect(guest.html()).toContain(ko.screen.shareGuestLoginPrompt);
+        await guest.control('live-guest-login').onClick();
+        expect(action).not.toHaveBeenCalled();
+        expect(guest.props.requestLogin).toHaveBeenCalledTimes(1);
     });
 });
