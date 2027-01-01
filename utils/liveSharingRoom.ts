@@ -18,7 +18,7 @@ interface Admission {
     epoch: string;
     seq: number;
 }
-type Event = Admission | RoomState | { type: 'ended' }
+type Event = Admission | RoomState | { type: 'ended' } | { type: 'ping' }
     | { type: 'text'; text: string; seq: number; lang: string }
     | { type: 'ack'; grant: string; serial: number }
     | { type: 'error'; code: ErrorCode; grant?: string; serial?: number }
@@ -122,6 +122,8 @@ export class LiveRoom {
     }
 
     private receive(message: Event) {
+        // #196: the server's keepalive. Answer with a pong and change nothing else.
+        if (message.type === 'ping') return this.answerPing();
         if (message.type === 'ended') return this.fail('not_found');
         if (message.type === 'error') {
             if (this.ready) {
@@ -199,6 +201,18 @@ export class LiveRoom {
                 return this.handlers.state(message, host);
             }
             case 'signal': return this.handlers.signal(message.from, message.data);
+        }
+    }
+
+    /** Never initiated by the browser; it only answers a ping that arrived. */
+    private answerPing() {
+        if (this.stopped) return;
+        const socket = this.socket;
+        if (!socket || socket.readyState !== 1) return;
+        try {
+            socket.send(JSON.stringify({ type: 'pong' }));
+        } catch {
+            // A socket that dies here is handled by the close handler.
         }
     }
 
