@@ -5,6 +5,7 @@ export type Signal =
   | { type: 'ice'; candidate: string; sdpMid: string | null; sdpMLineIndex: number | null };
 
 export type Command =
+  | { type: 'pong' }
   | { type: 'raise' | 'lower' | 'leave' | 'end' }
   | { type: 'create'; delivery?: 2 }
   | { type: 'join'; roomId: string; delivery?: 2 }
@@ -61,6 +62,8 @@ function valid(cmd: unknown): cmd is Command {
   switch (cmd.type) {
     case 'create':
       return admission(cmd);
+    case 'pong':
+      return exact(cmd);
     case 'raise': case 'lower': case 'leave': case 'end':
       return exact(cmd);
     case 'join':

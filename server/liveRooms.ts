@@ -35,7 +35,12 @@ interface Client {
   idleUntil: number;
   resetAt: number;
   frames: number;
+  /** #196: the 50 second text ping of a seated connection. */
+  keepalive?: ReturnType<typeof setInterval>;
 }
+
+/** An ordinary text frame keeps the path in the middle awake; control pings did not. */
+const PING_INTERVAL_MS = 50_000;
 
 interface Delivery {
   visit: string;
@@ -90,7 +95,25 @@ export function createRooms({ secret, now = Date.now, generateCode = () => Strin
   const clients = new Set<Client>();
   let closed = false;
 
+  function stopKeepalive(client: Client) {
+    if (!client.keepalive) return;
+    clearInterval(client.keepalive);
+    client.keepalive = undefined;
+  }
+
+  function startKeepalive(client: Client) {
+    if (client.keepalive) return;
+    const timer = setInterval(() => {
+      // Only a connection that still sits in a room is pinged.
+      if (!clients.has(client) || !client.seat) return stopKeepalive(client);
+      send(client, { type: 'ping' });
+    }, PING_INTERVAL_MS);
+    timer.unref?.();
+    client.keepalive = timer;
+  }
+
   function detach(client: Client, leaving = false) {
+    stopKeepalive(client);
     if (!clients.delete(client) || !client.seat) return;
     const seat = client.seat;
     const { room, id } = seat;
@@ -241,6 +264,7 @@ export function createRooms({ secret, now = Date.now, generateCode = () => Strin
     room.paused.delete(id);
     client.seat = seat;
     room.members.set(id, seat);
+    startKeepalive(client);
     if (subject) accounts.set(subject, room);
     if (host) room.graceUntil = Infinity;
     if (previous) finish(previous.client);
@@ -400,6 +424,8 @@ export function createRooms({ secret, now = Date.now, generateCode = () => Strin
       if (++client.frames > (client.seat?.host ? 1600 : 240)) return drop(client);
       const cmd = parseCommand(raw, binary);
       if (!cmd) return error(client, 'invalid');
+      // The keepalive answer: no rate limit, no room state, no sequence change.
+      if (cmd.type === 'pong') return;
       dispatch(client, cmd);
     });
   }
