@@ -10,10 +10,14 @@ import {
 } from '../utils/localStorage';
 import { HISTORY_RENDER_STEP } from '../constants';
 import { DEFAULT_SESSION_TITLE, sessionPreviewTitle } from '../utils/sessionMetadata';
+import { renameSession as renameSessionTitle, sessionTitleAfterSave } from '../utils/sessionRename';
+import { isBlankSession, pruneBlankSessions } from '../utils/emptySessions';
 
 interface UseConversationHistoryProps {
     // Called when persisting sessions fails so the app can surface it (#39).
     onSaveFailure?: (reason: SaveSessionsFailureReason) => void;
+    /** #194: while the microphone is running an empty conversation is never dropped. */
+    isSpeaking?: () => boolean;
 }
 
 /** #154: what one merge replaced, so the "되돌리기" action can put both cards back. */
@@ -23,7 +27,7 @@ export interface MergeUndo {
     items: [ConversationItem, ConversationItem];
 }
 
-export function useConversationHistory({ onSaveFailure }: UseConversationHistoryProps = {}) {
+export function useConversationHistory({ onSaveFailure, isSpeaking }: UseConversationHistoryProps = {}) {
     const [history, setHistory] = useState<ConversationItem[]>([]);
     const [historyRenderLimit, setHistoryRenderLimit] = useState<number>(HISTORY_RENDER_STEP);
     const [sessions, setSessions] = useState<ConversationSession[]>([]);
@@ -116,9 +120,8 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
             const idx = prev.findIndex((s) => s.id === currentSessionId);
             if (idx >= 0) {
                 const prevSession = prev[idx];
-                const nextTitle = !prevSession.title || prevSession.title === DEFAULT_SESSION_TITLE
-                    ? (titleCandidate || DEFAULT_SESSION_TITLE)
-                    : prevSession.title;
+                // A name the user typed is kept; a preview only fills an unnamed one.
+                const nextTitle = sessionTitleAfterSave(prevSession, titleCandidate, DEFAULT_SESSION_TITLE);
                 const nextSession: ConversationSession = {
                     ...prevSession,
                     updatedAt: now,
@@ -188,6 +191,13 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
             setSessions(prev => pruneSessionsForRetention(prev, currentSessionId));
             return;
         }
+        // #194: blank conversations are not kept around; the open one and a
+        // running microphone are the only exceptions.
+        const trimmed = pruneBlankSessions(sessions, currentSessionId, isSpeaking?.() ?? false);
+        if (trimmed !== sessions) {
+            setSessions(prev => pruneBlankSessions(prev, currentSessionIdRef.current, isSpeaking?.() ?? false));
+            return;
+        }
 
         // Synchronous JSON.stringify + localStorage writes can delay main-thread
         // UI and Live audio delivery as a session grows. Coalesce fast updates.
@@ -219,7 +229,8 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
             items: [],
             title: DEFAULT_SESSION_TITLE,
         };
-        setSessions(prev => [newSession, ...prev]);
+        // Leaving a blank conversation takes it off the list (#194).
+        setSessions(prev => [newSession, ...prev.filter(session => !isBlankSession(session))]);
         hydrateSession(newSession);
         setHistoryRenderLimit(HISTORY_RENDER_STEP);
     }, [hydrateSession]);
@@ -293,9 +304,16 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
     }, []);
 
     const loadSession = useCallback((session: ConversationSession) => {
+        // #194: any other blank conversation is dropped when moving away from it.
+        setSessions(prev => prev.filter(item => item.id === session.id || !isBlankSession(item)));
         hydrateSession(session);
         setHistoryRenderLimit(HISTORY_RENDER_STEP);
     }, [hydrateSession]);
+
+    /** #194: a name the user typed is kept as is and does not reorder the list. */
+    const renameConversation = useCallback((id: string, value: string) => {
+        setSessions(prev => renameSessionTitle(prev, id, value));
+    }, []);
 
     const handleSaveEdit = useCallback((id: string, original: string, translated: string) => {
         setHistory(prev => prev.map(item => {
@@ -315,7 +333,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
                         ...activeVariant,
                         text: translated,
                         kind: translationChanged ? 'manual' : activeVariant.kind,
-                        stale: translationChanged ? false : (sourceChanged ? true : activeVariant.stale),
+                        stale: sourceChanged ? true : (translationChanged ? false : activeVariant.stale),
                         updatedAt: Date.now(),
                     },
                 }
@@ -325,8 +343,10 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
                 original,
                 translated,
                 translations,
-                translationStale: translationChanged ? false : (sourceChanged ? true : item.translationStale),
+                translationStale: sourceChanged ? true : (translationChanged ? false : item.translationStale),
                 translationKind: translationChanged ? 'manual' : item.translationKind,
+                // A hand-written translation is never replaced automatically (#194).
+                translationManual: translationChanged ? true : item.translationManual,
                 updatedAt: Date.now(),
             };
         }));
@@ -389,6 +409,7 @@ export function useConversationHistory({ onSaveFailure }: UseConversationHistory
         handleSaveEdit,
         handleClearSessions,
         loadSession,
-        deleteSession
+        deleteSession,
+        renameConversation
     };
 }

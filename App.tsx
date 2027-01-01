@@ -46,6 +46,11 @@ import SummaryModal, { type SummaryModalStatus } from './components/SummaryModal
 import { apiUsageLimit } from './utils/speechIssue';
 import { hasAnyApiKey } from './utils/apiKey';
 import { summaryConversationKey } from './utils/summaryFormat';
+import { appendVisionRowToSession, buildVisionRow } from './utils/visionRow';
+import { decideAfterEdit, RetranslateGate } from './utils/editRetranslate';
+import { cleanSessionTitle } from './utils/sessionRename';
+import { isBlankSession, visibleSessions } from './utils/emptySessions';
+import { takePendingRoom } from './utils/pendingRoom';
 import { useSessionMetadata } from './hooks/useSessionMetadata';
 import AppHeader from './components/AppHeader';
 import TranscribePage from './components/TranscribePage';
@@ -161,6 +166,8 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
 
   const { toasts, enqueueToast, dismissToast } = useToast();
 
+  // #194: an empty conversation is kept while the microphone is live.
+  const speakingRef = useRef(false);
   const {
     history,
     setHistory,
@@ -181,6 +188,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     handleClearSessions,
     loadSession,
     deleteSession,
+    renameConversation,
     handleNewConversation
   } = useConversationHistory({
     // Surface local-history write failures as an error toast (#39).
@@ -190,7 +198,12 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
       const message = reason === 'quota' ? t.screen.storageFull : t.screen.storageFailed;
       enqueueToast(message, 'error');
     },
+    isSpeaking: () => speakingRef.current,
   });
+
+  // #194: the conversation that is open right now (for rows that arrive late).
+  const currentSessionIdRef = useRef(currentSessionId);
+  currentSessionIdRef.current = currentSessionId;
 
   // --- UI Settings ---
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
@@ -322,6 +335,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   const {
     postApi,
     translateText,
+    translateSentence,
     translateToTargets,
     generateInterviewAnswer,
     translateAnswerToTarget
@@ -643,7 +657,12 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
     uiLangCode,
     t,
     enqueueToast,
-    settings
+    settings,
+    // #194: only a name the user chose rides along; an automatic title does not.
+    sessionTitle: (() => {
+      const current = sessions.find(session => session.id === currentSessionId);
+      return current?.titleUserSet ? current.title : undefined;
+    })(),
   });
 
   // --- Custom Service: Vision & Storage ---
@@ -659,6 +678,17 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   } = useVision({
     postApi, langInput, langOutput, MODEL_VISION, interviewMode, sessionId: currentSessionId,
     onExtractedText: (text) => interviewImageSubmitRef.current?.(text, 'image'),
+    // #194: the reading becomes a row in the conversation it was taken in.
+    onVisionRow: ({ sessionId, notificationId, result }) => {
+      const row = buildVisionRow(result, notificationId);
+      if (!row || !sessionId) return;
+      if (sessionId === currentSessionIdRef.current) {
+        setHistory(prev => [...prev, row]);
+      } else {
+        // A conversation deleted in the meantime is not recreated.
+        setSessions(prev => appendVisionRowToSession(prev, sessionId, row));
+      }
+    },
   });
 
   const {
@@ -692,6 +722,7 @@ function ClassroomApp({ interviewMode }: { interviewMode: boolean }) {
   const [isNotificationMenuOpen, setIsNotificationMenuOpen] = useState(false);
   const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
   const [isLiveModalOpen, setIsLiveModalOpen] = useState(false);
+  const [liveJoinPrefill, setLiveJoinPrefill] = useState('');
   // #151: the summary is cached in memory only, keyed by conversation content,
   // session identity and UI language. The open window stays bound to the key of
   // the conversation it was requested for: history moving on while it is open
@@ -1103,6 +1134,8 @@ setHistory((prev) => [...prev, newItem]);
 
   const effectiveStatus = interviewMode ? interviewConnectionStatus : isMicOn ? ConnectionStatus.CONNECTED : status;
   const effectiveIsMicOn = interviewMode ? interviewLiveStatus === 'live' : isMicOn;
+  // #194: while the microphone is running, a blank conversation is never dropped.
+  speakingRef.current = effectiveIsMicOn || effectiveStatus === ConnectionStatus.CONNECTING;
   const effectiveAnalyser = interviewMode ? null : analyser;
   const effectiveToggleMic = interviewMode ? toggleInterviewMic : isMicOn && !stopping ? lastStop.current : toggleMic;
   const effectiveConnect = interviewMode ? toggleInterviewMic : connectToGemini;
@@ -1252,11 +1285,65 @@ setHistory((prev) => [...prev, newItem]);
     setEditTranslatedText(item.translated);
   }, []);
 
+  // #194: only the newest retranslation of a row may write its translation.
+  const retranslateGate = useRef(new RetranslateGate());
+
+  const retranslateRow = useCallback(async (id: string, text: string) => {
+    if (!text.trim()) return;
+    const blocked = !user ? 'login' : gateBlockedReason();
+    if (blocked) {
+      // No permission: ask nothing, keep the old translation and show the existing notice.
+      showBlockedNotice(blocked);
+      return;
+    }
+    const version = retranslateGate.current.begin(id);
+    setHistory(prev => prev.map(item => item.id === id ? { ...item, isTranslating: true } : item));
+    try {
+      const result = await translateSentence(text, langInput, langOutput);
+      if (!retranslateGate.current.isCurrent(id, version)) return;
+      setHistory(prev => prev.map(item => item.id === id && item.original === text ? {
+        ...item,
+        translated: result.text,
+        activeTarget: result.targetCode,
+        isTranslating: false,
+        translationStale: false,
+        translationKind: 'live',
+        translationManual: false,
+      } : item));
+    } catch (error) {
+      if (!retranslateGate.current.isCurrent(id, version)) return;
+      const limit = apiUsageLimit(error);
+      if (limit === 'login' || limit === 'ownkey' || limit === 'tiercheck') showBlockedNotice(limit);
+      else if (limit) enqueueToast(limit === 'trial' ? t.screen.speechTranslationTrialLimit : t.screen.speechUsageLimit, 'warning', 6000);
+      // The old translation and the marker stay, so [retranslate] is still offered.
+      setHistory(prev => prev.map(item => item.id === id ? { ...item, isTranslating: false } : item));
+    } finally {
+      retranslateGate.current.finish(id, version);
+    }
+  }, [enqueueToast, gateBlockedReason, langInput, langOutput, setHistory, showBlockedNotice, t, translateSentence, user]);
+
+  const handleClassroomRetranslate = useCallback((item: ConversationItem) => {
+    void retranslateRow(item.id, item.original);
+  }, [retranslateRow]);
+
   const handleSaveEditAction = useCallback((id: string) => {
+    const before = history.find(item => item.id === id);
+    const decision = before
+      ? decideAfterEdit({
+        originalBefore: before.original,
+        translatedBefore: before.translated,
+        originalAfter: editOriginalText,
+        translatedAfter: editTranslatedText,
+        translationManual: before.translationManual,
+      })
+      : 'none';
     handleSaveEdit(id, editOriginalText, editTranslatedText);
     setEditingItemId(null);
     setEditingField('both');
-  }, [editOriginalText, editTranslatedText, handleSaveEdit]);
+    // Nothing changed → no request. A hand-written translation keeps the marker and
+    // the [retranslate] button instead of being replaced.
+    if (decision === 'auto') void retranslateRow(id, editOriginalText);
+  }, [editOriginalText, editTranslatedText, handleSaveEdit, history, retranslateRow]);
 
   // #154: copy announces success/failure in the app's own toast, and a merge offers
   // an inline "되돌리기" that only ever touches the conversation it happened in.
@@ -1349,6 +1436,12 @@ setHistory((prev) => [...prev, newItem]);
 
   const handleNewConversationAction = useCallback(() => {
     stopTTS();
+    // #194: a blank conversation is not replaced by another blank one; it keeps being used.
+    const open = sessions.find(session => session.id === currentSessionId);
+    if (history.length === 0 && (!open || isBlankSession(open))) {
+      stopConversationMic();
+      return;
+    }
     if (history.length === 0) {
       stopConversationMic();
       handleNewConversation();
@@ -1356,7 +1449,7 @@ setHistory((prev) => [...prev, newItem]);
     }
 
     setConfirmation('new');
-  }, [history, handleNewConversation, stopConversationMic, stopTTS]);
+  }, [currentSessionId, history, handleNewConversation, sessions, stopConversationMic, stopTTS]);
 
   const acceptConfirmation = () => {
     setConfirmation(null);
@@ -1558,7 +1651,11 @@ setHistory((prev) => [...prev, newItem]);
         setIsSettingsModalOpen={setIsSettingsModalOpen}
         setIsAdminPanelOpen={setIsAdminPanelOpen}
         requestLogin={requestLogin}
-        setIsLiveModalOpen={setIsLiveModalOpen}
+        setIsLiveModalOpen={(open: boolean) => {
+          // #194: a room number kept across sign-in is offered once when the window opens.
+          if (open) setLiveJoinPrefill(takePendingRoom() ?? '');
+          setIsLiveModalOpen(open);
+        }}
         roomStatus={roomStatus}
         selectedVoice={selectedVoice}
         setSelectedVoice={setSelectedVoice}
@@ -1665,7 +1762,8 @@ setHistory((prev) => [...prev, newItem]);
         playTTS={(text: string, id: string) => { void playTTS(text, id, true); }}
         stopTTS={stopTTS}
         uiLangCode={uiLangCode}
-        onRetranslate={interviewMode ? handleInterviewRetranslate : undefined}
+        onRetranslate={interviewMode ? handleInterviewRetranslate : handleClassroomRetranslate}
+        onOpenVision={openVisionNotification}
         onSubmitText={interviewMode ? handleInterviewTextSubmit : undefined}
         onSelectTranslationTarget={interviewMode ? handleInterviewSelectTarget : undefined}
         autoScrollEnabled={!isScrollLocked}
@@ -1763,7 +1861,12 @@ setHistory((prev) => [...prev, newItem]);
         isRestoringDriveSession={isRestoringDriveSession}
         driveRestoreMessage={driveRestoreMessage}
         handleRestoreFromDrive={handleRestoreFromDrive}
-        sessions={sessions}
+        sessions={visibleSessions(sessions)}
+        onRenameSession={(id: string, name: string) => {
+          const title = cleanSessionTitle(name);
+          if (!title) return;
+          renameConversation(id, title);
+        }}
         metadataActiveId={metadataActiveId}
         metadataErrors={metadataErrors}
         metadataDone={metadataDone}
@@ -1842,7 +1945,8 @@ setHistory((prev) => [...prev, newItem]);
         closeLabel={t.summaryClose}
         title={t.header.live}
         isOpen={isLiveModalOpen}
-        onClose={() => { cancelEntry(); setIsLiveModalOpen(false); }}
+        prefillJoinId={liveJoinPrefill}
+        onClose={() => { cancelEntry(); setIsLiveModalOpen(false); setLiveJoinPrefill(''); }}
         connection={connection}
         roomId={roomId}
         roomStatus={roomStatus}

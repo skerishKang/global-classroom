@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { TranslationMap } from '../types';
+import { rememberPendingRoom } from '../utils/pendingRoom';
 
 type LiveSharingModalProps = {
     t: TranslationMap;
@@ -31,6 +32,8 @@ type LiveSharingModalProps = {
     isVideoOn: boolean;
     onStartVideo: () => Promise<void>;
     onStopVideo: () => void | Promise<void>;
+    /** #194: room number to show after coming back from sign-in (used once). */
+    prefillJoinId?: string;
 };
 
 type ScreenKey = keyof TranslationMap['screen'];
@@ -76,7 +79,8 @@ const LiveSharingModal = ({
     remoteStreams,
     isVideoOn,
     onStartVideo,
-    onStopVideo
+    onStopVideo,
+    prefillJoinId
 }: LiveSharingModalProps) => {
     const [joinId, setJoinId] = useState('');
     const [pendingEntry, setPendingEntry] = useState<'create' | 'join' | null>(null);
@@ -88,6 +92,8 @@ const LiveSharingModal = ({
     const reconnecting = connection === 'reconnecting';
     const inRoom = connection === 'connected' && roomStatus !== 'idle';
     const remoteCount = isVideoOn ? Object.keys(remoteStreams).length : 0;
+    // #194: after signing in, the room number typed before is shown once.
+    const effectiveJoinId = joinId || prefillJoinId || '';
     const isBusy = pendingEntry !== null;
     const creating = pendingEntry === 'create';
     // Do not carry a room's errors or login prompt over to the next room.
@@ -125,7 +131,7 @@ const LiveSharingModal = ({
 
     const enter = (mode: 'create' | 'join') => roomAction(async () => {
         if (isBusy) return;
-        if (mode === 'join' && !/^[0-9]{6}$/.test(joinId)) {
+        if (mode === 'join' && !/^[0-9]{6}$/.test(effectiveJoinId)) {
             setNotice({ scope, key: 'shareInvalidRoom' });
             return;
         }
@@ -134,7 +140,7 @@ const LiveSharingModal = ({
             if (mode === 'create') {
                 await onCreate();
             } else {
-                await onJoin(joinId);
+                await onJoin(effectiveJoinId);
                 setJoinId('');
                 close();
             }
@@ -245,10 +251,10 @@ const LiveSharingModal = ({
                                         type="tel"
                                         inputMode="numeric"
                                         disabled={isBusy}
-                                        dir={joinId ? 'ltr' : 'auto'}
+                                        dir={effectiveJoinId ? 'ltr' : 'auto'}
                                         aria-label={t.screen.shareRoomPlaceholder}
                                         placeholder={t.screen.shareRoomPlaceholder}
-                                        value={joinId}
+                                        value={effectiveJoinId}
                                         onChange={(e) => {
                                             setJoinId(e.target.value);
                                             setNotice(null);
@@ -260,7 +266,7 @@ const LiveSharingModal = ({
                                         data-testid="live-join"
                                         onClick={enter('join')}
                                         aria-busy={pendingEntry === 'join'}
-                                        disabled={isBusy || joinId.length !== 6}
+                                        disabled={isBusy || effectiveJoinId.length !== 6}
                                         className="min-h-11 grow bg-emerald-700 text-white font-black px-4 rounded-xl shadow-lg shadow-emerald-200 hover:bg-emerald-800 active:scale-95 transition-all text-sm disabled:opacity-50"
                                     >
                                         {t.screen.shareJoin}
@@ -346,7 +352,22 @@ const LiveSharingModal = ({
                                                 {t.screen.shareMicRestrictedHint}
                                             </p>
 
-                                            {handRaiseStatus === 'idle' || handRaiseStatus === 'denied' ? (
+                                            {!signedIn ? (
+                                                <div className="space-y-2">
+                                                    <p className="text-xs font-bold text-orange-900">{t.screen.shareGuestLoginPrompt}</p>
+                                                    <button
+                                                        type="button"
+                                                        data-testid="live-guest-login"
+                                                        onClick={() => {
+                                                            if (roomId) rememberPendingRoom(roomId);
+                                                            requestLogin();
+                                                        }}
+                                                        className="min-h-11 w-full rounded-xl bg-indigo-700 py-2.5 text-xs font-black text-white hover:bg-indigo-800 active:scale-95 transition-all"
+                                                    >
+                                                        {loginLabel}
+                                                    </button>
+                                                </div>
+                                            ) : handRaiseStatus === 'idle' || handRaiseStatus === 'denied' ? (
                                                 <button
                                                     data-testid="live-raise"
                                                     onClick={memberAction(roomAction(onRaiseHand))}

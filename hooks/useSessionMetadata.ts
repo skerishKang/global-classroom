@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { ConversationSession } from '../types';
 import { makeSessionMetadataInput, needsSessionMetadata, normalizeSessionMetadata } from '../utils/sessionMetadata';
+import { sessionTitleAfterMetadata } from '../utils/sessionRename';
 
 interface Params {
   sessions: ConversationSession[];
@@ -73,7 +74,7 @@ export function useSessionMetadata({
       if (!metadata) throw new Error('Invalid title or summary from model');
       setSessions((previous) => previous.map((session) =>
         session.id === candidate.id && !session.summary
-          ? { ...session, title: metadata.title, summary: metadata.summary }
+          ? { ...session, title: sessionTitleAfterMetadata(session, metadata.title), summary: metadata.summary }
           : session
       ));
     }).catch((error) => {

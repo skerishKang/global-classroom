@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { ConversationSession, TranslationMap } from '../types';
 import { DEFAULT_SESSION_TITLE, sessionPreviewTitle } from '../utils/sessionMetadata';
+import { MAX_SESSION_TITLE_LENGTH } from '../utils/sessionRename';
 
 interface HistoryModalProps {
     isOpen: boolean;
@@ -25,6 +26,8 @@ interface HistoryModalProps {
     handleLoadSessionFromLocal: () => void;
     handleClearLocalSessions: () => void;
     handleDownloadSessionAudio: (session: any) => void;
+    /** #194: keep the name the user typed for this conversation. */
+    onRenameSession?: (id: string, name: string) => void;
 }
 
 const HistoryModal: React.FC<HistoryModalProps> = ({
@@ -50,8 +53,29 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
     handleLoadSessionFromLocal,
     handleClearLocalSessions,
     handleDownloadSessionAudio,
+    onRenameSession,
 }) => {
+    const [renamingId, setRenamingId] = useState<string | null>(null);
+    const [renameValue, setRenameValue] = useState('');
+
     if (!isOpen) return null;
+
+    const startRename = (session: ConversationSession) => {
+        setRenamingId(session.id);
+        setRenameValue(String(session.title || '').trim() === DEFAULT_SESSION_TITLE ? '' : String(session.title || ''));
+    };
+    const commitRename = () => {
+        if (!renamingId) return;
+        const name = renameValue.trim();
+        if (!name) return; // an empty name is never saved
+        onRenameSession?.(renamingId, name);
+        setRenamingId(null);
+        setRenameValue('');
+    };
+    const cancelRename = () => {
+        setRenamingId(null);
+        setRenameValue('');
+    };
 
     const previewTitle = (session: ConversationSession) => {
         const title = sessionPreviewTitle(session);
@@ -191,7 +215,43 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
                                     .slice()
                                     .sort((a, b) => Number(b.updatedAt || b.createdAt) - Number(a.updatedAt || a.createdAt))
                                     .map((s) => (
-                                        <div key={s.id} className="flex items-center gap-2">
+                                        <div key={s.id} className="flex flex-wrap items-center gap-2">
+                                            {renamingId === s.id ? (
+                                                <div className="min-w-0 flex-1 space-y-2 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-3">
+                                                    <input
+                                                        data-testid="history-rename-input"
+                                                        autoFocus
+                                                        value={renameValue}
+                                                        maxLength={MAX_SESSION_TITLE_LENGTH}
+                                                        aria-label={t.dialogs.historyRename}
+                                                        onChange={(event) => setRenameValue(event.target.value)}
+                                                        onKeyDown={(event) => {
+                                                            if (event.key === 'Enter') { event.preventDefault(); commitRename(); }
+                                                            if (event.key === 'Escape') { event.preventDefault(); cancelRename(); }
+                                                        }}
+                                                        className="min-h-11 w-full rounded-lg border border-indigo-200 bg-white px-2 py-2 text-sm font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                                    />
+                                                    <div className="flex flex-wrap gap-2">
+                                                        <button
+                                                            type="button"
+                                                            data-testid="history-rename-save"
+                                                            onClick={commitRename}
+                                                            disabled={!renameValue.trim()}
+                                                            className="min-h-11 min-w-11 rounded-lg bg-indigo-600 px-3 text-xs font-black text-white disabled:opacity-50"
+                                                        >
+                                                            {t.dialogs.settingsSave}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            data-testid="history-rename-cancel"
+                                                            onClick={cancelRename}
+                                                            className="min-h-11 min-w-11 rounded-lg border border-gray-200 bg-white px-3 text-xs font-bold text-gray-600"
+                                                        >
+                                                            {t.dialogs.cancelAction}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ) : (
                                             <button
                                                 onClick={() => setSelectedLocalSessionId(s.id)}
                                                 aria-pressed={selectedLocalSessionId === s.id}
@@ -213,6 +273,21 @@ const HistoryModal: React.FC<HistoryModalProps> = ({
                                                 </span>
                                                 {selectedLocalSessionId === s.id && <span className="block text-xs font-bold text-indigo-700">{t.dialogs.historySelected}</span>}
                                             </button>
+                                            )}
+                                            {onRenameSession && renamingId !== s.id && (
+                                                <button
+                                                    type="button"
+                                                    data-testid="history-rename"
+                                                    onClick={() => startRename(s)}
+                                                    aria-label={t.dialogs.historyRename}
+                                                    title={t.dialogs.historyRename}
+                                                    className="grid size-11 shrink-0 place-items-center rounded-lg border border-gray-200 bg-white text-gray-600 shadow-sm hover:border-indigo-600 hover:bg-indigo-600 hover:text-white"
+                                                >
+                                                    <svg className="size-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                                                    </svg>
+                                                </button>
+                                            )}
                                         </div>
                                     ))}
                             </div>

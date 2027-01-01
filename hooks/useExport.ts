@@ -51,9 +51,11 @@ interface UseExportProps {
     enqueueToast: (message: string, type: 'info' | 'success' | 'error') => void;
     /** Settings carry the local-only personal key used by the backup TTS path. */
     settings: AppSettings;
+    /** #194: the name the user gave this conversation, so a Drive backup keeps it. */
+    sessionTitle?: string;
 }
 
-export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, enqueueToast, settings }: UseExportProps) {
+export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, enqueueToast, settings, sessionTitle }: UseExportProps) {
     const [exportMenuMode, setExportMenuMode] = useState<ExportMenuMode>('closed');
     const [isExporting, setIsExporting] = useState(false);
     const [isClassroomModalOpen, setIsClassroomModalOpen] = useState(false);
@@ -125,6 +127,7 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
                     generateMissingAudio: false,
                     voiceName: selectedVoice.name,
                     ttsModel: MODEL_TTS,
+                    ...(sessionTitle ? { sessionName: sessionTitle } : {}),
                     userApiKey: settings.userApiKey || undefined,
                     userGroqApiKey: settings.userGroqApiKey || undefined,
                 });
@@ -144,6 +147,7 @@ export function useExport({ accessToken, history, selectedVoice, uiLangCode, t, 
                     includeAudio: false,
                     generateMissingAudio: false,
                     notebookLMMode: true,
+                    ...(sessionTitle ? { sessionName: sessionTitle } : {}),
                     userApiKey: settings.userApiKey || undefined,
                     userGroqApiKey: settings.userGroqApiKey || undefined,
                 });
